@@ -6,6 +6,52 @@ This log tracks the engineering progress, architecture decisions, dependencies, 
 
 ---
 
+## Phase 1.2: Extraction Quality Corrections
+
+- **Date:** 2026-12-08
+- **Status:** Complete. All extraction quality issues resolved, generic duplicate detection and retry-aware API counting hardened, separate quality validation report generated, and all 21 automated tests pass. `menu.json` remains in `draft` status and original `extraction_report.json` is preserved.
+
+### Generic Architecture Improvements
+
+1. **Category-Aware & Qualifier-Aware Duplicate Detection ([merger.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/merger.py)):** Updated `detect_potential_duplicates()` to scope similarity checks within the same normalised category, ignore pairs differing only by distinct culinary/dietary/protein/flavour/size qualifiers (e.g., `veg` vs `egg`, `walnut` vs `hazelnut`), and require matching prices for cross-category exact-name matches (preventing false positives between `MILK SHAKES` and `COLD MILK`).
+2. **Retry-Aware API Call Counting ([gemini_client.py](file:///Users/surajnayak/palate/backend/app/providers/gemini_client.py), [pipeline.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/pipeline.py)):** Added `attempts` tracking to `RateLimitError` and `ExtractionError` and updated `report.api_calls` to sum all retry attempts across both succeeded and failed pages.
+
+### Cafe Stories Quality Corrections ([cafe_stories_quality_curation.py](file:///Users/surajnayak/palate/experiments/cafe_stories_quality_curation.py))
+
+Kept restaurant-specific corrections isolated in `experiments/` without altering generic ingestion logic or making unnecessary Gemini API calls:
+1. **Duplicate Dessert Removed:** Removed redundant unpriced `item_death_by_chocolate_small` (`base_price=None`) and its stale ambiguity flags; retained `item_death_by_chocolate_small_val` (`INR 150.0`).
+2. **Combo Classification & Structure:** Updated all 7 remaining combo records (`vb-combo-1`, `vb-combo-2`, `nvb-combo-1`, `nvb-combo-2`, `sr-combo-1`, `sr-combo-2`, `sr-combo-3`) to `is_combo=True` (19/19 total combo items), representing fixed components and selectable options (`Any Mocktails` without invented restrictions) structurally, and added fixed main-dish components to rice/noodle combos.
+3. **Iced Tea Surcharge Structured:** Replaced raw description text on `iced_tea` with a structured `AddOnGroup` (`Flavour Surcharge` -> `Any Flavour`, `+INR 20.0`) while preserving `base_price=INR 80.0` and inventing no flavours.
+4. **Duplicate Pairs Re-evaluated:** Re-ran category-aware duplicate detection across all 273 items; all 18 false-positive pairs (distinct flavours/preparations/dietary variants and cross-category drinks) were cleared (`potential_duplicates_count: 0`).
+
+### Quality Validation Report Metrics (`datasets/processed/cafe-stories/quality_validation_report.json`)
+
+- **Review Status:** `draft` (`extraction_complete: true`)
+- **Categories / Subcategories:** `35` categories, `8` subcategories
+- **Total Menu Items:** `273` (`items_missing_price: 0`)
+- **Price Variants:** `70`
+- **Combo Meals:** `19`
+- **Add-on Options:** `16`
+- **Unknown Allergens / Availability:** `273` / `273` (preserved as `unknown`)
+- **Potential Duplicates:** `0`
+
+### Actual Test Results (Phase 1.2)
+
+Executed `.venv/bin/pytest -v`:
+- `tests/test_gemini_client.py` (5 tests) — **5 PASSED**
+- `tests/test_ingestion_pipeline.py` (3 tests) — **3 PASSED**
+- `tests/test_menu_schema.py` (6 tests) — **6 PASSED**
+- `tests/test_phase1_2_regressions.py` (5 tests: currency normalization, wire schema conversion & no `additionalProperties`, retry-aware API counting, category/qualifier duplicate detection, Cafe Stories curation) — **5 PASSED**
+- `tests/test_reviewer.py` (2 tests) — **2 PASSED**
+- **Summary:** `21 passed in 0.31s`
+
+### Pending Tasks & Next Steps
+
+- Restaurant-side review of `menu.json` (allergen disclosures, availability, and formal sign-off via `reviewer.py`).
+- Proceed to Phase 2: PostgreSQL + JSONB persistence and FastAPI endpoints.
+
+---
+
 ## Phase 1.1: Architecture Hardening & Live Extraction
 
 - **Date:** 2026-12-08

@@ -159,9 +159,17 @@ STRICT DATA INTEGRITY RULES:
 class RateLimitError(RuntimeError):
     """Raised when the upstream Gemini API rate-limits requests."""
 
+    def __init__(self, message: str, attempts: int = 1) -> None:
+        super().__init__(message)
+        self.attempts = attempts
+
 
 class ExtractionError(RuntimeError):
     """Raised when extraction fails after bounded retries."""
+
+    def __init__(self, message: str, attempts: int = 1) -> None:
+        super().__init__(message)
+        self.attempts = attempts
 
 
 @dataclass(frozen=True)
@@ -275,10 +283,12 @@ class GeminiMenuExtractor:
                 if not is_transient or attempt >= self.max_retries:
                     if is_rate_limit:
                         raise RateLimitError(
-                            f"Gemini rate limit exceeded on page {page_number} after {attempt} attempt(s): {exc}"
+                            f"Gemini rate limit exceeded on page {page_number} after {attempt} attempt(s): {exc}",
+                            attempts=attempt,
                         ) from exc
                     raise ExtractionError(
-                        f"Gemini API error on page {page_number} (attempt {attempt}): {exc}"
+                        f"Gemini API error on page {page_number} (attempt {attempt}): {exc}",
+                        attempts=attempt,
                     ) from exc
 
                 sleep_seconds = self.initial_backoff_seconds * (2 ** (attempt - 1))
@@ -296,7 +306,8 @@ class GeminiMenuExtractor:
                 last_error = exc
                 if attempt >= self.max_retries:
                     raise ExtractionError(
-                        f"Failed to extract/validate page {page_number} after {attempt} attempt(s): {exc}"
+                        f"Failed to extract/validate page {page_number} after {attempt} attempt(s): {exc}",
+                        attempts=attempt,
                     ) from exc
                 sleep_seconds = self.initial_backoff_seconds * (2 ** (attempt - 1))
                 time.sleep(sleep_seconds)

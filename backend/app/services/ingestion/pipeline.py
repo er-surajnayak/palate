@@ -196,7 +196,7 @@ class MenuIngestionPipeline:
                     )
                 page_results.append(result)
                 report.pages_succeeded += 1
-                report.api_calls += 1
+                report.api_calls += output.attempts
 
                 if output.input_tokens:
                     report.total_input_tokens += output.input_tokens
@@ -227,7 +227,9 @@ class MenuIngestionPipeline:
                     )
                 )
             except Exception as exc:
+                attempts_used = getattr(exc, "attempts", 1)
                 report.pages_failed += 1
+                report.api_calls += attempts_used
                 failed_pages.append(page_number)
                 report.page_summaries.append(
                     PageExtractionSummary(
@@ -235,7 +237,7 @@ class MenuIngestionPipeline:
                         image_filename=img.path.name,
                         status="failed",
                         cache_hit=False,
-                        attempts=1,
+                        attempts=attempts_used,
                         error_message=str(exc),
                     )
                 )

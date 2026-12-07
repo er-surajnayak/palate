@@ -62,31 +62,105 @@ def _ensure_unique_subcategory_id(
     return candidate
 
 
+_DISTINCT_QUALIFIER_TOKENS: frozenset[str] = frozenset(
+    {
+        "veg",
+        "nonveg",
+        "non",
+        "egg",
+        "chicken",
+        "paneer",
+        "gobi",
+        "mushroom",
+        "babycorn",
+        "fish",
+        "prawns",
+        "prawn",
+        "shrimp",
+        "walnut",
+        "hazelnut",
+        "chilli",
+        "chilly",
+        "crispy",
+        "schezwan",
+        "regular",
+        "small",
+        "large",
+        "bone",
+        "boneless",
+        "chocolate",
+        "strawberry",
+        "vanilla",
+        "pista",
+        "badam",
+        "rose",
+        "boost",
+        "horlicks",
+        "mango",
+        "butterscotch",
+        "oreo",
+        "kitkat",
+        "lemon",
+        "lime",
+        "peach",
+        "pineapple",
+        "blueberry",
+        "watermelon",
+        "kiwi",
+        "litchi",
+        "blackcurrant",
+        "bournvita",
+    }
+)
+
+
+def _differ_only_by_distinct_qualifiers(norm_a: str, norm_b: str) -> bool:
+    tokens_a = set(norm_a.split())
+    tokens_b = set(norm_b.split())
+    diff = tokens_a.symmetric_difference(tokens_b)
+    return bool(diff) and diff.issubset(_DISTINCT_QUALIFIER_TOKENS)
+
+
 def detect_potential_duplicates(
     items: list[MenuItem],
     similarity_threshold: float = 0.88,
+    category_keys: dict[str, str] | None = None,
 ) -> list[DuplicateCandidate]:
-    """Detect potential duplicate dishes without automatically merging them."""
+    """Detect potential duplicate dishes without automatically merging them.
+
+    Uses category-aware and qualifier-aware matching so distinct dishes, flavours,
+    preparations, and dietary variants are not falsely flagged.
+    """
     candidates: list[DuplicateCandidate] = []
     for idx, item_a in enumerate(items):
         norm_a = _normalise_key(item_a.normalised_name)
         if not norm_a:
             continue
+        cat_a = category_keys.get(item_a.item_id) if category_keys else None
+
         for item_b in items[idx + 1 :]:
             norm_b = _normalise_key(item_b.normalised_name)
             if not norm_b:
                 continue
+            cat_b = category_keys.get(item_b.item_id) if category_keys else None
+            same_category = (cat_a is None and cat_b is None) or (cat_a == cat_b)
 
             if norm_a == norm_b:
-                candidates.append(
-                    DuplicateCandidate(
-                        item_id_a=item_a.item_id,
-                        item_id_b=item_b.item_id,
-                        reason="Exact normalised dish name match",
-                        similarity_score=1.0,
+                if same_category or (
+                    item_a.base_price is not None
+                    and item_a.base_price == item_b.base_price
+                ):
+                    candidates.append(
+                        DuplicateCandidate(
+                            item_id_a=item_a.item_id,
+                            item_id_b=item_b.item_id,
+                            reason="Exact normalised dish name match",
+                            similarity_score=1.0,
+                        )
                     )
-                )
-            else:
+            elif same_category:
+                if _differ_only_by_distinct_qualifiers(norm_a, norm_b):
+                    continue
                 ratio = SequenceMatcher(None, norm_a, norm_b).ratio()
                 if ratio >= similarity_threshold:
                     candidates.append(
@@ -199,7 +273,16 @@ def merge_page_results(
             )
 
     all_items = menu.all_items()
-    duplicates = detect_potential_duplicates(all_items)
+    item_category_keys: dict[str, str] = {}
+    for cat in menu.categories:
+        cat_key = _normalise_key(cat.normalised_name) or cat.category_id
+        for item in cat.items:
+            item_category_keys[item.item_id] = cat_key
+        for sub in cat.subcategories:
+            for item in sub.items:
+                item_category_keys[item.item_id] = cat_key
+
+    duplicates = detect_potential_duplicates(all_items, category_keys=item_category_keys)
     menu.potential_duplicates = duplicates
 
     for dup in duplicates:
