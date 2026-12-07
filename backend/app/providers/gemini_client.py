@@ -27,7 +27,7 @@ from backend.app.schemas.menu import (
 
 logger = logging.getLogger(__name__)
 
-EXTRACTION_PROMPT_VERSION = "v2"
+EXTRACTION_PROMPT_VERSION = "v3"
 
 
 class _WirePriceVariant(BaseModel):
@@ -146,9 +146,9 @@ STRICT DATA INTEGRITY RULES:
    - Dietary variants (e.g., Veg vs Non-Veg pasta) as `price_variants` with `dietary_type` set.
    - Add-ons & surcharges (e.g., Extra Cheese, Flavoured Iced Tea surcharge, 1/2 or 1x2 soup surcharge) as `addon_groups`.
    - For add-ons: set `price_delta` to `0` ONLY if explicitly free/complimentary; set `price_delta` to `null` if the charge is unstated or unclear.
-   - Combo meals with selectable components (e.g., Rice or Noodles, Milkshake flavours) as `combo_components`.
+   - Combo meals with selectable components (e.g., Rice or Noodles, Vanilla/Pista/Strawberry Milkshake flavours) MUST set `is_combo=true` and represent selectable/slash-separated options in `combo_components`. All items under a Combo category must set `is_combo=true`.
 4. Do NOT assume every dish is available: set `availability` to "unknown" unless explicitly marked unavailable/seasonal.
-5. Do NOT assume tax is included or excluded: set `detected_tax_status` to "unknown" unless explicitly stated on the page.
+5. Do NOT assume tax is included or excluded: set `detected_tax_status` to "unknown" unless explicitly stated on the page. Always output 3-letter ISO 4217 currency codes (e.g., "INR" for Rs/₹) in `detected_currency`.
 6. Treat missing allergen info as `allergen_info.status = "unknown"`, NEVER "none_declared".
 7. Set `source.image_filename` and `source.page_number` accurately on every extracted item and category.
 8. If text is blurry, a price is ambiguous/cut off, or combo details are incomplete, leave the uncertain field null/unknown and add an entry in `ambiguities`.

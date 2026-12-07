@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from backend.app.schemas.menu import (
     AmbiguityFlag,
@@ -11,6 +11,20 @@ from backend.app.schemas.menu import (
     MenuCategory,
     TaxStatus,
 )
+
+
+_CURRENCY_ALIASES: dict[str, str] = {
+    "RS": "INR",
+    "RS.": "INR",
+    "₹": "INR",
+    "INR": "INR",
+    "USD": "USD",
+    "$": "USD",
+    "EUR": "EUR",
+    "€": "EUR",
+    "GBP": "GBP",
+    "£": "GBP",
+}
 
 
 class PageExtractionResult(BaseModel):
@@ -23,6 +37,18 @@ class PageExtractionResult(BaseModel):
     categories: list[MenuCategory] = Field(default_factory=list)
     ambiguities: list[AmbiguityFlag] = Field(default_factory=list)
     page_notes: str | None = None
+
+    @field_validator("detected_currency", mode="before")
+    @classmethod
+    def _normalise_currency(cls, value: object) -> object:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            cleaned = value.strip().upper()
+            if not cleaned:
+                return None
+            return _CURRENCY_ALIASES.get(cleaned, cleaned)
+        return value
 
 
 class PageExtractionSummary(BaseModel):
