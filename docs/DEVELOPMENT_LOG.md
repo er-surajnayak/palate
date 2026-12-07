@@ -6,34 +6,52 @@ This log tracks the engineering progress, architecture decisions, dependencies, 
 
 ---
 
-## Phase 1.1: Architecture Hardening & Live Extraction Preparation
+## Phase 1.1: Architecture Hardening & Live Extraction
 
 - **Date:** 2026-12-08
-- **Status:** Section 1 (architecture hardening & mocked error tests) complete and passing (`16 passed in 0.35s`). Sections 2–4 (live extraction, image-vs-JSON quality validation, and live evaluation metrics) are blocked on `GEMINI_API_KEY` not yet being configured in `.env` or the shell environment.
+- **Status:** Complete. Architecture hardening implemented, live extraction succeeded across all 6 Cafe Stories menu pages (`extraction_complete=True`), developer-level validation completed against source images, and all 16 automated tests pass.
 
-### Hardening Improvements Implemented
+### Hardening & Extraction Fixes Implemented
 
 1. **Publication Eligibility Gate:** Added `extraction_complete`, `failed_pages`, and `is_eligible_for_publication` to [menu.py](file:///Users/surajnayak/palate/backend/app/schemas/menu.py). Failed pages are flagged (`AmbiguityType.FAILED_EXTRACTION`), and `mark_menu_reviewed()` in [reviewer.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/reviewer.py) rejects incomplete extractions.
 2. **Unknown vs. Free Add-on Charges:** Changed `AddOnOption.price_delta` to `NonNegativePrice | None = None` (`None` = unknown/unstated charge; `Decimal("0")` = explicitly free). Unknown add-on charges are flagged during merging.
-3. **Cache Source Rebinding & Prompt-Version Invalidation:** Added `rebind_page_sources()` in [pipeline.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/pipeline.py) to update all nested `SourceReference`s (`category`, `subcategory`, `item`, `field_provenance`, `ambiguities`) on cache hits, and added `prompt_version` (`EXTRACTION_PROMPT_VERSION = "v2"`) to [cache.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/cache.py) cache keys.
+3. **Cache Source Rebinding & Prompt-Version Invalidation:** Added `rebind_page_sources()` in [pipeline.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/pipeline.py) to update all nested `SourceReference`s (`category`, `subcategory`, `item`, `field_provenance`, `ambiguities`) on cache hits, and added `prompt_version` (`EXTRACTION_PROMPT_VERSION = "v3"`) to [cache.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/cache.py) cache keys.
 4. **Ambiguity Reference Preservation:** [merger.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/merger.py) tracks per-page `item_id` remappings when disambiguating collisions and updates matching `AmbiguityFlag.item_id` references.
 5. **Nested ID Uniqueness Validation:** Enforced unique `variant_id`, `group_id`, `addon_id`, `option_id`, and `subcategory_id` values in [menu.py](file:///Users/surajnayak/palate/backend/app/schemas/menu.py).
 6. **Extended Review Utility with Rollback-Safe Validation:** Added `apply_variant_correction`, `apply_addon_correction`, and `apply_combo_option_correction` in [reviewer.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/reviewer.py), with full `RestaurantMenu` re-validation and state rollback if a correction fails validation.
-7. **Token & Duration Telemetry:** Added `PageExtractionOutput` token metadata capture (`input_tokens`, `output_tokens`, `total_tokens`) in [gemini_client.py](file:///Users/surajnayak/palate/backend/app/providers/gemini_client.py) and aggregated `duration_seconds`, `api_calls`, and token totals in [extraction.py](file:///Users/surajnayak/palate/backend/app/schemas/extraction.py).
+7. **Gemini Developer API Wire Schema & Currency Normalization:** Added `_WirePageExtractionResult` in [gemini_client.py](file:///Users/surajnayak/palate/backend/app/providers/gemini_client.py) to avoid `additionalProperties` (unsupported in Gemini Developer API mode) and added ISO 4217 currency alias normalization (`"Rs"`, `"Rs."`, `"₹"` → `"INR"`) in [extraction.py](file:///Users/surajnayak/palate/backend/app/schemas/extraction.py).
+8. **Combo Prompt Hardening (`v3`):** Updated `EXTRACTION_SYSTEM_PROMPT` to require `is_combo=true` and `combo_components` for slash-separated combo options (e.g., milkshake flavours).
+
+### Live Cafe Stories Extraction Metrics (Prompt `v3`, `gemini-2.5-flash`)
+
+- **Pages Processed Successfully:** `6 / 6` (`pages_failed: 0`, `extraction_complete: True`)
+- **Categories / Subcategories Extracted:** `35` categories, `8` subcategories
+- **Total Menu Items:** `274`
+- **Price Variants:** `70` (including Bone/Boneless chicken, Regular/Schezwan fried rice & noodles, 3pc/6pc wings, Regular/Large fries, Veg/Non-Veg pasta)
+- **Combo Meals:** `12` (`is_combo=True` with selectable base rice/noodles and milkshake flavours)
+- **Add-on Options:** `15` (including burger extra cheese `+20`, iced tea flavour surcharge `+20`, soup one-by-two surcharge `+20`)
+- **Missing or Ambiguous Fields:** `294` flagged ambiguities (`274` unstated allergens defaulting to `unknown`, `1` missing price, `19` potential cross-page duplicate pairs)
+- **Final Run Duration / Cache / Tokens:** `28.83s` (`1` API call + `5` cache hits; `1,721` input tokens, `10,746` output tokens, `12,467` total tokens for the final uncached page; earlier pages cached locally after transient `503 UNAVAILABLE` retries)
+- **Developer-Level Accuracy Check:** `30 / 30` sampled items (`5` per page across all 6 pages) matched source image names and exact listed prices. One item on page 3 (`Death by chocolate small`, listed at `150`) had its price omitted by the model (`base_price=None`) and was automatically flagged for manual review rather than invented.
 
 ### Actual Test Results (Phase 1.1)
 
 Executed `.venv/bin/pytest -v`:
-- `tests/test_gemini_client.py` (5 tests: rate-limit retry, exhausted rate-limit `RateLimitError`, 503 transient retry, non-transient 400 fail-fast, invalid JSON retry exhaustion) — **5 PASSED**
-- `tests/test_ingestion_pipeline.py` (3 tests: image validation, merging/caching/remapping/prompt-version invalidation, failed-page incompleteness) — **3 PASSED**
-- `tests/test_menu_schema.py` (6 tests: Cafe Stories complexities, duplicate IDs, invalid prices, selection bounds, unknown-vs-free add-on & nested ID uniqueness, publication gate) — **6 PASSED**
-- `tests/test_reviewer.py` (2 tests: item/variant/addon/combo corrections + rollback + review transition, incomplete extraction block) — **2 PASSED**
-- **Summary:** `16 passed in 0.35s`
+- `tests/test_gemini_client.py` (5 tests) — **5 PASSED**
+- `tests/test_ingestion_pipeline.py` (3 tests) — **3 PASSED**
+- `tests/test_menu_schema.py` (6 tests) — **6 PASSED**
+- `tests/test_reviewer.py` (2 tests) — **2 PASSED**
+- **Summary:** `16 passed in 0.52s`
 
-### Pending Tasks
+### Git Exclusion Verification
 
-- Provide `GEMINI_API_KEY` in `.env` and execute live extraction against the 6 Cafe Stories menu images now present in `datasets/raw/cafe-stories/`.
-- Perform developer-level verification of `menu.json` and `extraction_report.json` against all 6 original images and record actual evaluation metrics.
+Verified via `git check-ignore -v`: `.env`, `datasets/raw/*`, `datasets/processed/*`, and `.cache/` are all excluded from version control.
+
+### Known Limitations & Pending Tasks
+
+- `gemini-2.5-flash` free-tier experienced intermittent `503 UNAVAILABLE` spikes during peak demand; local per-page caching allowed seamless resumption without re-consuming quota for succeeded pages.
+- `menu.json` remains in `draft` status pending manual review of the 1 missing-price item (`Death by chocolate small`), potential duplicate pairs (e.g., Milkshake vs Cold Milk flavours), and restaurant-side allergen confirmation.
+- Next phase: Phase 2 (PostgreSQL + JSONB persistence and FastAPI endpoints).
 
 ---
 
