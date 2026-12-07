@@ -259,3 +259,71 @@ def test_invalid_selection_bounds_rejected() -> None:
             max_selections=1,
             options=[ComboOption(option_id="o1", original_name="Rice", normalised_name="Rice")],
         )
+
+
+def test_unknown_vs_free_addon_and_nested_id_uniqueness() -> None:
+    """Distinguish unknown add-on price (None) from free (0) and reject duplicate nested IDs."""
+    unknown_addon = AddOnOption(
+        addon_id="a1",
+        original_name="Secret Sauce",
+        normalised_name="Secret Sauce",
+    )
+    free_addon = AddOnOption(
+        addon_id="a2",
+        original_name="Oregano",
+        normalised_name="Oregano",
+        price_delta=Decimal("0"),
+    )
+    assert unknown_addon.price_delta is None
+    assert free_addon.price_delta == Decimal("0")
+
+    with pytest.raises(ValidationError, match="Duplicate variant_id"):
+        MenuItem(
+            item_id="i1",
+            original_name="Wings",
+            normalised_name="Wings",
+            price_variants=[
+                PriceVariant(variant_id="v1", label="3 pcs", price=Decimal("149")),
+                PriceVariant(variant_id="v1", label="6 pcs", price=Decimal("269")),
+            ],
+            source=_src(1),
+        )
+
+    with pytest.raises(ValidationError, match="Duplicate addon_id"):
+        AddOnGroup(
+            group_id="g1",
+            name="Toppings",
+            options=[free_addon, free_addon],
+        )
+
+    with pytest.raises(ValidationError, match="Duplicate option_id"):
+        ComboComponentGroup(
+            group_id="cg1",
+            name="Shake",
+            options=[
+                ComboOption(option_id="o1", original_name="Choc", normalised_name="Choc"),
+                ComboOption(option_id="o1", original_name="Vanilla", normalised_name="Vanilla"),
+            ],
+        )
+
+    with pytest.raises(ValidationError, match="Duplicate subcategory_id"):
+        MenuCategory(
+            category_id="c1",
+            original_name="Main",
+            normalised_name="Main",
+            subcategories=[
+                MenuSubcategory(subcategory_id="s1", original_name="A", normalised_name="A"),
+                MenuSubcategory(subcategory_id="s1", original_name="B", normalised_name="B"),
+            ],
+        )
+
+
+def test_incomplete_extraction_not_eligible_for_publication() -> None:
+    menu = RestaurantMenu(
+        restaurant_id="r1",
+        restaurant_name="Test",
+        review_status=MenuReviewStatus.REVIEWED,
+        failed_pages=[2],
+    )
+    assert menu.extraction_complete is False
+    assert menu.is_eligible_for_publication is False

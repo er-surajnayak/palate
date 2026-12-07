@@ -4,6 +4,39 @@ This log tracks the engineering progress, architecture decisions, dependencies, 
 
 ---
 
+---
+
+## Phase 1.1: Architecture Hardening & Live Extraction Preparation
+
+- **Date:** 2026-12-08
+- **Status:** Section 1 (architecture hardening & mocked error tests) complete and passing (`16 passed in 0.35s`). Sections 2–4 (live extraction, image-vs-JSON quality validation, and live evaluation metrics) are blocked on `GEMINI_API_KEY` not yet being configured in `.env` or the shell environment.
+
+### Hardening Improvements Implemented
+
+1. **Publication Eligibility Gate:** Added `extraction_complete`, `failed_pages`, and `is_eligible_for_publication` to [menu.py](file:///Users/surajnayak/palate/backend/app/schemas/menu.py). Failed pages are flagged (`AmbiguityType.FAILED_EXTRACTION`), and `mark_menu_reviewed()` in [reviewer.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/reviewer.py) rejects incomplete extractions.
+2. **Unknown vs. Free Add-on Charges:** Changed `AddOnOption.price_delta` to `NonNegativePrice | None = None` (`None` = unknown/unstated charge; `Decimal("0")` = explicitly free). Unknown add-on charges are flagged during merging.
+3. **Cache Source Rebinding & Prompt-Version Invalidation:** Added `rebind_page_sources()` in [pipeline.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/pipeline.py) to update all nested `SourceReference`s (`category`, `subcategory`, `item`, `field_provenance`, `ambiguities`) on cache hits, and added `prompt_version` (`EXTRACTION_PROMPT_VERSION = "v2"`) to [cache.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/cache.py) cache keys.
+4. **Ambiguity Reference Preservation:** [merger.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/merger.py) tracks per-page `item_id` remappings when disambiguating collisions and updates matching `AmbiguityFlag.item_id` references.
+5. **Nested ID Uniqueness Validation:** Enforced unique `variant_id`, `group_id`, `addon_id`, `option_id`, and `subcategory_id` values in [menu.py](file:///Users/surajnayak/palate/backend/app/schemas/menu.py).
+6. **Extended Review Utility with Rollback-Safe Validation:** Added `apply_variant_correction`, `apply_addon_correction`, and `apply_combo_option_correction` in [reviewer.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/reviewer.py), with full `RestaurantMenu` re-validation and state rollback if a correction fails validation.
+7. **Token & Duration Telemetry:** Added `PageExtractionOutput` token metadata capture (`input_tokens`, `output_tokens`, `total_tokens`) in [gemini_client.py](file:///Users/surajnayak/palate/backend/app/providers/gemini_client.py) and aggregated `duration_seconds`, `api_calls`, and token totals in [extraction.py](file:///Users/surajnayak/palate/backend/app/schemas/extraction.py).
+
+### Actual Test Results (Phase 1.1)
+
+Executed `.venv/bin/pytest -v`:
+- `tests/test_gemini_client.py` (5 tests: rate-limit retry, exhausted rate-limit `RateLimitError`, 503 transient retry, non-transient 400 fail-fast, invalid JSON retry exhaustion) — **5 PASSED**
+- `tests/test_ingestion_pipeline.py` (3 tests: image validation, merging/caching/remapping/prompt-version invalidation, failed-page incompleteness) — **3 PASSED**
+- `tests/test_menu_schema.py` (6 tests: Cafe Stories complexities, duplicate IDs, invalid prices, selection bounds, unknown-vs-free add-on & nested ID uniqueness, publication gate) — **6 PASSED**
+- `tests/test_reviewer.py` (2 tests: item/variant/addon/combo corrections + rollback + review transition, incomplete extraction block) — **2 PASSED**
+- **Summary:** `16 passed in 0.35s`
+
+### Pending Tasks
+
+- Provide `GEMINI_API_KEY` in `.env` and execute live extraction against the 6 Cafe Stories menu images now present in `datasets/raw/cafe-stories/`.
+- Perform developer-level verification of `menu.json` and `extraction_report.json` against all 6 original images and record actual evaluation metrics.
+
+---
+
 ## Phase 1: Real-World Menu Ingestion (Foundation & Extraction Pipeline)
 
 - **Date:** 2026-12-08

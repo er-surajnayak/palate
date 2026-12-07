@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import logging
 import time
 from pathlib import Path
@@ -15,6 +16,8 @@ from backend.app.schemas.extraction import PageExtractionResult
 
 logger = logging.getLogger(__name__)
 
+EXTRACTION_PROMPT_VERSION = "v2"
+
 EXTRACTION_SYSTEM_PROMPT = """You are a precision menu data extraction engine for Palate.
 Extract structured menu data from the provided restaurant menu image.
 
@@ -25,14 +28,15 @@ STRICT DATA INTEGRITY RULES:
    - Portion/size/piece variants (e.g., 3 pcs vs 6 pcs, Regular vs Large) as `price_variants`.
    - Preparation variants (e.g., Bone vs Boneless, Regular vs Schezwan) as `price_variants` (when priced differently) or `preparation_variants`.
    - Dietary variants (e.g., Veg vs Non-Veg pasta) as `price_variants` with `dietary_type` set.
-   - Add-ons & surcharges (e.g., Extra Cheese, Flavoured Iced Tea surcharge) as `addon_groups`.
+   - Add-ons & surcharges (e.g., Extra Cheese, Flavoured Iced Tea surcharge, 1/2 or 1x2 soup surcharge) as `addon_groups`.
+   - For add-ons: set `price_delta` to `0` ONLY if explicitly free/complimentary; set `price_delta` to `null` if the charge is unstated or unclear.
    - Combo meals with selectable components (e.g., Rice or Noodles, Milkshake flavours) as `combo_components`.
 4. Do NOT assume every dish is available: set `availability` to "unknown" unless explicitly marked unavailable/seasonal.
 5. Do NOT assume tax is included or excluded: set `detected_tax_status` to "unknown" unless explicitly stated on the page.
 6. Treat missing allergen info as `allergen_info.status = "unknown"`, NEVER "none_declared".
 7. Set `source.image_filename` and `source.page_number` accurately on every extracted item and category.
 8. If text is blurry, a price is ambiguous/cut off, or combo details are incomplete, leave the uncertain field null/unknown and add an entry in `ambiguities`.
-9. Assign deterministic, slug-like `item_id` and `category_id` values (e.g. `p1_wings_3pc` or `cat_starters`).
+9. Assign deterministic, slug-like `item_id`, `category_id`, `variant_id`, `group_id`, `addon_id`, and `option_id` values that are unique within the page.
 """
 
 
@@ -44,18 +48,30 @@ class ExtractionError(RuntimeError):
     """Raised when extraction fails after bounded retries."""
 
 
+@dataclass(frozen=True)
+class PageExtractionOutput:
+    """Result and telemetry from a single provider extraction call."""
+
+    result: PageExtractionResult
+    attempts: int
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    total_tokens: int | None = None
+
+
 class MenuExtractorProvider(Protocol):
     """Protocol for multimodal page-level menu extractors (enables clean mocking in tests)."""
 
     model_name: str
+    prompt_version: str
 
     def extract_page(
         self,
         image_path: Path,
         page_number: int,
         mime_type: str,
-    ) -> tuple[PageExtractionResult, int]:
-        """Extract a single menu page and return (PageExtractionResult, attempts_used)."""
+    ) -> PageExtractionOutput:
+        """Extract a single menu page and return PageExtractionOutput."""
         ...
 
 
@@ -68,12 +84,14 @@ class GeminiMenuExtractor:
         model_name: str = "gemini-2.5-flash",
         max_retries: int = 3,
         initial_backoff_seconds: float = 2.0,
+        prompt_version: str = EXTRACTION_PROMPT_VERSION,
     ) -> None:
         if not api_key:
             raise ValueError("GEMINI_API_KEY is required to initialize GeminiMenuExtractor.")
         self.model_name = model_name
         self.max_retries = max(1, max_retries)
         self.initial_backoff_seconds = initial_backoff_seconds
+        self.prompt_version = prompt_version
         self._client = genai.Client(api_key=api_key)
 
     def extract_page(
@@ -81,12 +99,12 @@ class GeminiMenuExtractor:
         image_path: Path,
         page_number: int,
         mime_type: str,
-    ) -> tuple[PageExtractionResult, int]:
+    ) -> PageExtractionOutput:
         """Call Gemini with structured output and bounded exponential-backoff retries."""
         image_bytes = image_path.read_bytes()
         prompt = (
-            f"Extract all menu categories, items, variants, combos, add-ons, and ambiguities "
-            f"from page {page_number} (filename: '{image_path.name}')."
+            f"Extract all menu categories, subcategories, items, variants, combos, add-ons, "
+            f"and ambiguities from page {page_number} (filename: '{image_path.name}')."
         )
 
         last_error: Exception | None = None
@@ -113,10 +131,20 @@ class GeminiMenuExtractor:
                 else:
                     raise ExtractionError("Gemini returned an empty response.")
 
-                # Ensure page metadata matches the requested page
+                usage = getattr(response, "usage_metadata", None)
+                input_tokens = getattr(usage, "prompt_token_count", None) if usage else None
+                output_tokens = getattr(usage, "candidates_token_count", None) if usage else None
+                total_tokens = getattr(usage, "total_token_count", None) if usage else None
+
                 result.page_number = page_number
                 result.image_filename = image_path.name
-                return result, attempt
+                return PageExtractionOutput(
+                    result=result,
+                    attempts=attempt,
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
+                    total_tokens=total_tokens,
+                )
 
             except genai_errors.APIError as exc:
                 last_error = exc

@@ -14,6 +14,7 @@ from backend.app.schemas.menu import (
     MenuCategory,
     MenuItem,
     MenuReviewStatus,
+    MenuSubcategory,
     RestaurantMenu,
     TaxStatus,
 )
@@ -23,7 +24,12 @@ def _normalise_key(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
 
 
-def _ensure_unique_item_id(item: MenuItem, page_number: int, seen_ids: set[str]) -> MenuItem:
+def _ensure_unique_item_id(
+    item: MenuItem,
+    page_number: int,
+    seen_ids: set[str],
+    id_remap: dict[str, str],
+) -> MenuItem:
     if item.item_id not in seen_ids:
         seen_ids.add(item.item_id)
         return item
@@ -34,7 +40,26 @@ def _ensure_unique_item_id(item: MenuItem, page_number: int, seen_ids: set[str])
         candidate = f"{item.item_id}_p{page_number}_{counter}"
         counter += 1
     seen_ids.add(candidate)
+    id_remap[item.item_id] = candidate
     return item.model_copy(update={"item_id": candidate})
+
+
+def _ensure_unique_subcategory_id(
+    sub: MenuSubcategory,
+    page_number: int,
+    seen_sub_ids: set[str],
+) -> str:
+    if sub.subcategory_id not in seen_sub_ids:
+        seen_sub_ids.add(sub.subcategory_id)
+        return sub.subcategory_id
+
+    candidate = f"{sub.subcategory_id}_p{page_number}"
+    counter = 2
+    while candidate in seen_sub_ids:
+        candidate = f"{sub.subcategory_id}_p{page_number}_{counter}"
+        counter += 1
+    seen_sub_ids.add(candidate)
+    return candidate
 
 
 def detect_potential_duplicates(
@@ -80,10 +105,12 @@ def merge_page_results(
     restaurant_name: str,
     page_results: list[PageExtractionResult],
     default_currency: str = "INR",
+    failed_pages: list[int] | None = None,
 ) -> RestaurantMenu:
     """Combine extracted pages into a unified draft RestaurantMenu."""
     categories_by_key: dict[str, MenuCategory] = {}
     seen_category_ids: set[str] = set()
+    seen_subcategory_ids: set[str] = set()
     seen_item_ids: set[str] = set()
     all_ambiguities: list[AmbiguityFlag] = []
 
@@ -96,22 +123,25 @@ def merge_page_results(
         if page.detected_tax_status != TaxStatus.UNKNOWN:
             detected_tax_statuses.add(page.detected_tax_status)
 
-        all_ambiguities.extend(page.ambiguities)
+        page_item_id_remap: dict[str, str] = {}
 
         for cat in page.categories:
             cat_key = _normalise_key(cat.normalised_name) or cat.category_id
             unique_items = [
-                _ensure_unique_item_id(item, page.page_number, seen_item_ids)
+                _ensure_unique_item_id(item, page.page_number, seen_item_ids, page_item_id_remap)
                 for item in cat.items
             ]
 
-            updated_subs = []
+            updated_subs: list[MenuSubcategory] = []
             for sub in cat.subcategories:
+                sub_id = _ensure_unique_subcategory_id(sub, page.page_number, seen_subcategory_ids)
                 sub_items = [
-                    _ensure_unique_item_id(item, page.page_number, seen_item_ids)
+                    _ensure_unique_item_id(item, page.page_number, seen_item_ids, page_item_id_remap)
                     for item in sub.items
                 ]
-                updated_subs.append(sub.model_copy(update={"items": sub_items}))
+                updated_subs.append(
+                    sub.model_copy(update={"subcategory_id": sub_id, "items": sub_items})
+                )
 
             if cat_key in categories_by_key:
                 existing = categories_by_key[cat_key]
@@ -131,24 +161,47 @@ def merge_page_results(
                     }
                 )
 
+        # Preserve ambiguity references when item IDs are remapped on this page
+        for flag in page.ambiguities:
+            if flag.item_id and flag.item_id in page_item_id_remap:
+                flag = flag.model_copy(update={"item_id": page_item_id_remap[flag.item_id]})
+            all_ambiguities.append(flag)
+
     currency = next(iter(detected_currencies)) if len(detected_currencies) == 1 else default_currency
     tax_status = next(iter(detected_tax_statuses)) if len(detected_tax_statuses) == 1 else TaxStatus.UNKNOWN
 
+    failed_list = sorted(failed_pages or [])
     menu = RestaurantMenu(
         restaurant_id=restaurant_id,
         restaurant_name=restaurant_name,
         currency=currency,
         tax_status=tax_status,
         review_status=MenuReviewStatus.DRAFT,
+        extraction_complete=len(failed_list) == 0,
+        failed_pages=failed_list,
         categories=list(categories_by_key.values()),
         ambiguities=all_ambiguities,
     )
+
+    existing_flag_ids = {flag.flag_id for flag in menu.ambiguities}
+    for page_num in failed_list:
+        flag_id = f"failed_page_{page_num}"
+        if flag_id not in existing_flag_ids:
+            existing_flag_ids.add(flag_id)
+            menu.ambiguities.append(
+                AmbiguityFlag(
+                    flag_id=flag_id,
+                    item_id=None,
+                    field_path=f"pages[{page_num}]",
+                    issue_type=AmbiguityType.FAILED_EXTRACTION,
+                    description=f"Extraction failed for menu page {page_num}; menu is incomplete.",
+                )
+            )
 
     all_items = menu.all_items()
     duplicates = detect_potential_duplicates(all_items)
     menu.potential_duplicates = duplicates
 
-    existing_flag_ids = {flag.flag_id for flag in menu.ambiguities}
     for dup in duplicates:
         flag_id = f"dup_{dup.item_id_a}_{dup.item_id_b}"
         if flag_id not in existing_flag_ids:
@@ -178,6 +231,22 @@ def merge_page_results(
                         source=item.source,
                     )
                 )
+        for grp in item.addon_groups:
+            for opt in grp.options:
+                if opt.price_delta is None:
+                    flag_id = f"unknown_addon_price_{item.item_id}_{opt.addon_id}"
+                    if flag_id not in existing_flag_ids:
+                        existing_flag_ids.add(flag_id)
+                        menu.ambiguities.append(
+                            AmbiguityFlag(
+                                flag_id=flag_id,
+                                item_id=item.item_id,
+                                field_path=f"addon_groups.{grp.group_id}.{opt.addon_id}.price_delta",
+                                issue_type=AmbiguityType.AMBIGUOUS_PRICE,
+                                description=f"Add-on '{opt.original_name}' on '{item.original_name}' has unknown charge.",
+                                source=item.source,
+                            )
+                        )
         if item.allergen_info.status == AllergenStatus.UNKNOWN:
             flag_id = f"missing_allergens_{item.item_id}"
             if flag_id not in existing_flag_ids:
