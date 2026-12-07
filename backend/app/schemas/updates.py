@@ -68,6 +68,12 @@ class ApprovalStatus(str, Enum):
     REJECTED = "rejected"
 
 
+class ResolutionAction(str, Enum):
+    SELECT_EXISTING = "select_existing"
+    CREATE_DISTINCT = "create_distinct"
+    REJECT = "reject"
+
+
 class FieldChange(BaseModel):
     """Represents a single field-level diff with provenance."""
 
@@ -88,11 +94,14 @@ class MenuChangeItem(BaseModel):
     existing_item_id: str | None = None
     proposed_item: MenuItem | None = None
     target_category_name: str | None = None
+    target_subcategory_name: str | None = None
     field_changes: list[FieldChange] = Field(default_factory=list)
     candidate_item_ids: list[str] = Field(default_factory=list)
     reason: str = ""
     source: SourceReference | None = None
     approval_status: ApprovalStatus = ApprovalStatus.PENDING
+    resolution_action: ResolutionAction | None = None
+    resolved_existing_item_id: str | None = None
 
 
 class MenuChangeSet(BaseModel):
@@ -100,6 +109,7 @@ class MenuChangeSet(BaseModel):
 
     change_set_id: str = Field(..., min_length=1)
     restaurant_id: str = Field(..., min_length=1)
+    base_currency: str = Field(default="INR", min_length=3, max_length=3, pattern=r"^[A-Z]{3}$")
     mode: IngestionMode
     base_revision: int = Field(..., ge=1)
     base_content_hash: str = Field(..., min_length=1)

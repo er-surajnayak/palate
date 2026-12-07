@@ -7,6 +7,7 @@ import re
 from backend.app.schemas.menu import (
     AvailabilityStatus,
     FieldProvenance,
+    IdOrigin,
     MenuCategory,
     MenuItem,
     MenuReviewStatus,
@@ -102,7 +103,7 @@ def apply_manual_operations(
                     cat.subcategories.append(sub)
                 sub.items.append(op.item.model_copy(deep=True))
             else:
-                cat.items.append(op.item.model_copy(deep=True))
+                cat.items.append(op.item.model_copy(deep=True, update={"id_origin": IdOrigin.PERSISTENT}))
 
         elif isinstance(op, UpdatePriceOp):
             _, _, _, item = _find_item_location(updated, op.item_id)

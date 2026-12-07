@@ -6,6 +6,45 @@ This log tracks the engineering progress, architecture decisions, dependencies, 
 
 ---
 
+## Phase 1.4: Menu Update Engine Hardening
+
+- **Date:** 2026-12-08
+- **Status:** Complete. All 12 update-engine hardening items implemented and verified; all 36 automated tests and the Cafe Stories Phase 1.3 evaluation suite pass.
+
+### Hardening Improvements Implemented
+
+1. **Non-Destructive Nested Updates ([identity.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/identity.py), [comparator.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/comparator.py)):** Added `merge_price_variants`, `merge_addon_groups`, and `merge_combo_components` so partial updates preserve omitted variants, add-on options, and combo options instead of overwriting entire lists.
+2. **Trusted Persistent IDs vs. Extraction-Generated IDs ([menu.py](file:///Users/surajnayak/palate/backend/app/schemas/menu.py), [identity.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/identity.py)):** Added `IdOrigin` (`PERSISTENT` vs. `EXTRACTION_GENERATED`) on `MenuItem`. `MenuIdentityMatcher` trusts direct `item_id` matching only when `id_origin == PERSISTENT`, and validates name matches against category, subcategory, dietary, and preparation context (`_context_compatible`).
+3. **One-to-One Identity Matching ([comparator.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/comparator.py)):** Enforced 1-to-1 matching (`claimed_existing_items`); multiple incoming records matching the same existing item are converted to `ChangeType.CONFLICT` for explicit reconciliation.
+4. **Explicit Conflict & Ambiguous-Match Resolution ([updates.py](file:///Users/surajnayak/palate/backend/app/schemas/updates.py), [change_applier.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/change_applier.py)):** Added `ResolutionAction` (`SELECT_EXISTING`, `CREATE_DISTINCT`, `REJECT`) and `resolve_change_conflict()`. `approve_change()` and `_execute_approved_changes()` reject approving/applying conflicts or ambiguous matches without an explicit resolution.
+5. **Category & Subcategory Hierarchy Preservation ([merger.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/merger.py), [comparator.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/comparator.py), [change_applier.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/change_applier.py)):** `merger.py` merges matching subcategories across pages; `MenuChangeItem` carries `target_subcategory_name`; `comparator.py` emits `subcategory` `FieldChange`s; `change_applier.py` places new/moved items into their target subcategory.
+6. **Consistent Field-Level Provenance & Verified Data Protection ([comparator.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/comparator.py)):** Changed fields reset stale `VERIFIED` provenance to `UNVERIFIED`; verified `dietary_type`, `allergen_info`, `base_price`, and names are protected from unverified overwrites.
+7. **Actual Nested Diff Values ([comparator.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/comparator.py)):** `FieldChange` records for `price_variants`, `addon_groups`, and `combo_components` store structured lists of previous and proposed IDs, names, and prices/deltas rather than counts.
+8. **Omitted vs. Explicitly Cleared Fields ([menu.py](file:///Users/surajnayak/palate/backend/app/schemas/menu.py), [comparator.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/comparator.py)):** Added `explicitly_cleared_fields` on `MenuItem` to distinguish omitted `None`/empty fields from explicit clears (`explicitly_cleared=True`).
+9. **Unicode-Aware Name Normalization ([merger.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/merger.py), [identity.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/identity.py)):** Replaced ASCII-only regex stripping with NFKD/NFKC Unicode-aware normalization preserving non-Latin scripts (e.g., Devanagari, Japanese) while folding Latin diacritics.
+10. **Full-Replacement Completeness & Compatibility Guards ([universal_ingestor.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/universal_ingestor.py), [comparator.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/comparator.py), [change_applier.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/change_applier.py)):** Unresolved column mappings and rejected files mark `extraction_complete=False` and block `FULL_REPLACEMENT`; `restaurant_id` and `currency` compatibility are validated before comparing or applying menus.
+
+### Actual Test Results (Phase 1.4)
+
+Executed `.venv/bin/pytest -v`:
+- `tests/test_comparison_and_updates.py` (4 tests) — **4 PASSED**
+- `tests/test_gemini_client.py` (5 tests) — **5 PASSED**
+- `tests/test_ingestion_pipeline.py` (3 tests) — **3 PASSED**
+- `tests/test_menu_schema.py` (6 tests) — **6 PASSED**
+- `tests/test_phase1_2_regressions.py` (5 tests) — **5 PASSED**
+- `tests/test_phase1_4_hardening.py` (6 tests) — **6 PASSED**
+- `tests/test_reviewer.py` (2 tests) — **2 PASSED**
+- `tests/test_universal_ingestion_and_adapters.py` (5 tests) — **5 PASSED**
+- **Summary:** `36 passed in 0.50s`
+
+Also re-executed `.venv/bin/python -m experiments.phase1_3_evaluation` against the preserved 273-item Cafe Stories baseline — **Evaluation OK**.
+
+### Pending Tasks & Next Steps
+
+- Proceed to Phase 2: PostgreSQL + JSONB persistence and FastAPI endpoints.
+
+---
+
 ## Phase 1.3: Universal Menu Ingestion & Intelligent Update Engine
 
 - **Date:** 2026-12-08

@@ -1,15 +1,25 @@
-"""Change-set preview, approval, and atomic/idempotent application service."""
+"""Change-set preview, explicit conflict resolution, approval, and atomic/idempotent application."""
 
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import re
+import uuid
 
-from backend.app.schemas.menu import MenuReviewStatus, RestaurantMenu
+from backend.app.schemas.menu import (
+    IdOrigin,
+    MenuCategory,
+    MenuReviewStatus,
+    MenuSubcategory,
+    RestaurantMenu,
+    SourceReference,
+)
 from backend.app.schemas.updates import (
     ApprovalStatus,
     ChangeApplicationResult,
     ChangeType,
     MenuChangeSet,
+    ResolutionAction,
 )
 from backend.app.services.ingestion.manual_updates import (
     _find_item_location,
@@ -17,10 +27,36 @@ from backend.app.services.ingestion.manual_updates import (
 )
 
 
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", text.strip().lower()).strip("_") or "sub"
+
+
+def _get_or_create_subcategory(
+    cat: MenuCategory, subcategory_name: str
+) -> MenuSubcategory:
+    sub_norm = _slug(subcategory_name)
+    for sub in cat.subcategories:
+        if _slug(sub.normalised_name) == sub_norm or _slug(sub.original_name) == sub_norm:
+            return sub
+    new_sub = MenuSubcategory(
+        subcategory_id=f"{cat.category_id}_{sub_norm}",
+        original_name=subcategory_name,
+        normalised_name=subcategory_name,
+        display_order=len(cat.subcategories),
+        source=SourceReference(image_filename="change_set", page_number=1),
+    )
+    cat.subcategories.append(new_sub)
+    return new_sub
+
+
 def approve_change(change_set: MenuChangeSet, change_id: str) -> None:
-    """Approve a single change item by change_id."""
+    """Approve a single non-conflicting, non-ambiguous change item by change_id."""
     for chg in change_set.changes:
         if chg.change_id == change_id:
+            if chg.change_type in {ChangeType.CONFLICT, ChangeType.AMBIGUOUS_MATCH} and chg.resolution_action is None:
+                raise ValueError(
+                    f"Change '{change_id}' ({chg.change_type.value}) requires explicit resolution via resolve_change_conflict() before approval."
+                )
             chg.approval_status = ApprovalStatus.APPROVED
             return
     raise KeyError(f"Change '{change_id}' not found in change set.")
@@ -35,11 +71,38 @@ def reject_change(change_set: MenuChangeSet, change_id: str) -> None:
     raise KeyError(f"Change '{change_id}' not found in change set.")
 
 
-def approve_all_valid(change_set: MenuChangeSet) -> int:
-    """Approve all non-conflicting, non-ambiguous NEW_ITEM and MODIFIED_ITEM changes.
+def resolve_change_conflict(
+    change_set: MenuChangeSet,
+    change_id: str,
+    action: ResolutionAction,
+    selected_existing_item_id: str | None = None,
+) -> None:
+    """Explicitly resolve a CONFLICT or AMBIGUOUS_MATCH before application."""
+    for chg in change_set.changes:
+        if chg.change_id == change_id:
+            if action == ResolutionAction.REJECT:
+                chg.resolution_action = ResolutionAction.REJECT
+                chg.approval_status = ApprovalStatus.REJECTED
+                return
+            if action == ResolutionAction.SELECT_EXISTING:
+                target_id = selected_existing_item_id or chg.existing_item_id
+                if not target_id:
+                    raise ValueError("SELECT_EXISTING resolution requires selected_existing_item_id.")
+                chg.resolution_action = ResolutionAction.SELECT_EXISTING
+                chg.resolved_existing_item_id = target_id
+                chg.approval_status = ApprovalStatus.APPROVED
+                return
+            if action == ResolutionAction.CREATE_DISTINCT:
+                if chg.proposed_item is None:
+                    raise ValueError("CREATE_DISTINCT resolution requires proposed_item.")
+                chg.resolution_action = ResolutionAction.CREATE_DISTINCT
+                chg.approval_status = ApprovalStatus.APPROVED
+                return
+    raise KeyError(f"Change '{change_id}' not found in change set.")
 
-    CONFLICT, AMBIGUOUS_MATCH, and REMOVAL_CANDIDATE always require explicit human approval.
-    """
+
+def approve_all_valid(change_set: MenuChangeSet) -> int:
+    """Approve all non-conflicting, non-ambiguous NEW_ITEM and MODIFIED_ITEM changes."""
     approved = 0
     for chg in change_set.changes:
         if chg.change_type in {ChangeType.NEW_ITEM, ChangeType.MODIFIED_ITEM}:
@@ -47,6 +110,42 @@ def approve_all_valid(change_set: MenuChangeSet) -> int:
                 chg.approval_status = ApprovalStatus.APPROVED
                 approved += 1
     return approved
+
+
+def _place_item(
+    menu: RestaurantMenu,
+    item,
+    category_name: str,
+    subcategory_name: str | None,
+) -> None:
+    cat = _get_or_create_category(menu, category_name)
+    if subcategory_name:
+        sub = _get_or_create_subcategory(cat, subcategory_name)
+        sub.items.append(item)
+    else:
+        cat.items.append(item)
+
+
+def _validate_menu_compatibility(
+    existing_menu: RestaurantMenu,
+    change_set: MenuChangeSet,
+) -> str | None:
+    if existing_menu.restaurant_id != change_set.restaurant_id:
+        return (
+            f"Restaurant ID mismatch: menu '{existing_menu.restaurant_id}' "
+            f"vs change set '{change_set.restaurant_id}'."
+        )
+    if existing_menu.currency != change_set.base_currency:
+        return (
+            f"Currency mismatch: menu '{existing_menu.currency}' "
+            f"vs change set '{change_set.base_currency}'."
+        )
+    if (
+        existing_menu.revision != change_set.base_revision
+        or existing_menu.compute_content_hash() != change_set.base_content_hash
+    ):
+        return "Stale change set: menu revision or content hash has changed since comparison."
+    return None
 
 
 def _execute_approved_changes(
@@ -69,37 +168,86 @@ def _execute_approved_changes(
         if chg.change_type == ChangeType.UNCHANGED_ITEM:
             skipped_count += 1
             continue
-        if chg.change_type in {ChangeType.CONFLICT, ChangeType.AMBIGUOUS_MATCH} and chg.proposed_item is None:
-            raise ValueError(f"Cannot apply '{chg.change_id}': missing proposed_item.")
+
+        if chg.change_type in {ChangeType.CONFLICT, ChangeType.AMBIGUOUS_MATCH}:
+            if chg.resolution_action is None:
+                raise ValueError(
+                    f"Change '{chg.change_id}' ({chg.change_type.value}) cannot be applied without explicit resolution_action."
+                )
+            if chg.resolution_action == ResolutionAction.SELECT_EXISTING:
+                target_id = chg.resolved_existing_item_id
+                if not target_id or chg.proposed_item is None:
+                    raise ValueError(f"SELECT_EXISTING '{chg.change_id}' missing target ID or proposed_item.")
+                src_cat, src_sub, idx, existing_item = _find_item_location(updated, target_id)
+                replacement = chg.proposed_item.model_copy(
+                    deep=True,
+                    update={"item_id": existing_item.item_id, "id_origin": IdOrigin.PERSISTENT},
+                )
+                if src_sub is not None:
+                    src_sub.items[idx] = replacement
+                else:
+                    src_cat.items[idx] = replacement
+                applied_count += 1
+                continue
+            if chg.resolution_action == ResolutionAction.CREATE_DISTINCT:
+                if chg.proposed_item is None:
+                    raise ValueError(f"CREATE_DISTINCT '{chg.change_id}' missing proposed_item.")
+                existing_ids = {i.item_id for i in updated.all_items()}
+                new_id = chg.proposed_item.item_id
+                if new_id in existing_ids:
+                    new_id = f"{new_id}_{uuid.uuid4().hex[:6]}"
+                distinct_item = chg.proposed_item.model_copy(
+                    deep=True,
+                    update={"item_id": new_id, "id_origin": IdOrigin.PERSISTENT},
+                )
+                _place_item(
+                    updated,
+                    distinct_item,
+                    chg.target_category_name or "Uncategorised",
+                    chg.target_subcategory_name,
+                )
+                applied_count += 1
+                continue
 
         if chg.change_type == ChangeType.NEW_ITEM:
             if chg.proposed_item is None:
                 raise ValueError(f"NEW_ITEM '{chg.change_id}' missing proposed_item.")
-            cat = _get_or_create_category(updated, chg.target_category_name or "Uncategorised")
-            cat.items.append(chg.proposed_item.model_copy(deep=True))
+            new_item = chg.proposed_item.model_copy(
+                deep=True, update={"id_origin": IdOrigin.PERSISTENT}
+            )
+            _place_item(
+                updated,
+                new_item,
+                chg.target_category_name or "Uncategorised",
+                chg.target_subcategory_name,
+            )
             applied_count += 1
 
-        elif chg.change_type in {ChangeType.MODIFIED_ITEM, ChangeType.AMBIGUOUS_MATCH, ChangeType.CONFLICT}:
-            if chg.existing_item_id and chg.proposed_item is not None:
-                src_cat, src_sub, idx, _ = _find_item_location(updated, chg.existing_item_id)
-                cat_moved = any(fc.field_path == "category" for fc in chg.field_changes)
-                if cat_moved and chg.target_category_name:
-                    if src_sub is not None:
-                        src_sub.items.pop(idx)
-                    else:
-                        src_cat.items.pop(idx)
-                    dst_cat = _get_or_create_category(updated, chg.target_category_name)
-                    dst_cat.items.append(chg.proposed_item.model_copy(deep=True))
+        elif chg.change_type == ChangeType.MODIFIED_ITEM:
+            if not chg.existing_item_id or chg.proposed_item is None:
+                raise ValueError(f"MODIFIED_ITEM '{chg.change_id}' missing existing_item_id or proposed_item.")
+            src_cat, src_sub, idx, _ = _find_item_location(updated, chg.existing_item_id)
+            moved = any(fc.field_path in {"category", "subcategory"} for fc in chg.field_changes)
+            persisted_item = chg.proposed_item.model_copy(
+                deep=True, update={"id_origin": IdOrigin.PERSISTENT}
+            )
+            if moved and chg.target_category_name:
+                if src_sub is not None:
+                    src_sub.items.pop(idx)
                 else:
-                    if src_sub is not None:
-                        src_sub.items[idx] = chg.proposed_item.model_copy(deep=True)
-                    else:
-                        src_cat.items[idx] = chg.proposed_item.model_copy(deep=True)
-                applied_count += 1
-            elif chg.proposed_item is not None:
-                cat = _get_or_create_category(updated, chg.target_category_name or "Uncategorised")
-                cat.items.append(chg.proposed_item.model_copy(deep=True))
-                applied_count += 1
+                    src_cat.items.pop(idx)
+                _place_item(
+                    updated,
+                    persisted_item,
+                    chg.target_category_name,
+                    chg.target_subcategory_name,
+                )
+            else:
+                if src_sub is not None:
+                    src_sub.items[idx] = persisted_item
+                else:
+                    src_cat.items[idx] = persisted_item
+            applied_count += 1
 
         elif chg.change_type == ChangeType.REMOVAL_CANDIDATE:
             if not chg.existing_item_id:
@@ -122,15 +270,8 @@ def preview_change_set(
     change_set: MenuChangeSet,
 ) -> ChangeApplicationResult:
     """Preview approved changes without mutating existing_menu or marking change_set applied."""
-    if (
-        existing_menu.revision != change_set.base_revision
-        or existing_menu.compute_content_hash() != change_set.base_content_hash
-    ):
-        return ChangeApplicationResult(
-            success=False,
-            preview_only=True,
-            error="Stale change set: menu revision or content hash has changed since comparison.",
-        )
+    if err := _validate_menu_compatibility(existing_menu, change_set):
+        return ChangeApplicationResult(success=False, preview_only=True, error=err)
     try:
         new_menu, applied_count, rejected_count, skipped_count = _execute_approved_changes(
             existing_menu, change_set
@@ -144,11 +285,7 @@ def preview_change_set(
             new_menu=new_menu,
         )
     except Exception as exc:
-        return ChangeApplicationResult(
-            success=False,
-            preview_only=True,
-            error=str(exc),
-        )
+        return ChangeApplicationResult(success=False, preview_only=True, error=str(exc))
 
 
 def apply_change_set(
@@ -157,20 +294,10 @@ def apply_change_set(
 ) -> ChangeApplicationResult:
     """Atomically and idempotently apply approved changes, producing a new draft revision."""
     if change_set.applied:
-        return ChangeApplicationResult(
-            success=True,
-            already_applied=True,
-            new_menu=None,
-        )
+        return ChangeApplicationResult(success=True, already_applied=True, new_menu=None)
 
-    if (
-        existing_menu.revision != change_set.base_revision
-        or existing_menu.compute_content_hash() != change_set.base_content_hash
-    ):
-        return ChangeApplicationResult(
-            success=False,
-            error="Stale change set: menu revision or content hash has changed since comparison.",
-        )
+    if err := _validate_menu_compatibility(existing_menu, change_set):
+        return ChangeApplicationResult(success=False, error=err)
 
     try:
         new_menu, applied_count, rejected_count, skipped_count = _execute_approved_changes(

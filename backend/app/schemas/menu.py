@@ -64,6 +64,11 @@ class MenuReviewStatus(str, Enum):
     REVIEWED = "reviewed"
 
 
+class IdOrigin(str, Enum):
+    PERSISTENT = "persistent"
+    EXTRACTION_GENERATED = "extraction_generated"
+
+
 class AmbiguityType(str, Enum):
     UNCLEAR_TEXT = "unclear_text"
     AMBIGUOUS_PRICE = "ambiguous_price"
@@ -197,6 +202,7 @@ class MenuItem(BaseModel):
     """Universal menu item supporting variants, combos, add-ons, and provenance."""
 
     item_id: str = Field(..., min_length=1)
+    id_origin: IdOrigin = IdOrigin.EXTRACTION_GENERATED
     original_name: str = Field(..., min_length=1)
     normalised_name: str = Field(..., min_length=1)
     description: str | None = None
@@ -220,6 +226,7 @@ class MenuItem(BaseModel):
     source: SourceReference
     extraction_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     field_provenance: dict[str, FieldProvenance] = Field(default_factory=dict)
+    explicitly_cleared_fields: list[str] = Field(default_factory=list)
     ai_inferred_profile: AIInferredProfile | None = None
 
     @model_validator(mode="after")

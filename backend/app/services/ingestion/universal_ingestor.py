@@ -189,9 +189,13 @@ class UniversalMenuIngestor:
             failed_pages=failed_pages,
         )
 
+        has_unresolved_mappings = any(p.requires_confirmation for p in mapping_previews)
+        if has_unresolved_mappings or rejected_files:
+            draft_menu.extraction_complete = False
+
         if mode == IngestionMode.FULL_REPLACEMENT and not draft_menu.extraction_complete:
             raise ValueError(
-                f"Cannot use FULL_REPLACEMENT mode with incomplete extraction (failed pages: {draft_menu.failed_pages})."
+                "Cannot use FULL_REPLACEMENT mode with incomplete extraction, rejected files, or unresolved column mappings."
             )
 
         all_items = draft_menu.all_items()

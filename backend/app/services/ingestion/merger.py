@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from difflib import SequenceMatcher
 import re
+import unicodedata
 
 from backend.app.schemas.extraction import PageExtractionResult
 from backend.app.schemas.menu import (
@@ -21,7 +22,21 @@ from backend.app.schemas.menu import (
 
 
 def _normalise_key(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+    """Unicode-aware name normalization supporting multilingual menus (Latin, Indic, CJK, etc.)."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    # Strip Latin combining diacritics while preserving non-Latin combining marks (e.g., Indic matras)
+    stripped_latin = "".join(
+        ch for ch in decomposed if not ("\u0300" <= ch <= "\u036f")
+    )
+    folded = unicodedata.normalize("NFKC", stripped_latin).casefold()
+    cleaned_chars: list[str] = []
+    for ch in folded:
+        cat = unicodedata.category(ch)
+        if cat[0] in {"L", "M", "N"}:
+            cleaned_chars.append(ch)
+        else:
+            cleaned_chars.append(" ")
+    return re.sub(r"\s+", " ", "".join(cleaned_chars)).strip()
 
 
 def _ensure_unique_item_id(
@@ -220,7 +235,17 @@ def merge_page_results(
             if cat_key in categories_by_key:
                 existing = categories_by_key[cat_key]
                 existing.items.extend(unique_items)
-                existing.subcategories.extend(updated_subs)
+                existing_subs_by_key = {
+                    _normalise_key(s.normalised_name) or s.subcategory_id: s
+                    for s in existing.subcategories
+                }
+                for sub in updated_subs:
+                    sub_key = _normalise_key(sub.normalised_name) or sub.subcategory_id
+                    if sub_key in existing_subs_by_key:
+                        existing_subs_by_key[sub_key].items.extend(sub.items)
+                    else:
+                        existing.subcategories.append(sub)
+                        existing_subs_by_key[sub_key] = sub
             else:
                 cat_id = cat.category_id
                 if cat_id in seen_category_ids:
