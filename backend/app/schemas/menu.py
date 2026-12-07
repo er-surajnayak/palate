@@ -215,6 +215,7 @@ class MenuItem(BaseModel):
     ingredients: list[str] = Field(default_factory=list)
     allergen_info: AllergenInfo = Field(default_factory=AllergenInfo)
     availability: AvailabilityStatus = AvailabilityStatus.UNKNOWN
+    is_archived: bool = False
 
     source: SourceReference
     extraction_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
@@ -322,6 +323,14 @@ class RestaurantMenu(BaseModel):
     extracted_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     reviewed_at: datetime | None = None
     reviewed_by: str | None = None
+    revision: int = Field(default=1, ge=1)
+
+    def compute_content_hash(self) -> str:
+        """Compute deterministic SHA-256 content hash for stale change-set detection."""
+        import hashlib
+
+        payload = self.model_dump_json(exclude={"extracted_at", "reviewed_at"})
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
     @property
     def is_eligible_for_publication(self) -> bool:

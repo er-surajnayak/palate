@@ -25,8 +25,18 @@ The schema is database-independent (ready for future PostgreSQL + JSONB persiste
 4. `merger.py`: Combines pages into `RestaurantMenu`, disambiguates colliding IDs, detects potential duplicates without auto-merging, and flags missing prices/allergens.
 5. `reviewer.py`: Displays categories, items, variants, add-ons, combos, source pages, ambiguities, and missing data; supports manual corrections and `DRAFT -> IN_REVIEW -> REVIEWED` transitions.
 
+## Phase 1.3: Universal Ingestion & Intelligent Update Engine
+
+1. **Format-Specific Adapters (`backend/app/services/ingestion/adapters/`):**
+   - `ImageMenuAdapter`: Reuses `GeminiMenuExtractor` + SHA-256 `ExtractionCache` for `.jpg`, `.jpeg`, `.png`, `.webp`.
+   - `PdfMenuAdapter`: Uses `pymupdf` to inspect each page independently — text-based pages use deterministic line/layout parsing (zero LLM calls); scanned pages render at 150 DPI and reuse `ImageMenuAdapter`.
+   - `TabularMenuAdapter`: Parses `.csv` (encoding fallback + delimiter sniffing) and `.xlsx` (`openpyxl` `read_only=True, data_only=True`, no macro execution) with header alias detection and `ColumnMappingPreview` for ambiguous columns.
+   - `JsonMenuAdapter`: Imports validated `RestaurantMenu` or `PageExtractionResult` JSON.
+2. **Universal Router (`universal_ingestor.py`):** Accepts mixed-format files and manual items under `CREATE_NEW`, `MERGE_UPDATE`, or `FULL_REPLACEMENT` (rejecting incomplete extractions for `FULL_REPLACEMENT`).
+3. **Stable Identity & Comparison (`identity.py`, `comparator.py`):** Preserves `item_id`, `variant_id`, `addon_id`, and `option_id` across price/name/category changes, flags fuzzy/cross-category ambiguities and multi-file conflicts, and protects verified/known fields from `UNKNOWN`/`None` overwrites.
+4. **Typed Manual Updates & Atomic Change Application (`manual_updates.py`, `change_applier.py`):** 10 deterministic manual operations (zero LLM calls) plus `preview_change_set`, `approve_all_valid`, idempotent/atomic `apply_change_set`, and stale revision/content-hash rejection.
+
 ## Recommended Next Steps (Phase 2)
 
-1. Provide `GEMINI_API_KEY` and the 6 Cafe Stories menu images in `datasets/raw/cafe-stories/`, run the CLI, and review `datasets/processed/cafe-stories/menu.json`.
-2. Design PostgreSQL + JSONB persistence and FastAPI read/review endpoints.
-3. Build the mobile-first Next.js + Tailwind + shadcn/ui + Serwist PWA menu experience backed by the verified `RestaurantMenu` JSON.
+1. Design PostgreSQL + JSONB persistence and FastAPI endpoints for menu ingestion, change-set review, and manual updates.
+2. Build the mobile-first Next.js + Tailwind + shadcn/ui + Serwist PWA menu experience backed by the verified `RestaurantMenu` JSON.

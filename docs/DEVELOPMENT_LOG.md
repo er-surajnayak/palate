@@ -6,6 +6,59 @@ This log tracks the engineering progress, architecture decisions, dependencies, 
 
 ---
 
+## Phase 1.3: Universal Menu Ingestion & Intelligent Update Engine
+
+- **Date:** 2026-12-08
+- **Status:** Complete. Format-independent ingestion adapters, universal router, stable identity matcher, comparison engine, typed manual update engine, atomic/idempotent change-set applier, evaluation suite, and 30 automated tests are all passing.
+
+### Features Implemented
+
+1. **Format-Specific Adapters (`backend/app/services/ingestion/adapters/`):**
+   - `ImageMenuAdapter` (`.jpg`, `.jpeg`, `.png`, `.webp` via `GeminiMenuExtractor` + cache)
+   - `PdfMenuAdapter` (`.pdf` via `pymupdf`: per-page strategy selecting deterministic text/layout parsing for text pages and 150 DPI rendering + multimodal extraction for scanned pages; supports mixed PDFs)
+   - `TabularMenuAdapter` (`.csv` with encoding/delimiter detection and `.xlsx` via `openpyxl` `read_only=True, data_only=True`; header alias detection + `ColumnMappingPreview` on ambiguous columns; macro-enabled `.xlsm` rejected)
+   - `JsonMenuAdapter` (validated `RestaurantMenu` / `PageExtractionResult` imports)
+   - Security & reliability guards: `sanitize_filename`, byte-size limits, PDF page limits, spreadsheet row limits, corrupt/unsupported file rejection.
+2. **Universal Ingestion Router & Modes ([universal_ingestor.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/universal_ingestor.py)):** Supports mixed-format multi-file + manual item ingestion under `CREATE_NEW`, `MERGE_UPDATE`, and `FULL_REPLACEMENT` (rejecting incomplete extractions for `FULL_REPLACEMENT`).
+3. **Stable Item Identity ([identity.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/identity.py)):** Matches items by internal `item_id`, exact normalised name + category, and unambiguous cross-category exact name (handling category movements); flags fuzzy or multi-candidate matches as `AMBIGUOUS_MATCH`; preserves `variant_id`, `addon_id`, and `option_id`.
+4. **Intelligent Comparison Engine ([comparator.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/comparator.py)):** Produces `MenuChangeSet` with `NEW_ITEM`, `MODIFIED_ITEM`, `UNCHANGED_ITEM`, `REMOVAL_CANDIDATE` (only in `FULL_REPLACEMENT`), `AMBIGUOUS_MATCH`, and `CONFLICT` (conflicting prices across uploaded files). Protects verified/known fields from `UNKNOWN` or `None` overwrites.
+5. **Typed Manual Updates ([manual_updates.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/manual_updates.py)):** 10 deterministic operations (`CreateItemOp`, `UpdatePriceOp`, `ChangeAvailabilityOp`, `RenameItemOp`, `MoveCategoryOp`, `EditVariantsOp`, `EditAddOnsOp`, `EditCombosOp`, `ArchiveItemOp`, `RestoreItemOp`) with zero LLM calls and atomic validation.
+6. **Change Approval & Application ([change_applier.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/change_applier.py)):** Supports `preview_change_set`, `approve_change`, `reject_change`, `approve_all_valid` (leaving conflicts/ambiguities/removals for explicit approval), atomic application, idempotent re-application, and stale `revision`/`content_hash` rejection.
+
+### Dependencies Introduced (Phase 1.3)
+
+Added to `requirements.txt` and installed in `.venv`:
+- `pymupdf>=1.25.0` (installed `pymupdf==2.2`)
+- `openpyxl>=3.1.0` (installed `openpyxl==3.1.5`)
+
+### Actual Test Results (Phase 1.3)
+
+Executed `.venv/bin/pytest -v`:
+- `tests/test_comparison_and_updates.py` (4 tests) — **4 PASSED**
+- `tests/test_gemini_client.py` (5 tests) — **5 PASSED**
+- `tests/test_ingestion_pipeline.py` (3 tests) — **3 PASSED**
+- `tests/test_menu_schema.py` (6 tests) — **6 PASSED**
+- `tests/test_phase1_2_regressions.py` (5 tests) — **5 PASSED**
+- `tests/test_reviewer.py` (2 tests) — **2 PASSED**
+- `tests/test_universal_ingestion_and_adapters.py` (5 tests) — **5 PASSED**
+- **Summary:** `30 passed in 0.76s`
+
+### Simulated Evaluation Results (`datasets/processed/cafe-stories/phase1_3_evaluation_report.json`)
+
+Executed `.venv/bin/python -m experiments.phase1_3_evaluation` against the preserved 273-item Cafe Stories baseline:
+- **Cross-Format Equivalence (`Chicken Burger` ₹110 → ₹120):** CSV, XLSX, text PDF, JSON, and manual `UpdatePriceOp` all resolved `item_chicken_burger` with proposed price `120`.
+- **Manual Multi-Op Update:** `new_revision: 2`, `total_items: 274`, `llm_calls: 0`.
+- **Partial Beverages Upload (`MERGE_UPDATE`):** `removal_candidates: 0`, `applied_count: 2`, `resulting_items: 274`.
+- **Full Replacement (`FULL_REPLACEMENT`):** `removal_candidates_flagged: 272`, `auto_deleted: 0`.
+- **Conflicting Prices Across Two CSVs:** `conflicts_detected: 1`.
+
+### Known Limitations & Pending Tasks
+
+- Text-based PDF deterministic parsing targets standard `Item Name .... Price` and `Item Name p1 / p2` layouts; complex multi-column text PDFs with <40 chars or non-standard layouts fall back to rendered-page multimodal extraction.
+- Next phase: Phase 2 (PostgreSQL + JSONB persistence and FastAPI endpoints).
+
+---
+
 ## Phase 1.2: Extraction Quality Corrections
 
 - **Date:** 2026-12-08

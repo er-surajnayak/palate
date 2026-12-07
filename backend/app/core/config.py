@@ -19,6 +19,10 @@ class Settings(BaseSettings):
 
     palate_cache_dir: Path = Field(default=Path(".cache/ingestion"), alias="PALATE_CACHE_DIR")
     palate_max_image_size_mb: int = Field(default=20, alias="PALATE_MAX_IMAGE_SIZE_MB")
+    palate_max_file_size_mb: int = Field(default=20, alias="PALATE_MAX_FILE_SIZE_MB")
+    palate_max_pdf_pages: int = Field(default=50, alias="PALATE_MAX_PDF_PAGES")
+    palate_max_spreadsheet_rows: int = Field(default=5000, alias="PALATE_MAX_SPREADSHEET_ROWS")
+    palate_pdf_min_text_chars: int = Field(default=40, alias="PALATE_PDF_MIN_TEXT_CHARS")
     palate_max_retries: int = Field(default=3, alias="PALATE_MAX_RETRIES")
 
 
