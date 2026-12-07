@@ -1,0 +1,94 @@
+# Palate Development Log
+
+This log tracks the engineering progress, architecture decisions, dependencies, test results, and known limitations across each development phase of **Palate by NayakLabs**.
+
+---
+
+## Phase 1: Real-World Menu Ingestion (Foundation & Extraction Pipeline)
+
+- **Date:** 2026-12-08
+- **Status:** Foundation, schema, pipeline, review utility, and unit tests complete; live extraction pending `GEMINI_API_KEY` and raw menu images.
+
+### Features Implemented
+
+- **Modular Repository Foundation:** Established backend (`core`, `schemas`, `providers`, `services/ingestion`), `tests/`, `docs/`, and placeholder directories for `frontend/`, `experiments/`, `datasets/raw/`, and `datasets/processed/`.
+- **Universal Database-Independent Menu Schema:** Pydantic v2 models supporting restaurant identity, ISO 4217 currency, tax status (`unknown` by default), hierarchical categories/subcategories, globally unique IDs, `Decimal` pricing, portion/preparation/dietary `PriceVariant`s, `AddOnGroup`s, `ComboComponentGroup`s, `SourceReference`, `FieldProvenance`, `AIInferredProfile` (separated from verified facts), `AmbiguityFlag`s, and `DuplicateCandidate`s.
+- **Multimodal Gemini Extraction Pipeline:**
+  - Image validation (`.jpg`, `.jpeg`, `.png`, `.webp`, size limits, PIL readability check, SHA-256 hashing).
+  - Local SHA-256 + model-name + schema-version JSON cache to avoid redundant API calls.
+  - `GeminiMenuExtractor` using `google-genai` structured outputs (`response_schema=PageExtractionResult`) with bounded exponential-backoff retries on transient and rate-limit errors.
+  - Page merger combining per-page outputs into a `draft` `RestaurantMenu`, disambiguating colliding IDs, detecting potential duplicates without auto-merging, and flagging missing prices/allergens.
+  - CLI entrypoint (`backend.app.services.ingestion.cli`) and structured JSON output (`menu.json`, `extraction_report.json`).
+- **Local Review & Correction Utility:** `backend.app.services.ingestion.reviewer` displays categories, items, variants, add-ons, combos, source page references, unresolved ambiguities, and missing information; supports manual item corrections, ambiguity resolution, and `draft` → `in_review` → `reviewed` status transitions.
+
+### Files Created
+
+- `.env.example`
+- `.gitignore`
+- `pyproject.toml`
+- `requirements.txt`
+- `README.md`
+- `docs/phase1-architecture.md`
+- `docs/DEVELOPMENT_LOG.md`
+- `backend/__init__.py`, `backend/app/__init__.py`, `backend/app/core/__init__.py`, `backend/app/providers/__init__.py`, `backend/app/schemas/__init__.py`, `backend/app/services/__init__.py`, `backend/app/services/ingestion/__init__.py`
+- `backend/app/core/config.py`
+- `backend/app/schemas/menu.py`
+- `backend/app/schemas/extraction.py`
+- `backend/app/providers/gemini_client.py`
+- `backend/app/services/ingestion/image_validator.py`
+- `backend/app/services/ingestion/cache.py`
+- `backend/app/services/ingestion/merger.py`
+- `backend/app/services/ingestion/pipeline.py`
+- `backend/app/services/ingestion/cli.py`
+- `backend/app/services/ingestion/reviewer.py`
+- `tests/__init__.py`, `tests/test_menu_schema.py`, `tests/test_ingestion_pipeline.py`, `tests/test_reviewer.py`
+- `.gitkeep` files in `datasets/raw/`, `datasets/processed/`, `frontend/`, `experiments/`
+
+### Architecture Decisions & Reasoning
+
+1. **Database-Independent Pydantic Schemas:** Decoupled from PostgreSQL/SQLAlchemy in Phase 1 so extraction, validation, caching, and local review operate purely on validated JSON before persistence is designed.
+2. **Protocol-Based Extractor Interface (`MenuExtractorProvider`):** Allows deterministic unit testing with mocked extractors and future provider swapping without changing ingestion orchestration.
+3. **Strict Data Integrity Defaults:** `review_status` defaults to `draft`; `tax_status`, `availability`, and `allergen_info.status` default to `unknown` so missing menu disclosures are never misrepresented as confirmed facts.
+4. **No Auto-Merging of Potential Duplicates:** Cross-page matches are recorded in `potential_duplicates` and flagged for human review rather than silently merged, preventing accidental loss of distinct dishes.
+5. **Version Control Exclusions:** `.gitignore` excludes `.env`, `.venv/`, `.cache/`, `datasets/raw/*`, and `datasets/processed/*` to protect credentials and unpublished restaurant menu assets.
+
+### Dependencies Introduced (Phase 1)
+
+Installed in `.venv` (Python 3.12.12) via `requirements.txt`:
+- `fastapi>=0.115.0` (installed `0.165.2`)
+- `pydantic>=2.10.0` (installed `2.14.4`)
+- `pydantic-settings>=2.7.0` (installed `2.16.4`)
+- `google-genai>=1.0.0` (installed `3.7.0`)
+- `pillow>=11.0.0` (installed `13.0.0`)
+- `python-dotenv>=1.0.1` (installed `1.2.4`)
+- `pytest>=8.3.0` (installed `9.2.0`)
+
+### Actual Test Results
+
+Executed `.venv/bin/pytest -v` (with mocked Gemini extractor responses):
+- `tests/test_ingestion_pipeline.py::test_image_validation_errors` — **PASSED**
+- `tests/test_ingestion_pipeline.py::test_pipeline_merges_caches_and_flags_duplicates_and_missing_data` — **PASSED**
+- `tests/test_menu_schema.py::test_cafe_stories_complex_variants_addons_and_combos` — **PASSED**
+- `tests/test_menu_schema.py::test_duplicate_item_ids_rejected` — **PASSED**
+- `tests/test_menu_schema.py::test_invalid_prices_rejected` — **PASSED**
+- `tests/test_menu_schema.py::test_invalid_selection_bounds_rejected` — **PASSED**
+- `tests/test_reviewer.py::test_review_workflow_correction_and_status_transition` — **PASSED**
+- **Summary:** `7 passed in 1.66s`
+
+### Known Bugs & Limitations
+
+- Live Gemini multimodal extraction has not yet been executed against real menu images because `.env` (`GEMINI_API_KEY`) and the 6 Cafe Stories images in `datasets/raw/cafe-stories/` were not present at the time of Phase 1 completion.
+- `GeminiMenuExtractor` retry/rate-limit handling has not yet been exercised against live HTTP 429/5xx responses in automated tests (only `MenuIngestionPipeline` and schema/reviewer paths are unit-tested so far).
+- Category merging currently matches categories by normalised name; categories split under slightly different headings across pages remain separate until manual review.
+
+### Pending Tasks
+
+- Provide `GEMINI_API_KEY` in `.env` and place the 6 Cafe Stories menu images in `datasets/raw/cafe-stories/`.
+- Execute `python -m backend.app.services.ingestion.cli` on Cafe Stories and review `datasets/processed/cafe-stories/menu.json` and `extraction_report.json`.
+- Add unit tests covering `GeminiMenuExtractor` retry/backoff behavior using mocked `google.genai.Client` errors.
+
+### Recommended Next Steps
+
+1. Run live Phase 1 extraction on Cafe Stories and refine extraction prompts/schema edge cases if any real-world formatting quirks appear.
+2. Begin Phase 2: PostgreSQL + JSONB persistence layer and FastAPI endpoints for menu retrieval and review workflows.
+3. Begin Phase 3: Next.js, TypeScript, Tailwind CSS, shadcn/ui, and Serwist mobile-first PWA frontend.

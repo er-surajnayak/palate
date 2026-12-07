@@ -1,0 +1,9 @@
+[project]
+name = "palate"
+version = "0.1.0"
+description = "Palate by NayakLabs — AI-powered conversational restaurant menu platform"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
