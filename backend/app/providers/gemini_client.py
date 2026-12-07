@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
+import json
 import logging
 import time
 from pathlib import Path
@@ -11,12 +13,126 @@ from typing import Protocol
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
+from pydantic import BaseModel, Field
 
 from backend.app.schemas.extraction import PageExtractionResult
+from backend.app.schemas.menu import (
+    AllergenInfo,
+    AmbiguityFlag,
+    AvailabilityStatus,
+    DietaryType,
+    SourceReference,
+    TaxStatus,
+)
 
 logger = logging.getLogger(__name__)
 
 EXTRACTION_PROMPT_VERSION = "v2"
+
+
+class _WirePriceVariant(BaseModel):
+    variant_id: str
+    label: str
+    price: float
+    portion_size: str | None = None
+    preparation: str | None = None
+    dietary_type: DietaryType | None = None
+    is_default: bool = False
+
+
+class _WireAddOnOption(BaseModel):
+    addon_id: str
+    original_name: str
+    normalised_name: str
+    price_delta: float | None = None
+    dietary_type: DietaryType = DietaryType.UNKNOWN
+    availability: AvailabilityStatus = AvailabilityStatus.UNKNOWN
+
+
+class _WireAddOnGroup(BaseModel):
+    group_id: str
+    name: str
+    min_selections: int = 0
+    max_selections: int | None = None
+    options: list[_WireAddOnOption] = Field(default_factory=list)
+
+
+class _WireComboOption(BaseModel):
+    option_id: str
+    original_name: str
+    normalised_name: str
+    price_delta: float | None = 0.0
+    dietary_type: DietaryType = DietaryType.UNKNOWN
+    preparation: str | None = None
+
+
+class _WireComboComponentGroup(BaseModel):
+    group_id: str
+    name: str
+    min_selections: int = 1
+    max_selections: int | None = 1
+    options: list[_WireComboOption] = Field(default_factory=list)
+
+
+class _WireMenuItem(BaseModel):
+    item_id: str
+    original_name: str
+    normalised_name: str
+    description: str | None = None
+    base_price: float | None = None
+    price_variants: list[_WirePriceVariant] = Field(default_factory=list)
+    portion_size: str | None = None
+    dietary_type: DietaryType = DietaryType.UNKNOWN
+    preparation_variants: list[str] = Field(default_factory=list)
+    is_combo: bool = False
+    combo_components: list[_WireComboComponentGroup] = Field(default_factory=list)
+    addon_groups: list[_WireAddOnGroup] = Field(default_factory=list)
+    ingredients: list[str] = Field(default_factory=list)
+    allergen_info: AllergenInfo = Field(default_factory=AllergenInfo)
+    availability: AvailabilityStatus = AvailabilityStatus.UNKNOWN
+    source: SourceReference
+    extraction_confidence: float | None = None
+
+
+class _WireMenuSubcategory(BaseModel):
+    subcategory_id: str
+    original_name: str
+    normalised_name: str
+    display_order: int = 0
+    items: list[_WireMenuItem] = Field(default_factory=list)
+    source: SourceReference | None = None
+
+
+class _WireMenuCategory(BaseModel):
+    category_id: str
+    original_name: str
+    normalised_name: str
+    display_order: int = 0
+    items: list[_WireMenuItem] = Field(default_factory=list)
+    subcategories: list[_WireMenuSubcategory] = Field(default_factory=list)
+    source: SourceReference | None = None
+
+
+class _WirePageExtractionResult(BaseModel):
+    """Gemini Developer API-compatible schema (no dict/additionalProperties or anyOf Decimal)."""
+
+    page_number: int
+    image_filename: str
+    detected_currency: str | None = None
+    detected_tax_status: TaxStatus = TaxStatus.UNKNOWN
+    categories: list[_WireMenuCategory] = Field(default_factory=list)
+    ambiguities: list[AmbiguityFlag] = Field(default_factory=list)
+    page_notes: str | None = None
+
+
+def _convert_floats_to_decimal_strings(obj: object) -> object:
+    if isinstance(obj, float):
+        return str(Decimal(str(obj)))
+    if isinstance(obj, list):
+        return [_convert_floats_to_decimal_strings(v) for v in obj]
+    if isinstance(obj, dict):
+        return {k: _convert_floats_to_decimal_strings(v) for k, v in obj.items()}
+    return obj
 
 EXTRACTION_SYSTEM_PROMPT = """You are a precision menu data extraction engine for Palate.
 Extract structured menu data from the provided restaurant menu image.
@@ -119,15 +235,19 @@ class GeminiMenuExtractor:
                     config=types.GenerateContentConfig(
                         system_instruction=EXTRACTION_SYSTEM_PROMPT,
                         response_mime_type="application/json",
-                        response_schema=PageExtractionResult,
+                        response_schema=_WirePageExtractionResult,
                         temperature=0.1,
                     ),
                 )
 
                 if response.parsed is not None and isinstance(response.parsed, PageExtractionResult):
                     result = response.parsed
+                elif response.parsed is not None and isinstance(response.parsed, _WirePageExtractionResult):
+                    raw_dict = _convert_floats_to_decimal_strings(response.parsed.model_dump())
+                    result = PageExtractionResult.model_validate(raw_dict)
                 elif response.text:
-                    result = PageExtractionResult.model_validate_json(response.text)
+                    raw_dict = _convert_floats_to_decimal_strings(json.loads(response.text))
+                    result = PageExtractionResult.model_validate(raw_dict)
                 else:
                     raise ExtractionError("Gemini returned an empty response.")
 
