@@ -1,0 +1,14 @@
+# Palate — Engineering & Infrastructure Rules (`AGENTS.md`)
+
+These rules apply permanently across all development phases of **Palate by NayakLabs**.
+
+## Core Operating Principles
+
+1. **CLI-First & API-First:** Prefer official CLI tools (`brew`, `psql`, `alembic`, `supabase`, `gh`, `uv`) and programmatic APIs over manual browser dashboard operations.
+2. **Inspect Before Installing:** Always inspect existing installations, services, ports, and virtual environments before installing or upgrading dependencies.
+3. **Automate Repetitive Tasks:** Encapsulate setup, database lifecycle, migrations, testing, and evaluation in reusable scripts and `Makefile` targets.
+4. **Idempotent Setup:** Every setup, database provisioning, and migration script must be safe to run multiple times without destroying existing data.
+5. **Minimal Human Intervention:** Request human intervention only for authentication/login, unavailable credentials, required permissions, destructive operations, or financial commitments.
+6. **Zero Credential Exposure:** Never print, log, or commit API keys, database passwords, connection strings, or private restaurant datasets to terminal output or Git.
+7. **No Unapproved Paid Infrastructure:** Never provision paid cloud resources or upgrade service tiers without explicit user approval.
+8. **Synchronized Development Log:** Update `docs/DEVELOPMENT_LOG.md` after every development phase with actual implemented features, files, dependencies, test results, limitations, and next steps.

@@ -6,6 +6,7 @@ import uuid
 
 from alembic import command
 from alembic.config import Config
+from dotenv import dotenv_values
 import pytest
 
 from backend.app.core.config import Settings
@@ -25,10 +26,16 @@ from backend.app.services.ingestion.change_applier import approve_all_valid
 from backend.app.services.ingestion.comparator import compare_menus
 from backend.app.services.persistence import ConcurrencyConflictError, MenuLifecycleService
 
-DATABASE_URL = os.getenv("DATABASE_URL", "")
+_DOTENV = dotenv_values(".env") if os.path.exists(".env") else {}
+DATABASE_URL = (
+    os.getenv("TEST_DATABASE_URL")
+    or os.getenv("DATABASE_URL")
+    or _DOTENV.get("TEST_DATABASE_URL", "")
+    or ""
+)
 pytestmark = pytest.mark.skipif(
     not DATABASE_URL.startswith("postgresql"),
-    reason="PostgreSQL DATABASE_URL not configured; skipping live PostgreSQL integration tests.",
+    reason="PostgreSQL TEST_DATABASE_URL / DATABASE_URL not configured; skipping live PostgreSQL integration tests.",
 )
 
 

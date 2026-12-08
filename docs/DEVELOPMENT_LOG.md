@@ -9,21 +9,26 @@ This log tracks the engineering progress, architecture decisions, dependencies, 
 ## Phase 2A: Database Architecture and Persistence
 
 - **Date:** 2026-12-08
-- **Status:** Architecture, SQLAlchemy 2.0 models, Alembic migrations, tenant-scoped repositories, transactional lifecycle services, Phase 1.4 remaining fixes, unit tests (`40 passed`), and PostgreSQL integration test/evaluation suites implemented. Live PostgreSQL integration tests and DB evaluation are pending `DATABASE_URL` configuration (`postgresql@16`/`@17` are currently stopped and `DATABASE_URL` is unset).
+- **Status:** **Complete.** Local PostgreSQL 17.12 configured with isolated `palate_dev` and `palate_test` databases, Alembic migrations applied (`0001_phase2a_initial (head)`), all **41/41** unit and PostgreSQL integration tests pass, and the 12-step Cafe Stories PostgreSQL evaluation succeeded. CLI-first rules (`AGENTS.md`), `Makefile` automation, and Supabase CLI readiness are in place.
 
 ### Features Implemented
 
-1. **Remaining Phase 1.4 Corrections:**
+1. **CLI-First Infrastructure & Automation:**
+   - Created [AGENTS.md](file:///Users/surajnayak/palate/AGENTS.md) establishing permanent CLI-first, idempotency, and zero-credential-exposure rules.
+   - Created [setup_local_postgres.sh](file:///Users/surajnayak/palate/scripts/setup_local_postgres.sh) and [Makefile](file:///Users/surajnayak/palate/Makefile) (`setup`, `db-start`, `db-stop`, `db-check`, `migrate`, `test`, `test-integration`, `evaluate`, `dev`, `status`).
+   - Provisioned restricted PostgreSQL 17 role `palate_app` and isolated databases `palate_dev` and `palate_test` (preserving existing system databases).
+   - Verified `supabase 2.24.3` CLI installed and documented Phase 2B cloud workflow in [supabase-cli-workflow.md](file:///Users/surajnayak/palate/docs/supabase-cli-workflow.md).
+2. **Remaining Phase 1.4 Corrections:**
    - Routed `SELECT_EXISTING` conflict resolution in [change_applier.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/change_applier.py) through `_diff_items()` for non-destructive nested merging and verified-field protection.
    - Replaced ASCII-only category/subcategory slugging in [manual_updates.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/manual_updates.py) and [change_applier.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/change_applier.py) with Unicode-aware normalization + SHA-1 fallback slugs.
    - Enforced server-side `id_origin = IdOrigin.EXTRACTION_GENERATED` on uploaded/imported items in [universal_ingestor.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/universal_ingestor.py) until verified by persistence.
-2. **PostgreSQL ORM & Migrations ([models.py](file:///Users/surajnayak/palate/backend/app/db/models.py), [session.py](file:///Users/surajnayak/palate/backend/app/db/session.py), [0001_phase2a_initial_schema.py](file:///Users/surajnayak/palate/alembic/versions/0001_phase2a_initial_schema.py)):**
+3. **PostgreSQL ORM & Migrations ([models.py](file:///Users/surajnayak/palate/backend/app/db/models.py), [session.py](file:///Users/surajnayak/palate/backend/app/db/session.py), [0001_phase2a_initial_schema.py](file:///Users/surajnayak/palate/alembic/versions/0001_phase2a_initial_schema.py)):**
    - Implemented `restaurants`, `menus`, `menu_revisions` (immutable JSONB snapshots), `menu_item_index` (transactional relational projection with `Numeric(12, 2)`), `ingestion_jobs` (metadata + storage refs, no binary blobs), `menu_change_sets` (persistent idempotency), and `audit_logs`.
    - Configured Alembic (`alembic.ini`, `alembic/env.py`) and `.env.example` via `DATABASE_URL`.
-3. **Tenant-Scoped Repositories & Lifecycle Services ([menu_repository.py](file:///Users/surajnayak/palate/backend/app/repositories/menu_repository.py), [lifecycle_service.py](file:///Users/surajnayak/palate/backend/app/services/persistence/lifecycle_service.py)):**
+4. **Tenant-Scoped Repositories & Lifecycle Services ([menu_repository.py](file:///Users/surajnayak/palate/backend/app/repositories/menu_repository.py), [lifecycle_service.py](file:///Users/surajnayak/palate/backend/app/services/persistence/lifecycle_service.py)):**
    - All repository queries enforce `restaurant_id` tenant boundaries.
    - `MenuLifecycleService` implements `Import → Draft → Review → Approved → Published`, optimistic concurrency (`ConcurrencyConflictError`), `FOR UPDATE` locking, persistent idempotency, and auditable `rollback_to_revision()`.
-4. **Documentation & Evaluation Fixtures:**
+5. **Documentation & Evaluation Fixtures:**
    - Created [phase2a-database-architecture.md](file:///Users/surajnayak/palate/docs/phase2a-database-architecture.md) with Mermaid ER diagram and RLS/Supabase design.
    - Created [phase2a_db_evaluation.py](file:///Users/surajnayak/palate/experiments/phase2a_db_evaluation.py) for the 12-step Cafe Stories PostgreSQL evaluation.
 
@@ -34,21 +39,23 @@ Added to `requirements.txt` and installed in `.venv`:
 - `psycopg[binary]>=3.2.0` (installed `psycopg==3.3.10`, `psycopg-binary==3.3.10`)
 - `alembic>=1.14.0` (installed `1.20.1`)
 
-### Actual Test Results (Phase 2A)
+### Actual Test & Evaluation Results (Phase 2A)
 
-Executed `.venv/bin/pytest -v`:
-- **40 passed, 1 skipped in 2.83s**
-  - All 36 Phase 1–1.4 unit/regression tests — **PASSED**
-  - `tests/test_phase2a_unit.py` (4 tests: `SELECT_EXISTING` merge/protection, Unicode category/subcategory IDs, spoofed `id_origin` rejection, ORM metadata & missing `DATABASE_URL` check) — **4 PASSED**
-  - `tests/test_phase2a_postgres_integration.py` — **1 SKIPPED** (`DATABASE_URL` not configured; intentionally not substituted with SQLite).
+- **Alembic Migration:** `.venv/bin/alembic upgrade head` → `0001_phase2a_initial (head)` on `palate_dev` (and `palate_test` via integration fixture).
+- **Pytest Suite (`make test-integration`):** **41 passed in 1.20s** (0 skipped, 0 failed), including `tests/test_phase2a_postgres_integration.py::test_full_postgres_lifecycle_isolation_concurrency_and_idempotency` against `palate_test`.
+- **Cafe Stories DB Evaluation (`make evaluate` → `datasets/processed/cafe-stories/phase2a_evaluation_report.json`):**
+  - `rev1_items_indexed: 273`
+  - `rev1_preserved_immutable: true`
+  - `published_chicken_burger_price: "120.00"`
+  - `rollback_revision_number: 4`
+  - `idempotent_first_applied: true`, `idempotent_second_reused: true`
+  - `stale_update_rejected: true`
+  - `tenant_isolated: true`
 
 ### Known Limitations & Pending Tasks
 
-- PostgreSQL (`postgresql@16`/`@17`) is not currently running and `DATABASE_URL` is not configured in `.env`.
-- Pending once `DATABASE_URL` is configured:
-  1. Run `.venv/bin/alembic upgrade head`
-  2. Run `.venv/bin/pytest -v` (to execute `tests/test_phase2a_postgres_integration.py`)
-  3. Run `.venv/bin/python -m experiments.phase2a_db_evaluation`
+- `supabase projects list` currently fails with `tls: failed to verify certificate: x509: "api.supabase.com" certificate is not trusted` (requires resolving TLS trust and one-time `supabase login` / `SUPABASE_ACCESS_TOKEN` before Phase 2B cloud linking).
+- Next phase: Phase 2B (FastAPI endpoints, Supabase Auth / JWT tenant authorization, and cloud object storage integration).
 
 ---
 

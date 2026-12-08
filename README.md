@@ -2,69 +2,36 @@
 
 **Palate** is an AI-powered conversational restaurant menu platform delivered as a mobile-first PWA.
 
-## Phase 1: Real-World Menu Ingestion (Current)
+## Current Status (Phase 2A Complete)
 
-Phase 1 establishes the repository foundation, a universal database-independent Pydantic menu schema, a reusable multimodal Gemini extraction pipeline, and a local review/correction utility.
+- **Universal Multimodal Ingestion:** Supports images (`.jpg`, `.jpeg`, `.png`, `.webp` via Gemini), text/scanned/mixed PDFs (`pymupdf`), CSV, Excel (`.xlsx` via `openpyxl`), JSON, and typed manual operations.
+- **Intelligent Update Engine:** Stable persistent item IDs, non-destructive nested updates, conflict/ambiguity resolution, atomic & idempotent change-set application.
+- **PostgreSQL Persistence & Lifecycle:** Multi-tenant SQLAlchemy 2.0 + Psycopg 3 + Alembic schema (`restaurants`, `menus`, `menu_revisions` JSONB snapshots, `menu_item_index`, `ingestion_jobs`, `menu_change_sets`, `audit_logs`) with `Import → Draft → Review → Approved → Published` lifecycle and auditable rollback.
 
-### Project Structure
-
-```text
-palate/
-├── backend/app/
-│   ├── core/                # Environment-driven configuration
-│   ├── providers/           # Multimodal Gemini extractor (google-genai)
-│   ├── schemas/             # Universal menu & extraction report Pydantic schemas
-│   └── services/ingestion/  # Image validator, cache, merger, pipeline, CLI, reviewer
-├── frontend/                # Reserved for future Next.js PWA
-├── experiments/             # Reserved for prototyping
-├── datasets/
-│   ├── raw/                 # Excluded from git (original restaurant menu images)
-│   └── processed/           # Excluded from git (extracted JSON & reports)
-├── tests/                   # Automated pytest suite (mocked Gemini responses)
-├── docs/                    # Architecture & phase documentation
-├── .env.example
-├── requirements.txt
-└── pyproject.toml
-```
-
-### Setup
-
-1. Create/activate the Python 3.12 virtual environment and install dependencies:
+## Quickstart (CLI-First)
 
 ```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+# 1. Idempotent setup (venv + deps + local PostgreSQL 17 dev/test DBs + .env)
+make setup
+
+# 2. Apply Alembic migrations
+make migrate
+
+# 3. Run unit tests (no DB required) or full suite (including PostgreSQL integration)
+make test
+make test-integration
+
+# 4. Run Phase 2A Cafe Stories database evaluation
+make evaluate
+
+# 5. Check environment status
+make status
 ```
 
-2. Configure environment variables:
+## Documentation
 
-```bash
-cp .env.example .env
-# Set GEMINI_API_KEY in .env (uses free-tier multimodal gemini-2.5-flash by default)
-```
-
-3. Place the Cafe Stories menu images in `datasets/raw/cafe-stories/`.
-
-### Running the Ingestion Pipeline
-
-```bash
-.venv/bin/python -m backend.app.services.ingestion.cli \
-  --restaurant-id cafe-stories \
-  --restaurant-name "Cafe Stories" \
-  --input-dir datasets/raw/cafe-stories \
-  --output-dir datasets/processed/cafe-stories
-```
-
-### Reviewing and Correcting Extracted Menus
-
-```bash
-.venv/bin/python -m backend.app.services.ingestion.reviewer \
-  datasets/processed/cafe-stories/menu.json
-```
-
-### Running Tests
-
-```bash
-.venv/bin/pytest -v
-```
+- [AGENTS.md](AGENTS.md) — Permanent CLI-first & security rules
+- [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md) — Phase-by-phase engineering log & actual test results
+- [docs/phase1-architecture.md](docs/phase1-architecture.md) — Ingestion & update engine architecture
+- [docs/phase2a-database-architecture.md](docs/phase2a-database-architecture.md) — PostgreSQL schema & ER diagram
+- [docs/supabase-cli-workflow.md](docs/supabase-cli-workflow.md) — Supabase CLI workflow for Phase 2B
