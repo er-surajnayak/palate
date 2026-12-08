@@ -6,6 +6,8 @@ import hashlib
 import re
 
 from backend.app.schemas.menu import (
+    AllergenInfo,
+    AllergenStatus,
     AvailabilityStatus,
     FieldProvenance,
     IdOrigin,
@@ -29,6 +31,7 @@ from backend.app.schemas.updates import (
     MoveCategoryOp,
     RenameItemOp,
     RestoreItemOp,
+    UpdateItemDetailsOp,
     UpdatePriceOp,
 )
 
@@ -193,6 +196,41 @@ def apply_manual_operations(
             if op.availability is not None:
                 item.availability = op.availability
             _mark_prov(item, "is_archived", op.note)
+
+        elif isinstance(op, UpdateItemDetailsOp):
+            _, _, _, item = _find_item_location(updated, op.item_id)
+            cleared = set(op.explicitly_cleared_fields)
+            if "description" in cleared:
+                item.description = None
+                _mark_prov(item, "description", op.note)
+            elif op.description is not None:
+                item.description = op.description
+                _mark_prov(item, "description", op.note)
+
+            if "portion_size" in cleared:
+                item.portion_size = None
+                _mark_prov(item, "portion_size", op.note)
+            elif op.portion_size is not None:
+                item.portion_size = op.portion_size
+                _mark_prov(item, "portion_size", op.note)
+
+            if op.dietary_type is not None:
+                item.dietary_type = op.dietary_type
+                _mark_prov(item, "dietary_type", op.note)
+
+            if "ingredients" in cleared:
+                item.ingredients = []
+                _mark_prov(item, "ingredients", op.note)
+            elif op.ingredients is not None:
+                item.ingredients = op.ingredients
+                _mark_prov(item, "ingredients", op.note)
+
+            if "allergen_info" in cleared:
+                item.allergen_info = AllergenInfo(status=AllergenStatus.UNKNOWN, declared_allergens=[])
+                _mark_prov(item, "allergen_info", op.note)
+            elif op.allergen_info is not None:
+                item.allergen_info = op.allergen_info
+                _mark_prov(item, "allergen_info", op.note)
 
     updated.revision = existing_menu.revision + 1
     updated.review_status = MenuReviewStatus.DRAFT

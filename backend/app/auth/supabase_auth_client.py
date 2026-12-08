@@ -59,3 +59,8 @@ class SupabaseAuthClient:
     def get_google_oauth_url(self, redirect_to: str) -> str:
         qs = urlencode({"provider": "google", "redirect_to": redirect_to})
         return f"{self.base_url}/authorize?{qs}"
+
+    def sign_out(self, access_token: str) -> None:
+        headers = {**self._headers(), "Authorization": f"Bearer {access_token}"}
+        with httpx.Client(timeout=self.timeout_seconds) as client:
+            client.post(f"{self.base_url}/logout", headers=headers)

@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from backend.app.schemas.extraction import ExtractionReport
 from backend.app.schemas.menu import (
     AddOnGroup,
+    AllergenInfo,
     AvailabilityStatus,
     ComboComponentGroup,
     DietaryType,
@@ -209,6 +210,18 @@ class RestoreItemOp(BaseModel):
     note: str | None = None
 
 
+class UpdateItemDetailsOp(BaseModel):
+    op_type: Literal["update_item_details"] = "update_item_details"
+    item_id: str = Field(..., min_length=1)
+    description: str | None = None
+    portion_size: str | None = None
+    dietary_type: DietaryType | None = None
+    ingredients: list[str] | None = None
+    allergen_info: AllergenInfo | None = None
+    explicitly_cleared_fields: list[str] = Field(default_factory=list)
+    note: str | None = None
+
+
 ManualUpdateOp = Annotated[
     Union[
         CreateItemOp,
@@ -221,6 +234,7 @@ ManualUpdateOp = Annotated[
         EditCombosOp,
         ArchiveItemOp,
         RestoreItemOp,
+        UpdateItemDetailsOp,
     ],
     Field(discriminator="op_type"),
 ]

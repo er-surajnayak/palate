@@ -204,6 +204,31 @@
         }
       }
     },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Logout Session",
+        "description": "Revoke Supabase session if a live auth client & bearer token are active.",
+        "operationId": "logout_session_api_v1_auth_logout_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/auth/google-url": {
       "get": {
         "tags": [
@@ -3929,6 +3954,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/RestoreItemOp"
+                },
+                {
+                  "$ref": "#/components/schemas/UpdateItemDetailsOp"
                 }
               ],
               "discriminator": {
@@ -3943,6 +3971,7 @@
                   "move_category": "#/components/schemas/MoveCategoryOp",
                   "rename_item": "#/components/schemas/RenameItemOp",
                   "restore_item": "#/components/schemas/RestoreItemOp",
+                  "update_item_details": "#/components/schemas/UpdateItemDetailsOp",
                   "update_price": "#/components/schemas/UpdatePriceOp"
                 }
               }
@@ -5786,6 +5815,100 @@
           "excluded"
         ],
         "title": "TaxStatus"
+      },
+      "UpdateItemDetailsOp": {
+        "properties": {
+          "op_type": {
+            "type": "string",
+            "const": "update_item_details",
+            "title": "Op Type",
+            "default": "update_item_details"
+          },
+          "item_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Item Id"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "portion_size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portion Size"
+          },
+          "dietary_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DietaryType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ingredients": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingredients"
+          },
+          "allergen_info": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AllergenInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "explicitly_cleared_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Explicitly Cleared Fields"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id"
+        ],
+        "title": "UpdateItemDetailsOp"
       },
       "UpdatePriceOp": {
         "properties": {

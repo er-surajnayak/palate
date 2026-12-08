@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   apiFetch,
@@ -56,8 +56,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [activeRestaurantId, setActiveRestaurantIdState] = useState<string | null>(null);
   const [menus, setMenus] = useState<MenuResponse[]>([]);
   const [activeMenuId, setActiveMenuIdState] = useState<string | null>(null);
+  const refreshPromiseRef = useRef<Promise<string | null> | null>(null);
+  const switchSeqRef = useRef<number>(0);
 
   const logout = useCallback(() => {
+    const token =
+      typeof window !== 'undefined' ? sessionStorage.getItem(TOKEN_STORAGE_KEY) : null;
+    if (token) {
+      apiFetch('/api/v1/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+    }
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      supabase.auth.signOut().catch(() => {});
+    }
     setAccessToken(null);
     setUser(null);
     setRestaurants([]);
@@ -74,39 +85,48 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [queryClient]);
 
   const tryRefresh = useCallback(async (): Promise<string | null> => {
-    const refresh =
-      typeof window !== 'undefined' ? sessionStorage.getItem(REFRESH_STORAGE_KEY) : null;
-    if (!refresh || refresh.startsWith('dev-refresh-')) {
-      logout();
-      return null;
+    if (refreshPromiseRef.current) {
+      return refreshPromiseRef.current;
     }
-    try {
-      const supabase = getSupabaseClient();
-      if (supabase) {
-        const { data, error } = await supabase.auth.refreshSession({ refresh_token: refresh });
-        if (!error && data.session) {
-          sessionStorage.setItem(TOKEN_STORAGE_KEY, data.session.access_token);
-          sessionStorage.setItem(REFRESH_STORAGE_KEY, data.session.refresh_token);
-          setAccessToken(data.session.access_token);
-          return data.session.access_token;
-        }
+    const run = (async () => {
+      const refresh =
+        typeof window !== 'undefined' ? sessionStorage.getItem(REFRESH_STORAGE_KEY) : null;
+      if (!refresh || refresh.startsWith('dev-refresh-')) {
+        logout();
+        return null;
       }
-      const res = await apiFetch<{ access_token: string; refresh_token?: string }>(
-        '/api/v1/auth/refresh',
-        {
-          method: 'POST',
-          skipAuth: true,
-          body: JSON.stringify({ refresh_token: refresh }),
+      try {
+        const supabase = getSupabaseClient();
+        if (supabase) {
+          const { data, error } = await supabase.auth.refreshSession({ refresh_token: refresh });
+          if (!error && data.session) {
+            sessionStorage.setItem(TOKEN_STORAGE_KEY, data.session.access_token);
+            sessionStorage.setItem(REFRESH_STORAGE_KEY, data.session.refresh_token);
+            setAccessToken(data.session.access_token);
+            return data.session.access_token;
+          }
         }
-      );
-      sessionStorage.setItem(TOKEN_STORAGE_KEY, res.access_token);
-      if (res.refresh_token) sessionStorage.setItem(REFRESH_STORAGE_KEY, res.refresh_token);
-      setAccessToken(res.access_token);
-      return res.access_token;
-    } catch {
-      logout();
-      return null;
-    }
+        const res = await apiFetch<{ access_token: string; refresh_token?: string }>(
+          '/api/v1/auth/refresh',
+          {
+            method: 'POST',
+            skipAuth: true,
+            body: JSON.stringify({ refresh_token: refresh }),
+          }
+        );
+        sessionStorage.setItem(TOKEN_STORAGE_KEY, res.access_token);
+        if (res.refresh_token) sessionStorage.setItem(REFRESH_STORAGE_KEY, res.refresh_token);
+        setAccessToken(res.access_token);
+        return res.access_token;
+      } catch {
+        logout();
+        return null;
+      } finally {
+        refreshPromiseRef.current = null;
+      }
+    })();
+    refreshPromiseRef.current = run;
+    return run;
   }, [logout]);
 
   useEffect(() => {
@@ -169,11 +189,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [loadWorkspaces, logout]);
 
   const setActiveRestaurantId = (id: string) => {
+    const seq = ++switchSeqRef.current;
     setActiveRestaurantIdState(id);
-    if (typeof window !== 'undefined') localStorage.setItem(ACTIVE_REST_KEY, id);
-    queryClient.invalidateQueries();
+    setMenus([]);
+    setActiveMenuIdState(null);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(ACTIVE_REST_KEY, id);
+      localStorage.removeItem(ACTIVE_MENU_KEY);
+    }
+    queryClient.removeQueries();
     apiFetch<MenuResponse[]>(`/api/v1/restaurants/${id}/menus`)
       .then((menuList) => {
+        if (switchSeqRef.current !== seq) return;
         setMenus(menuList);
         const nextMenu = menuList[0]?.id ?? null;
         setActiveMenuIdState(nextMenu);
@@ -182,6 +209,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       })
       .catch(() => {
+        if (switchSeqRef.current !== seq) return;
         setMenus([]);
         setActiveMenuIdState(null);
       });

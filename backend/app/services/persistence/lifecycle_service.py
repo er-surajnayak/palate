@@ -478,9 +478,38 @@ class MenuLifecycleService:
         )
         menu.current_published_revision_id = new_pub_rev.id
 
-        # If no separate draft exists (draft == old pub), keep draft pointer aligned; otherwise leave pending draft untouched
-        if menu.current_draft_revision_id == pub_rev.id:
+        # If no separate draft exists, keep draft pointer aligned; otherwise sync availability onto the pending draft
+        if menu.current_draft_revision_id == pub_rev.id or menu.current_draft_revision_id is None:
             menu.current_draft_revision_id = new_pub_rev.id
+        else:
+            draft_rev = self.revisions.get_by_id(
+                restaurant_id=restaurant_id,
+                menu_id=menu_id,
+                revision_id=menu.current_draft_revision_id,
+            )
+            if draft_rev is not None:
+                draft_menu = RestaurantMenu.model_validate(draft_rev.snapshot)
+                existing_ids = {i.item_id for i in draft_menu.all_items()}
+                draft_ops = [op for op in ops if op.item_id in existing_ids]
+                if draft_ops:
+                    synced_draft = apply_manual_operations(draft_menu, draft_ops)
+                    synced_rev_num = new_pub_rev.revision_number + 1
+                    synced_draft.revision = synced_rev_num
+                    new_draft_rev = self.revisions.create_immutable_revision(
+                        restaurant_id=restaurant_id,
+                        menu_id=menu_id,
+                        revision_number=synced_rev_num,
+                        parent_revision_id=draft_rev.id,
+                        menu_snapshot=synced_draft,
+                        change_reason="Synced live availability update to pending draft",
+                    )
+                    self.item_index.rebuild_for_revision(
+                        restaurant_id=restaurant_id,
+                        menu_id=menu_id,
+                        revision_id=new_draft_rev.id,
+                        menu_snapshot=synced_draft,
+                    )
+                    menu.current_draft_revision_id = new_draft_rev.id
 
         self.session.flush()
         self.audit.record(

@@ -66,6 +66,23 @@ def recover_password(body: RecoverPasswordRequest, request: Request):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
+@router.post("/logout")
+def logout_session(
+    request: Request,
+    user: AuthenticatedUser = Depends(get_current_user),
+):
+    """Revoke Supabase session if a live auth client & bearer token are active."""
+    client = getattr(request.app.state, "auth_client", None)
+    auth_header = request.headers.get("Authorization", "")
+    token = auth_header.split(" ", 1)[1].strip() if " " in auth_header else ""
+    if client is not None and token and hasattr(client, "sign_out"):
+        try:
+            client.sign_out(token)
+        except Exception:
+            pass
+    return {"status": "signed_out", "user_id": str(user.user_id)}
+
+
 @router.get("/google-url")
 def google_oauth_url(redirect_to: str, request: Request):
     client = _get_auth_client(request)

@@ -106,6 +106,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Logout Session
+         * @description Revoke Supabase session if a live auth client & bearer token are active.
+         */
+        post: operations["logout_session_api_v1_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/google-url": {
         parameters: {
             query?: never;
@@ -1272,7 +1292,7 @@ export interface components {
             /** Expected Revision Number */
             expected_revision_number: number;
             /** Operations */
-            operations: (components["schemas"]["CreateItemOp"] | components["schemas"]["UpdatePriceOp"] | components["schemas"]["ChangeAvailabilityOp"] | components["schemas"]["RenameItemOp"] | components["schemas"]["MoveCategoryOp"] | components["schemas"]["EditVariantsOp"] | components["schemas"]["EditAddOnsOp"] | components["schemas"]["EditCombosOp"] | components["schemas"]["ArchiveItemOp"] | components["schemas"]["RestoreItemOp"])[];
+            operations: (components["schemas"]["CreateItemOp"] | components["schemas"]["UpdatePriceOp"] | components["schemas"]["ChangeAvailabilityOp"] | components["schemas"]["RenameItemOp"] | components["schemas"]["MoveCategoryOp"] | components["schemas"]["EditVariantsOp"] | components["schemas"]["EditAddOnsOp"] | components["schemas"]["EditCombosOp"] | components["schemas"]["ArchiveItemOp"] | components["schemas"]["RestoreItemOp"] | components["schemas"]["UpdateItemDetailsOp"])[];
             /**
              * Change Reason
              * @default Manual update
@@ -1952,6 +1972,28 @@ export interface components {
          * @enum {string}
          */
         TaxStatus: "unknown" | "included" | "excluded";
+        /** UpdateItemDetailsOp */
+        UpdateItemDetailsOp: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op_type: "update_item_details";
+            /** Item Id */
+            item_id: string;
+            /** Description */
+            description?: string | null;
+            /** Portion Size */
+            portion_size?: string | null;
+            dietary_type?: components["schemas"]["DietaryType"] | null;
+            /** Ingredients */
+            ingredients?: string[] | null;
+            allergen_info?: components["schemas"]["AllergenInfo"] | null;
+            /** Explicitly Cleared Fields */
+            explicitly_cleared_fields?: string[];
+            /** Note */
+            note?: string | null;
+        };
         /** UpdatePriceOp */
         UpdatePriceOp: {
             /**
@@ -2177,6 +2219,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    logout_session_api_v1_auth_logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };
