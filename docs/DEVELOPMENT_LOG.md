@@ -6,6 +6,50 @@ This log tracks the engineering progress, architecture decisions, dependencies, 
 
 ---
 
+## Phase 2D: Restaurant Experience Completion and Integration Hardening
+
+- **Date:** 2026-12-08
+- **Status:** **Complete.** Local backend hardening, universal Menu Editor, authentication/workspace isolation, safe test-database guards, modular Playwright synthetic E2E suite, `make check`, GitHub Actions CI, and **live Supabase cloud integration** (PostgreSQL, Auth/JWKS, private Storage, RLS) are all implemented and verified.
+
+### Features Implemented
+
+1. **Complete Universal Menu Editor & Backend Operations:**
+   - Added `UpdateItemDetailsOp` in [updates.py](file:///Users/surajnayak/palate/backend/app/schemas/updates.py) and [manual_updates.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/manual_updates.py) supporting `description`, `portion_size`, `dietary_type`, `ingredients`, `allergen_info`, and `explicitly_cleared_fields`.
+   - Rebuilt [menu/page.tsx](file:///Users/surajnayak/palate/frontend/src/app/dashboard/menu/page.tsx) with Carbon `Tabs` (`Basic`, `Ingredients & Allergens`, `Variants`, `Add-ons`, `Combos`), `unknown` dietary default for new items, row selection + bulk availability actions, `isSaving` submit lock, inline error notifications keeping modals open and preserving unsaved input on HTTP 409/errors, `404`-only draft fallback for `/availability/publish`, and `row.id` lookup in `DataTable` rendering.
+   - Regenerated `frontend/openapi.json` and `frontend/src/lib/api-types.ts`.
+2. **Authentication, Session & Publication Hardening:**
+   - Added `SupabaseAuthClient.sign_out()` ([supabase_auth_client.py](file:///Users/surajnayak/palate/backend/app/auth/supabase_auth_client.py)) and `POST /api/v1/auth/logout` ([auth.py](file:///Users/surajnayak/palate/backend/app/api/routers/auth.py)).
+   - Hardened [AuthContext.tsx](file:///Users/surajnayak/palate/frontend/src/context/AuthContext.tsx) with `logout()`, concurrent token refresh mutex (`refreshPromiseRef`), stale workspace switch guard (`switchSeqRef`), and immediate `menus`/`activeMenuId`/`queryClient` cache clearing on restaurant switch.
+   - Updated `publish_availability_updates()` in [lifecycle_service.py](file:///Users/surajnayak/palate/backend/app/services/persistence/lifecycle_service.py) to sync scoped live availability changes onto any separate pending draft revision.
+3. **Database Guards, Synthetic Playwright Suite & CI:**
+   - Added explicit `localhost`/`127.0.0.1` safe test-database guards (`ALLOW_HOSTED_TEST_DB=1` required otherwise) to [test_phase2b_api.py](file:///Users/surajnayak/palate/tests/test_phase2b_api.py) and [test_phase2d_hardening.py](file:///Users/surajnayak/palate/tests/test_phase2d_hardening.py) matching [test_phase2a_postgres_integration.py](file:///Users/surajnayak/palate/tests/test_phase2a_postgres_integration.py).
+   - Added [test_supabase_live.py](file:///Users/surajnayak/palate/tests/test_supabase_live.py) for live GoTrue Auth + JWKS + private `SupabaseObjectStorage` roundtrip verification (skips cleanly when `SUPABASE_*` credentials are unset).
+   - Replaced the monolithic Playwright test with modular synthetic-fixture specs (`frontend/tests/fixtures/synthetic_menu.json`, `synthetic_menu.csv`, `synthetic_ambiguous.csv`) across [auth-and-onboarding.spec.ts](file:///Users/surajnayak/palate/frontend/tests/auth-and-onboarding.spec.ts), [ingestion-and-review.spec.ts](file:///Users/surajnayak/palate/frontend/tests/ingestion-and-review.spec.ts), and [menu-editor-and-publish.spec.ts](file:///Users/surajnayak/palate/frontend/tests/menu-editor-and-publish.spec.ts).
+   - Added unified `make check` target in [Makefile](file:///Users/surajnayak/palate/Makefile), Playwright/Next.js exclusions in [.gitignore](file:///Users/surajnayak/palate/.gitignore), and GitHub Actions workflow in [.github/workflows/ci.yml](file:///Users/surajnayak/palate/.github/workflows/ci.yml).
+
+4. **Live Supabase Cloud Integration & CLI Automation:**
+   - Resolved Supabase CLI TLS trust by unsetting sandbox proxy variables (`http_proxy`/`https_proxy`) so `supabase` CLI verifies `api.supabase.com` directly via macOS system trust without disabling TLS verification, reusing the authenticated macOS Keychain session.
+   - Provisioned dedicated free-tier Supabase project `Palate` (`sshcnvnhtcmxeyxuwnru`) in `ap-south-1` (Mumbai) without modifying `eventmesh` or other existing projects.
+   - Applied Alembic migrations (`0002_phase2b_auth_and_jobs (head)`) to hosted Supabase PostgreSQL (`aws-1-ap-south-1.pooler.supabase.com`), enabled Row-Level Security (`RLS: True`) across all 10 `public` tables via [configure_supabase_rls.py](file:///Users/surajnayak/palate/scripts/configure_supabase_rls.py), and created private Storage bucket `menu-uploads` (`public: false`).
+   - Configured isolated `.env` (`HOSTED_DATABASE_URL`, `SUPABASE_*`) and `frontend/.env.local` (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`), keeping `DATABASE_URL` (`palate_dev`) and `TEST_DATABASE_URL` (`palate_test`) strictly isolated.
+   - Added idempotent CLI targets in [Makefile](file:///Users/surajnayak/palate/Makefile): `supabase-check`, `supabase-setup`, `cloud-migrate`, `cloud-test`, `cloud-status`, and `mobile-preview`.
+
+### Actual Test & Build Results
+
+- **Live Supabase Cloud Integration (`make cloud-test`):** **4 passed in 12.17s** (`test_hosted_postgres_migrations_and_rls`, `test_live_supabase_auth_refresh_logout_and_jwks`, `test_live_supabase_private_storage_roundtrip`, `test_live_end_to_end_onboarding_ingestion_isolation_and_public_menu` — with automatic cleanup of temporary cloud users, storage objects, and DB rows).
+- **Unified Quality Check (`make check`):**
+  - **Backend Pytest:** `51 passed, 4 skipped` (`test_supabase_live.py` guarded by `RUN_CLOUD_TESTS=1`).
+  - **Frontend ESLint (`npm run lint`):** `0 errors` (1 `@next/next/no-img-element` warning in `qr/page.tsx`).
+  - **Frontend Production Build (`npm run build`):** Passed (Next.js 16.5.1 Turbopack, 13/13 static & partial-prerendered routes).
+- **Playwright Full-Stack E2E (`npx playwright test` against FastAPI + `palate_test` + Worker + Next.js):** `3 passed (16.0s)`.
+
+### Remaining Limitations
+
+- Google OAuth sign-in is wired and readiness-checked (`/api/v1/auth/google-url`, `/api/v1/auth/mode` -> `google_oauth_ready: false`), and requires configuring a Google Cloud OAuth Client ID/Secret in Supabase Auth when deploying Google Sign-In.
+- `frontend/src/app/dashboard/qr/page.tsx` emits one `@next/next/no-img-element` ESLint warning for the base64 QR data URL `<img>`.
+
+---
+
 ## Phase 2C: Restaurant Dashboard
 
 - **Date:** 2026-12-08

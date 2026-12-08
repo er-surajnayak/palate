@@ -1,0 +1,143 @@
+{
+  "restaurant_id": "synthetic_bistro_001",
+  "restaurant_name": "Synthetic Bistro",
+  "currency": "INR",
+  "schema_version": "1.0",
+  "revision": 1,
+  "review_status": "draft",
+  "categories": [
+    {
+      "category_id": "cat_beverages",
+      "original_name": "Beverages",
+      "normalised_name": "beverages",
+      "display_order": 1,
+      "items": [
+        {
+          "item_id": "item_iced_tea",
+          "original_name": "Peach Iced Tea",
+          "normalised_name": "peach iced tea",
+          "description": "Chilled brewed black tea with peach",
+          "base_price": "90.00",
+          "currency": "INR",
+          "dietary_type": "vegan",
+          "availability": "available",
+          "price_variants": [
+            {
+              "variant_id": "var_reg",
+              "label": "Regular",
+              "price": "90.00"
+            },
+            {
+              "variant_id": "var_lg",
+              "label": "Large",
+              "price": "130.00"
+            }
+          ],
+          "addon_groups": [
+            {
+              "group_id": "grp_ice_addons",
+              "name": "Extras",
+              "min_select": 0,
+              "max_select": 2,
+              "options": [
+                {
+                  "addon_id": "opt_mint",
+                  "original_name": "Fresh Mint",
+                  "normalised_name": "fresh mint",
+                  "price": "15.00"
+                }
+              ]
+            }
+          ],
+          "ingredients": ["black tea", "peach syrup"],
+          "allergen_info": {
+            "status": "unknown",
+            "declared_allergens": []
+          },
+          "source": {
+            "image_filename": "synthetic_menu.json",
+            "page_number": 1
+          }
+        }
+      ],
+      "subcategories": []
+    },
+    {
+      "category_id": "cat_mains",
+      "original_name": "Mains",
+      "normalised_name": "mains",
+      "display_order": 2,
+      "items": [
+        {
+          "item_id": "item_veg_burger",
+          "original_name": "Garden Burger",
+          "normalised_name": "garden burger",
+          "description": "Grilled veggie patty on brioche bun",
+          "base_price": "160.00",
+          "currency": "INR",
+          "dietary_type": "veg",
+          "availability": "available",
+          "ingredients": ["veggie patty", "brioche bun", "lettuce"],
+          "allergen_info": {
+            "status": "stated",
+            "declared_allergens": ["gluten", "dairy"]
+          },
+          "source": {
+            "image_filename": "synthetic_menu.json",
+            "page_number": 1
+          }
+        },
+        {
+          "item_id": "item_lunch_combo",
+          "original_name": "Bistro Lunch Combo",
+          "normalised_name": "bistro lunch combo",
+          "description": "Burger with choice of drink",
+          "base_price": "220.00",
+          "currency": "INR",
+          "dietary_type": "unknown",
+          "availability": "available",
+          "is_combo": true,
+          "combo_components": [
+            {
+              "group_id": "cmp_main",
+              "name": "Main",
+              "is_fixed": true,
+              "min_select": 1,
+              "max_select": 1,
+              "options": [
+                {
+                  "option_id": "copt_burger",
+                  "original_name": "Garden Burger",
+                  "normalised_name": "garden burger"
+                }
+              ]
+            },
+            {
+              "group_id": "cmp_drink",
+              "name": "Drink Choice",
+              "is_fixed": false,
+              "min_select": 1,
+              "max_select": 1,
+              "options": [
+                {
+                  "option_id": "copt_tea",
+                  "original_name": "Peach Iced Tea",
+                  "normalised_name": "peach iced tea"
+                }
+              ]
+            }
+          ],
+          "allergen_info": {
+            "status": "unknown",
+            "declared_allergens": []
+          },
+          "source": {
+            "image_filename": "synthetic_menu.json",
+            "page_number": 1
+          }
+        }
+      ],
+      "subcategories": []
+    }
+  ]
+}

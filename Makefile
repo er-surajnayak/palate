@@ -1,4 +1,4 @@
-.PHONY: setup db-start db-stop db-check migrate api worker frontend-setup frontend frontend-build frontend-lint frontend-test dev test test-api test-integration evaluate auth-check storage-check status
+.PHONY: setup db-start db-stop db-check migrate api worker frontend-setup frontend frontend-build frontend-lint frontend-test dev mobile-preview test test-api test-integration check evaluate auth-check storage-check status supabase-check supabase-setup cloud-migrate cloud-test cloud-status
 
 PYTHON := .venv/bin/python
 PYTEST := .venv/bin/pytest
@@ -56,6 +56,23 @@ dev: db-check migrate
 		(cd frontend && npm run dev) & \
 		wait
 
+mobile-preview: db-check migrate
+	@LAN_IP=$$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || ifconfig | awk '/inet / && $$2 != "127.0.0.1" {print $$2; exit}'); \
+	if [ -z "$$LAN_IP" ]; then echo "ERROR: Could not detect local Wi-Fi IP address."; exit 1; fi; \
+	echo "Detected Mac LAN IP: $$LAN_IP"; \
+	$(PYTHON) -m scripts.seed_mobile_preview; \
+	node scripts/mobile_preview_qr.mjs "$$LAN_IP" "cafe-stories-dev"; \
+	echo "Starting LAN-accessible Palate dev preview (Wi-Fi only; PALATE_ENV=local)..."; \
+	trap 'kill 0' EXIT; \
+	PALATE_ENV=local \
+	PALATE_ENABLE_DEV_AUTH=true \
+	PALATE_STORAGE_BACKEND=local \
+	PALATE_CORS_ORIGINS="http://localhost:3000,http://127.0.0.1:3000,http://$$LAN_IP:3000" \
+		$(UVICORN) backend.app.api.main:app --host 0.0.0.0 --port 8000 & \
+	$(PYTHON) -m backend.app.workers.ingestion_worker & \
+	(cd frontend && PALATE_LAN_IP="$$LAN_IP" NEXT_PUBLIC_API_BASE_URL="http://$$LAN_IP:8000" npx next dev --hostname 0.0.0.0 --port 3000) & \
+	wait
+
 test:
 	@$(PYTEST) -v -k "not postgres_integration and not phase2b_api"
 
@@ -64,6 +81,10 @@ test-api:
 
 test-integration:
 	@$(PYTEST) -v
+
+check:
+	@$(PYTEST) -v
+	@cd frontend && npm run lint && npm run build
 
 evaluate:
 	@$(PYTHON) -m experiments.phase2a_db_evaluation
@@ -82,3 +103,21 @@ status:
 	@$(PG_ISREADY) -h localhost -p 5432 || true
 	@$(ALEMBIC) current || true
 	@which supabase >/dev/null && supabase --version || echo "supabase CLI not found"
+
+supabase-check:
+	@env -u HTTPS_PROXY -u HTTP_PROXY -u https_proxy -u http_proxy supabase projects list
+	@$(PYTHON) -c "from dotenv import dotenv_values; c=dotenv_values('.env'); print('SUPABASE_PROJECT_REF:', c.get('SUPABASE_PROJECT_REF','<unset>'), '| SUPABASE_URL:', c.get('SUPABASE_URL','<unset>'), '| HOSTED_DB_SET:', bool(c.get('HOSTED_DATABASE_URL')))"
+
+supabase-setup:
+	@$(PYTHON) scripts/configure_supabase_rls.py
+	@$(PYTHON) -c "import httpx; from dotenv import dotenv_values; c=dotenv_values('.env'); u=c['SUPABASE_URL']; k=c['SUPABASE_SERVICE_ROLE_KEY']; h={'Authorization':f'Bearer {k}','apikey':k,'Content-Type':'application/json'}; r=httpx.get(f'{u}/storage/v1/bucket/menu-uploads',headers=h,timeout=15); print('Bucket menu-uploads:', 'OK' if r.status_code==200 else httpx.post(f'{u}/storage/v1/bucket',headers=h,json={'id':'menu-uploads','name':'menu-uploads','public':False,'file_size_limit':20971520},timeout=15).status_code)"
+
+cloud-migrate:
+	@bash -c 'set -a && source .env && set +a && test -n "$$HOSTED_DATABASE_URL" && DATABASE_URL="$$HOSTED_DATABASE_URL" $(ALEMBIC) upgrade head && DATABASE_URL="$$HOSTED_DATABASE_URL" $(ALEMBIC) current'
+	@$(PYTHON) scripts/configure_supabase_rls.py
+
+cloud-test:
+	@RUN_CLOUD_TESTS=1 $(PYTEST) -v tests/test_supabase_live.py
+
+cloud-status:
+	@bash -c 'set -a && source .env && set +a && $(PYTHON) -c "import os, httpx, psycopg; u=os.environ[\"SUPABASE_URL\"]; a=os.environ[\"SUPABASE_ANON_KEY\"]; db=os.environ[\"HOSTED_DATABASE_URL\"].replace(\"postgresql+psycopg://\",\"postgresql://\",1); print(\"Auth health:\", httpx.get(f\"{u}/auth/v1/health\", headers={\"apikey\":a}, timeout=15).status_code); print(\"JWKS keys:\", len(httpx.get(f\"{u}/auth/v1/.well-known/jwks.json\", timeout=15).json().get(\"keys\",[]))); conn=psycopg.connect(db, connect_timeout=10); print(\"Hosted DB:\", conn.execute(\"SELECT current_database(), (SELECT version_num FROM alembic_version LIMIT 1)\").fetchone()); conn.close()"'

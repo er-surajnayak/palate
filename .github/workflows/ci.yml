@@ -1,0 +1,89 @@
+name: Palate CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-and-frontend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: palate_app
+          POSTGRES_PASSWORD: palate_ci_password
+          POSTGRES_DB: palate_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql+psycopg://palate_app:palate_ci_password@localhost:5432/palate_test
+      TEST_DATABASE_URL: postgresql+psycopg://palate_app:palate_ci_password@localhost:5432/palate_test
+      PALATE_ENV: local
+      PALATE_ENABLE_DEV_AUTH: "true"
+      PALATE_STORAGE_BACKEND: local
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:8000
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run database migrations
+        run: alembic upgrade head
+
+      - name: Run backend tests
+        run: pytest -v
+
+      - name: Install frontend dependencies and Playwright Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Lint and build frontend
+        working-directory: frontend
+        run: |
+          npm run lint
+          npm run build
+
+      - name: Run Playwright E2E suite (synthetic fixtures)
+        run: |
+          uvicorn backend.app.api.main:app --host 127.0.0.1 --port 8000 &
+          API_PID=$!
+          python -m backend.app.workers.ingestion_worker --loop --poll-interval 0.5 &
+          WORKER_PID=$!
+          cd frontend
+          npm run start -- --port 3000 &
+          FE_PID=$!
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8000/health >/dev/null && curl -sf http://127.0.0.1:3000/login >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          npx playwright test
+          TEST_EXIT=$?
+          kill $FE_PID $WORKER_PID $API_PID || true
+          exit $TEST_EXIT

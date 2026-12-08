@@ -589,8 +589,9 @@ export default function MenuEditorPage() {
                       </TableRow>
                     </TableHead>
                     <TableBody>
-                      {rows.map((row, idx) => {
-                        const raw = filteredRows[idx];
+                      {rows.map((row) => {
+                        const raw = filteredRows.find((r) => r.id === row.id);
+                        if (!raw) return null;
                         return (
                           <TableRow {...getRowProps({ row })} key={row.id}>
                             {row.cells.map((cell) => {
