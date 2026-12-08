@@ -6,6 +6,61 @@ This log tracks the engineering progress, architecture decisions, dependencies, 
 
 ---
 
+## Phase 2B: Backend API, Authentication, Async Worker and Storage
+
+- **Date:** 2026-12-08
+- **Status:** **Complete.** FastAPI `/api/v1` backend, Supabase Auth/JWKS verification, PostgreSQL RBAC (`owner`/`manager`/`staff`), PostgreSQL-backed async ingestion worker (`FOR UPDATE SKIP LOCKED`), private object storage adapters, public customer API, and Phase 2A script hardening are implemented and verified. All **45/45** automated tests and the 17-step Cafe Stories E2E evaluation pass. Live Supabase cloud auth/storage calls remain unverified until cloud credentials and proxy TLS trust are configured.
+
+### Features Implemented
+
+1. **Database Models & Migration (`0002_phase2b_auth_and_jobs`):**
+   - Added `user_profiles`, `restaurant_memberships`, `restaurants.branding_metadata`, and `ingestion_jobs` async lease/retry/idempotency columns (`column_mappings`, `attempt_count`, `max_attempts`, `worker_id`, `locked_until`, `heartbeat_at`, `resulting_revision_id`, `resulting_change_set_id`, `idempotency_key`).
+2. **Authentication & RBAC (`backend/app/auth/`):**
+   - `SupabaseJWKSValidator` validating RS256/ES256 signatures, `exp`, `sub`, `aud`, and `iss` via cached JWKS.
+   - `SupabaseAuthClient` for email/password, refresh, recovery, and Google OAuth URL generation.
+   - `get_current_user` and `require_restaurant_role` (`owner > manager > staff`) backed by PostgreSQL `restaurant_memberships`.
+3. **Private Object Storage (`backend/app/storage/`):**
+   - Provider-independent `ObjectStorage` interface with `LocalObjectStorage` and `SupabaseObjectStorage`, enforcing restaurant-scoped paths, MIME/extension/size validation, path-traversal prevention, and signed URLs.
+4. **PostgreSQL Async Ingestion Worker ([ingestion_worker.py](file:///Users/surajnayak/palate/backend/app/workers/ingestion_worker.py)):**
+   - Atomic job claiming (`FOR UPDATE SKIP LOCKED`), lease recovery for crashed workers, bounded retries, `needs_review` pause/resume for ambiguous spreadsheet columns, and draft/change-set persistence.
+5. **FastAPI v1 Application ([main.py](file:///Users/surajnayak/palate/backend/app/api/main.py) & `backend/app/api/routers/`):**
+   - `/auth`, `/restaurants`, `/menus`, `/ingestion-jobs`, `/change-sets`, `/public/restaurants/{slug}`, `/health`, and `/ready`.
+   - Request IDs, explicit CORS allowlists, sliding-window rate limiting on uploads, centralized error handling (`409` on optimistic concurrency conflicts), and strict public customer filtering (no drafts, audit logs, private refs, or archived items).
+6. **Phase 2A Automation Fixes:**
+   - Updated [setup_local_postgres.sh](file:///Users/surajnayak/palate/scripts/setup_local_postgres.sh) to dynamically discover Homebrew PostgreSQL paths, avoid passing DB passwords in process arguments, preserve existing credentials, and enforce `chmod 600 .env`.
+   - Added local-DB guard in [test_phase2a_postgres_integration.py](file:///Users/surajnayak/palate/tests/test_phase2a_postgres_integration.py) and Phase 2B targets in [Makefile](file:///Users/surajnayak/palate/Makefile).
+
+### Dependencies Introduced (Phase 2B)
+
+Added to `requirements.txt` and installed in `.venv`:
+- `uvicorn[standard]>=0.32.0` (`0.56.0`)
+- `python-multipart>=0.0.18` (`0.0.34`)
+- `pyjwt[crypto]>=2.10.0` (`2.15.1`)
+- `httpx>=0.28.0` (`0.29.0`)
+
+### Actual Test & Evaluation Results (Phase 2B)
+
+- **Alembic Migration:** `.venv/bin/alembic upgrade head` → `0002_phase2b_auth_and_jobs (head)`.
+- **Pytest Suite (`make test-integration`):** **45 passed in 2.91s** (including [test_phase2b_api.py](file:///Users/surajnayak/palate/tests/test_phase2b_api.py) covering JWT validation, RBAC, cross-tenant isolation, storage isolation, async worker + lease recovery, change sets, publication, rollback, and public API data-leakage checks).
+- **Cafe Stories E2E Evaluation ([phase2b_e2e_evaluation.py](file:///Users/surajnayak/palate/experiments/phase2b_e2e_evaluation.py) → `datasets/processed/cafe-stories/phase2b_evaluation_report.json`):**
+  - `initial_public_chicken_burger_price: "110.0"`
+  - `before_publish_chicken_burger_price: "110.0"` (draft isolation confirmed)
+  - `after_publish_chicken_burger_price: "120"`
+  - `gobi_availability_after_publish: "unavailable"`
+  - `after_rollback_chicken_burger_price: "110.0"`
+  - `unauthorized_access_status: 403`
+
+### Supabase CLI & Unverified Live Cloud Integrations
+
+- `supabase` CLI `2.24.3` is installed; `curl -sI https://api.supabase.com/v1/projects` reaches the endpoint (`HTTP/2 401`), while the Go-based `supabase` CLI reports `tls: failed to verify certificate: x509: "api.supabase.com" certificate is not trusted` because the environment's inspecting proxy CA (`SSL_CERT_FILE`) is not in the macOS System Keychain, and `SUPABASE_ACCESS_TOKEN` / `SUPABASE_URL` are not configured.
+- All Auth, JWKS, and Storage integrations were verified using deterministic RS256 and `LocalObjectStorage` test doubles; live Supabase Auth/Storage cloud calls remain unverified until cloud credentials and TLS trust are configured.
+
+### Pending Tasks & Next Steps
+
+- Proceed to Phase 3: Next.js, TypeScript, Tailwind CSS, shadcn/ui, and Serwist mobile-first PWA frontend.
+
+---
+
 ## Phase 2A: Database Architecture and Persistence
 
 - **Date:** 2026-12-08

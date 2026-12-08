@@ -17,14 +17,19 @@ make setup
 # 2. Apply Alembic migrations
 make migrate
 
-# 3. Run unit tests (no DB required) or full suite (including PostgreSQL integration)
+# 3. Start FastAPI backend & async ingestion worker
+make api
+make worker
+
+# 4. Run unit tests, API tests, or full integration suite
 make test
+make test-api
 make test-integration
 
-# 4. Run Phase 2A Cafe Stories database evaluation
+# 5. Run Phase 2A / 2B evaluations & diagnostics
 make evaluate
-
-# 5. Check environment status
+make auth-check
+make storage-check
 make status
 ```
 

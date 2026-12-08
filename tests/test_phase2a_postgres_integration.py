@@ -29,13 +29,17 @@ from backend.app.services.persistence import ConcurrencyConflictError, MenuLifec
 _DOTENV = dotenv_values(".env") if os.path.exists(".env") else {}
 DATABASE_URL = (
     os.getenv("TEST_DATABASE_URL")
-    or os.getenv("DATABASE_URL")
     or _DOTENV.get("TEST_DATABASE_URL", "")
     or ""
 )
+if DATABASE_URL and "localhost" not in DATABASE_URL and "127.0.0.1" not in DATABASE_URL:
+    if os.getenv("ALLOW_HOSTED_TEST_DB") != "1":
+        raise RuntimeError(
+            "Refusing to run integration tests against non-local database without ALLOW_HOSTED_TEST_DB=1."
+        )
 pytestmark = pytest.mark.skipif(
     not DATABASE_URL.startswith("postgresql"),
-    reason="PostgreSQL TEST_DATABASE_URL / DATABASE_URL not configured; skipping live PostgreSQL integration tests.",
+    reason="PostgreSQL TEST_DATABASE_URL not configured; skipping live PostgreSQL integration tests.",
 )
 
 

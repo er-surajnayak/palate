@@ -36,6 +36,7 @@ class Restaurant(Base):
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="INR")
     timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="Asia/Kolkata")
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="active")
+    branding_metadata: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
@@ -147,10 +148,14 @@ class MenuItemIndex(Base):
 
 
 class IngestionJob(Base):
-    """Metadata, storage references, metrics, and validation results for ingestion runs."""
+    """Metadata, storage references, metrics, and async worker lease state for ingestion runs."""
 
     __tablename__ = "ingestion_jobs"
-    __table_args__ = (Index("ix_ingestion_jobs_tenant", "restaurant_id", "menu_id"),)
+    __table_args__ = (
+        UniqueConstraint("restaurant_id", "idempotency_key", name="uq_ingestion_jobs_idempotency"),
+        Index("ix_ingestion_jobs_tenant", "restaurant_id", "menu_id"),
+        Index("ix_ingestion_jobs_queue", "status", "locked_until", "created_at"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     restaurant_id: Mapped[uuid.UUID] = mapped_column(
@@ -160,13 +165,26 @@ class IngestionJob(Base):
         UUID(as_uuid=True), ForeignKey("menus.id", ondelete="SET NULL"), nullable=True
     )
     mode: Mapped[str] = mapped_column(String(32), nullable=False)
-    status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="queued")
     source_filenames: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     storage_refs: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    column_mappings: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     extraction_metrics: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     validation_results: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     warnings: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    worker_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resulting_revision_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("menu_revisions.id", ondelete="SET NULL"), nullable=True
+    )
+    resulting_change_set_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("menu_change_sets.id", ondelete="SET NULL"), nullable=True
+    )
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -219,4 +237,39 @@ class AuditLog(Base):
     action: Mapped[str] = mapped_column(String(64), nullable=False)
     actor: Mapped[str] = mapped_column(String(128), nullable=False, default="system")
     details: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
+class UserProfile(Base):
+    """Authenticated user profile synchronized from Supabase Auth subject UUID."""
+
+    __tablename__ = "user_profiles"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
+    full_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+
+
+class RestaurantMembership(Base):
+    """Role-based access control linking users to restaurants (owner | manager | staff)."""
+
+    __tablename__ = "restaurant_memberships"
+    __table_args__ = (
+        UniqueConstraint("restaurant_id", "user_id", name="uq_membership_rest_user"),
+        Index("ix_memberships_user", "user_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("user_profiles.id", ondelete="CASCADE"), nullable=False
+    )
+    role: Mapped[str] = mapped_column(String(32), nullable=False, default="staff")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)

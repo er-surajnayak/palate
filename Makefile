@@ -1,9 +1,10 @@
-.PHONY: setup db-start db-stop db-check migrate test test-integration evaluate dev status
+.PHONY: setup db-start db-stop db-check migrate api worker dev test test-api test-integration evaluate auth-check storage-check status
 
 PYTHON := .venv/bin/python
 PYTEST := .venv/bin/pytest
 ALEMBIC := .venv/bin/alembic
-PG_ISREADY := /opt/homebrew/opt/postgresql@17/bin/pg_isready
+UVICORN := .venv/bin/uvicorn
+PG_ISREADY := $(shell command -v brew >/dev/null 2>&1 && brew --prefix postgresql@17 >/dev/null 2>&1 && echo "$$(brew --prefix postgresql@17)/bin/pg_isready" || command -v pg_isready)
 
 setup:
 	@test -d .venv || uv venv --python 3.12 .venv
@@ -26,8 +27,21 @@ migrate:
 	@$(ALEMBIC) upgrade head
 	@$(ALEMBIC) current
 
+api: db-check migrate
+	@$(UVICORN) backend.app.api.main:app --host 127.0.0.1 --port 8000 --reload
+
+worker: db-check migrate
+	@$(PYTHON) -m backend.app.workers.ingestion_worker
+
+dev: db-check migrate
+	@echo "Starting Palate API (port 8000) and ingestion worker..."
+	@($(UVICORN) backend.app.api.main:app --host 127.0.0.1 --port 8000 & $(PYTHON) -m backend.app.workers.ingestion_worker)
+
 test:
-	@$(PYTEST) -v -k "not postgres_integration"
+	@$(PYTEST) -v -k "not postgres_integration and not phase2b_api"
+
+test-api:
+	@$(PYTEST) -v tests/test_phase2b_api.py
 
 test-integration:
 	@$(PYTEST) -v
@@ -35,8 +49,12 @@ test-integration:
 evaluate:
 	@$(PYTHON) -m experiments.phase2a_db_evaluation
 
-dev: db-check migrate
-	@echo "Phase 2A local PostgreSQL environment is ready. (FastAPI & Next.js dev servers will be added in Phases 2B/3.)"
+auth-check:
+	@$(PYTHON) -c "from backend.app.core.config import get_settings; s=get_settings(); print('SUPABASE_URL configured:', bool(s.supabase_url), '| SUPABASE_ANON_KEY configured:', bool(s.supabase_anon_key))"
+	@supabase --version || true
+
+storage-check:
+	@$(PYTHON) -c "from backend.app.core.config import get_settings; s=get_settings(); print('Storage backend:', s.palate_storage_backend, '| Local dir:', s.palate_local_storage_dir, '| Bucket:', s.supabase_storage_bucket)"
 
 status:
 	@echo "=== Palate Environment Status ==="

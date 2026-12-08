@@ -1,0 +1,301 @@
+"""Authenticated menu management, revision, review, publication, and rollback routes."""
+
+from __future__ import annotations
+
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.orm import Session
+
+from backend.app.api.schemas import (
+    ManualUpdateRequest,
+    MenuCreateRequest,
+    MenuResponse,
+    ReviewApproveRequest,
+    RevisionDetailResponse,
+    RevisionSummaryResponse,
+    RollbackRequest,
+)
+from backend.app.auth.dependencies import (
+    RestaurantAccessContext,
+    RestaurantRole,
+    get_db_session,
+    require_restaurant_role,
+)
+from backend.app.schemas.menu import RestaurantMenu
+from backend.app.schemas.updates import ChangeAvailabilityOp
+from backend.app.services.persistence import MenuLifecycleService
+
+router = APIRouter(prefix="/restaurants/{restaurant_id}/menus", tags=["menus"])
+
+
+@router.post("", response_model=MenuResponse, status_code=status.HTTP_201_CREATED)
+def create_menu(
+    restaurant_id: uuid.UUID,
+    body: MenuCreateRequest,
+    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    session: Session = Depends(get_db_session),
+):
+    svc = MenuLifecycleService(session)
+    menu = svc.create_menu(restaurant_id=restaurant_id, name=body.name, actor=access.user.email)
+    return MenuResponse(
+        id=menu.id,
+        restaurant_id=menu.restaurant_id,
+        name=menu.name,
+        current_draft_revision_id=menu.current_draft_revision_id,
+        current_published_revision_id=menu.current_published_revision_id,
+        status=menu.status,
+    )
+
+
+@router.get("", response_model=list[MenuResponse])
+def list_menus(
+    restaurant_id: uuid.UUID,
+    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.STAFF)),
+    session: Session = Depends(get_db_session),
+):
+    svc = MenuLifecycleService(session)
+    menus = svc.menus.list_for_restaurant(restaurant_id)
+    return [
+        MenuResponse(
+            id=m.id,
+            restaurant_id=m.restaurant_id,
+            name=m.name,
+            current_draft_revision_id=m.current_draft_revision_id,
+            current_published_revision_id=m.current_published_revision_id,
+            status=m.status,
+        )
+        for m in menus
+    ]
+
+
+@router.get("/{menu_id}/draft", response_model=RevisionDetailResponse)
+def get_current_draft(
+    restaurant_id: uuid.UUID,
+    menu_id: uuid.UUID,
+    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.STAFF)),
+    session: Session = Depends(get_db_session),
+):
+    svc = MenuLifecycleService(session)
+    menu = svc.menus.get(restaurant_id=restaurant_id, menu_id=menu_id)
+    if menu is None or menu.current_draft_revision_id is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Draft menu not found.")
+    rev = svc.revisions.get_by_id(
+        restaurant_id=restaurant_id, menu_id=menu_id, revision_id=menu.current_draft_revision_id
+    )
+    if rev is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Draft revision not found.")
+    return RevisionDetailResponse(
+        id=rev.id,
+        menu_id=rev.menu_id,
+        revision_number=rev.revision_number,
+        parent_revision_id=rev.parent_revision_id,
+        content_hash=rev.content_hash,
+        review_status=rev.review_status,
+        change_reason=rev.change_reason,
+        created_at=rev.created_at,
+        snapshot=RestaurantMenu.model_validate(rev.snapshot),
+    )
+
+
+@router.get("/{menu_id}/published", response_model=RevisionDetailResponse)
+def get_published_revision(
+    restaurant_id: uuid.UUID,
+    menu_id: uuid.UUID,
+    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.STAFF)),
+    session: Session = Depends(get_db_session),
+):
+    svc = MenuLifecycleService(session)
+    menu = svc.menus.get(restaurant_id=restaurant_id, menu_id=menu_id)
+    if menu is None or menu.current_published_revision_id is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No published revision.")
+    rev = svc.revisions.get_by_id(
+        restaurant_id=restaurant_id, menu_id=menu_id, revision_id=menu.current_published_revision_id
+    )
+    if rev is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Published revision not found.")
+    return RevisionDetailResponse(
+        id=rev.id,
+        menu_id=rev.menu_id,
+        revision_number=rev.revision_number,
+        parent_revision_id=rev.parent_revision_id,
+        content_hash=rev.content_hash,
+        review_status=rev.review_status,
+        change_reason=rev.change_reason,
+        created_at=rev.created_at,
+        snapshot=RestaurantMenu.model_validate(rev.snapshot),
+    )
+
+
+@router.get("/{menu_id}/revisions", response_model=list[RevisionSummaryResponse])
+def list_revisions(
+    restaurant_id: uuid.UUID,
+    menu_id: uuid.UUID,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.STAFF)),
+    session: Session = Depends(get_db_session),
+):
+    svc = MenuLifecycleService(session)
+    history = svc.get_revision_history(restaurant_id=restaurant_id, menu_id=menu_id)
+    page = history[offset : offset + limit]
+    return [
+        RevisionSummaryResponse(
+            id=r.id,
+            menu_id=r.menu_id,
+            revision_number=r.revision_number,
+            parent_revision_id=r.parent_revision_id,
+            content_hash=r.content_hash,
+            review_status=r.review_status,
+            change_reason=r.change_reason,
+            created_at=r.created_at,
+        )
+        for r in page
+    ]
+
+
+@router.get("/{menu_id}/revisions/{revision_id}", response_model=RevisionDetailResponse)
+def get_revision(
+    restaurant_id: uuid.UUID,
+    menu_id: uuid.UUID,
+    revision_id: uuid.UUID,
+    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.STAFF)),
+    session: Session = Depends(get_db_session),
+):
+    svc = MenuLifecycleService(session)
+    rev = svc.revisions.get_by_id(
+        restaurant_id=restaurant_id, menu_id=menu_id, revision_id=revision_id
+    )
+    if rev is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Revision not found.")
+    return RevisionDetailResponse(
+        id=rev.id,
+        menu_id=rev.menu_id,
+        revision_number=rev.revision_number,
+        parent_revision_id=rev.parent_revision_id,
+        content_hash=rev.content_hash,
+        review_status=rev.review_status,
+        change_reason=rev.change_reason,
+        created_at=rev.created_at,
+        snapshot=RestaurantMenu.model_validate(rev.snapshot),
+    )
+
+
+@router.post("/{menu_id}/operations", response_model=RevisionDetailResponse)
+def apply_operations(
+    restaurant_id: uuid.UUID,
+    menu_id: uuid.UUID,
+    body: ManualUpdateRequest,
+    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.STAFF)),
+    session: Session = Depends(get_db_session),
+):
+    """Apply typed manual operations. Staff may only perform availability updates; Manager+ may perform all operations."""
+    if access.role == RestaurantRole.STAFF:
+        if any(not isinstance(op, ChangeAvailabilityOp) for op in body.operations):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Staff role is restricted to item availability updates.",
+            )
+
+    svc = MenuLifecycleService(session)
+    rev = svc.apply_manual_updates(
+        restaurant_id=restaurant_id,
+        menu_id=menu_id,
+        operations=body.operations,
+        expected_revision_number=body.expected_revision_number,
+        actor=access.user.email,
+        change_reason=body.change_reason,
+    )
+    return RevisionDetailResponse(
+        id=rev.id,
+        menu_id=rev.menu_id,
+        revision_number=rev.revision_number,
+        parent_revision_id=rev.parent_revision_id,
+        content_hash=rev.content_hash,
+        review_status=rev.review_status,
+        change_reason=rev.change_reason,
+        created_at=rev.created_at,
+        snapshot=RestaurantMenu.model_validate(rev.snapshot),
+    )
+
+
+@router.post("/{menu_id}/revisions/{revision_id}/review", response_model=RevisionSummaryResponse)
+def review_and_approve(
+    restaurant_id: uuid.UUID,
+    menu_id: uuid.UUID,
+    revision_id: uuid.UUID,
+    body: ReviewApproveRequest,
+    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    session: Session = Depends(get_db_session),
+):
+    svc = MenuLifecycleService(session)
+    rev = svc.review_and_approve_revision(
+        restaurant_id=restaurant_id,
+        menu_id=menu_id,
+        revision_id=revision_id,
+        reviewer=access.user.email,
+        allow_unresolved_ambiguities=body.allow_unresolved_ambiguities,
+    )
+    return RevisionSummaryResponse(
+        id=rev.id,
+        menu_id=rev.menu_id,
+        revision_number=rev.revision_number,
+        parent_revision_id=rev.parent_revision_id,
+        content_hash=rev.content_hash,
+        review_status=rev.review_status,
+        change_reason=rev.change_reason,
+        created_at=rev.created_at,
+    )
+
+
+@router.post("/{menu_id}/revisions/{revision_id}/publish", response_model=MenuResponse)
+def publish_revision(
+    restaurant_id: uuid.UUID,
+    menu_id: uuid.UUID,
+    revision_id: uuid.UUID,
+    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    session: Session = Depends(get_db_session),
+):
+    svc = MenuLifecycleService(session)
+    menu = svc.publish_revision(
+        restaurant_id=restaurant_id,
+        menu_id=menu_id,
+        revision_id=revision_id,
+        actor=access.user.email,
+    )
+    return MenuResponse(
+        id=menu.id,
+        restaurant_id=menu.restaurant_id,
+        name=menu.name,
+        current_draft_revision_id=menu.current_draft_revision_id,
+        current_published_revision_id=menu.current_published_revision_id,
+        status=menu.status,
+    )
+
+
+@router.post("/{menu_id}/rollback", response_model=RevisionSummaryResponse)
+def rollback_menu(
+    restaurant_id: uuid.UUID,
+    menu_id: uuid.UUID,
+    body: RollbackRequest,
+    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    session: Session = Depends(get_db_session),
+):
+    svc = MenuLifecycleService(session)
+    rev = svc.rollback_to_revision(
+        restaurant_id=restaurant_id,
+        menu_id=menu_id,
+        target_revision_id=body.target_revision_id,
+        actor=access.user.email,
+        publish=body.publish,
+    )
+    return RevisionSummaryResponse(
+        id=rev.id,
+        menu_id=rev.menu_id,
+        revision_number=rev.revision_number,
+        parent_revision_id=rev.parent_revision_id,
+        content_hash=rev.content_hash,
+        review_status=rev.review_status,
+        change_reason=rev.change_reason,
+        created_at=rev.created_at,
+    )

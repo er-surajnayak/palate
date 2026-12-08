@@ -1,0 +1,228 @@
+"""FastAPI application factory, lifespan, middleware, and centralized error handling."""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+import logging
+import uuid
+
+from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+
+from backend.app.api.rate_limit import SlidingWindowRateLimiter
+from backend.app.api.routers import auth, changesets, ingestion, menus, public, restaurants
+from backend.app.api.schemas import ErrorResponse, HealthResponse
+from backend.app.auth.jwt_verifier import SupabaseJWKSValidator, TokenVerifier
+from backend.app.auth.supabase_auth_client import AuthProviderClient, SupabaseAuthClient
+from backend.app.core.config import Settings, get_settings
+from backend.app.db.session import create_db_engine, create_session_factory
+from backend.app.services.persistence import ConcurrencyConflictError
+from backend.app.storage import LocalObjectStorage, ObjectStorage, StorageSecurityError, SupabaseObjectStorage
+
+logger = logging.getLogger(__name__)
+
+
+def create_app(
+    *,
+    settings: Settings | None = None,
+    token_verifier: TokenVerifier | None = None,
+    auth_client: AuthProviderClient | None = None,
+    object_storage: ObjectStorage | None = None,
+    session_factory=None,
+) -> FastAPI:
+    cfg = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        engine = None
+        if session_factory is None and cfg.database_url:
+            engine = create_db_engine(cfg)
+            app.state.session_factory = create_session_factory(engine)
+        yield
+        if engine is not None:
+            engine.dispose()
+
+    app = FastAPI(
+        title="Palate API",
+        version="0.2.0",
+        description="Palate by NayakLabs — AI-powered restaurant menu ingestion & management API",
+        lifespan=lifespan,
+    )
+
+    app.state.settings = cfg
+    app.state.session_factory = session_factory
+    app.state.ingest_rate_limiter = SlidingWindowRateLimiter(
+        max_requests=cfg.palate_rate_limit_ingest_per_min, window_seconds=60
+    )
+
+    if token_verifier is not None:
+        app.state.token_verifier = token_verifier
+    elif cfg.supabase_url:
+        app.state.token_verifier = SupabaseJWKSValidator(
+            supabase_url=cfg.supabase_url, audience=cfg.supabase_jwt_audience
+        )
+    else:
+        app.state.token_verifier = None
+
+    if auth_client is not None:
+        app.state.auth_client = auth_client
+    elif cfg.supabase_url and cfg.supabase_anon_key:
+        app.state.auth_client = SupabaseAuthClient(cfg.supabase_url, cfg.supabase_anon_key)
+    else:
+        app.state.auth_client = None
+
+    if object_storage is not None:
+        app.state.object_storage = object_storage
+    elif cfg.palate_storage_backend == "supabase" and cfg.supabase_url and cfg.supabase_service_role_key:
+        app.state.object_storage = SupabaseObjectStorage(
+            supabase_url=cfg.supabase_url,
+            service_role_key=cfg.supabase_service_role_key,
+            bucket=cfg.supabase_storage_bucket,
+            max_size_mb=cfg.palate_max_file_size_mb,
+        )
+    else:
+        app.state.object_storage = LocalObjectStorage(
+            root_dir=cfg.palate_local_storage_dir,
+            max_size_mb=cfg.palate_max_file_size_mb,
+        )
+
+    origins = [o.strip() for o in cfg.palate_cors_origins.split(",") if o.strip()]
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Request-ID"],
+    )
+
+    @app.middleware("http")
+    async def request_id_middleware(request: Request, call_next):
+        req_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+        request.state.request_id = req_id
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = req_id
+        return response
+
+    @app.exception_handler(HTTPException)
+    async def http_exception_handler(request: Request, exc: HTTPException):
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=ErrorResponse(
+                error="http_error",
+                detail=exc.detail,
+                request_id=getattr(request.state, "request_id", None),
+            ).model_dump(),
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_exception_handler(request: Request, exc: RequestValidationError):
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            content=ErrorResponse(
+                error="validation_error",
+                detail=exc.errors(),
+                request_id=getattr(request.state, "request_id", None),
+            ).model_dump(),
+        )
+
+    @app.exception_handler(ConcurrencyConflictError)
+    async def concurrency_exception_handler(request: Request, exc: ConcurrencyConflictError):
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content=ErrorResponse(
+                error="concurrency_conflict",
+                detail=str(exc),
+                request_id=getattr(request.state, "request_id", None),
+            ).model_dump(),
+        )
+
+    @app.exception_handler(LookupError)
+    async def lookup_exception_handler(request: Request, exc: LookupError):
+        return JSONResponse(
+            status_code=status.HTTP_404_NOT_FOUND,
+            content=ErrorResponse(
+                error="not_found",
+                detail=str(exc),
+                request_id=getattr(request.state, "request_id", None),
+            ).model_dump(),
+        )
+
+    @app.exception_handler(KeyError)
+    async def key_error_handler(request: Request, exc: KeyError):
+        return JSONResponse(
+            status_code=status.HTTP_404_NOT_FOUND,
+            content=ErrorResponse(
+                error="not_found",
+                detail=str(exc),
+                request_id=getattr(request.state, "request_id", None),
+            ).model_dump(),
+        )
+
+    @app.exception_handler(StorageSecurityError)
+    async def storage_security_handler(request: Request, exc: StorageSecurityError):
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content=ErrorResponse(
+                error="storage_security_error",
+                detail=str(exc),
+                request_id=getattr(request.state, "request_id", None),
+            ).model_dump(),
+        )
+
+    @app.exception_handler(ValueError)
+    async def value_error_handler(request: Request, exc: ValueError):
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content=ErrorResponse(
+                error="bad_request",
+                detail=str(exc),
+                request_id=getattr(request.state, "request_id", None),
+            ).model_dump(),
+        )
+
+    @app.exception_handler(Exception)
+    async def unhandled_exception_handler(request: Request, exc: Exception):
+        logger.exception("Unhandled error on request %s", getattr(request.state, "request_id", None))
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content=ErrorResponse(
+                error="internal_server_error",
+                detail="An unexpected internal error occurred.",
+                request_id=getattr(request.state, "request_id", None),
+            ).model_dump(),
+        )
+
+    @app.get("/health", response_model=HealthResponse, tags=["health"])
+    def health():
+        return HealthResponse(status="ok")
+
+    @app.get("/ready", response_model=HealthResponse, tags=["health"])
+    def ready(request: Request):
+        factory = getattr(request.app.state, "session_factory", None)
+        if factory is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Database session factory is not initialized.",
+            )
+        session = factory()
+        try:
+            session.execute(text("SELECT 1"))
+            return HealthResponse(status="ready", database="connected")
+        finally:
+            session.close()
+
+    api_v1_prefix = "/api/v1"
+    app.include_router(auth.router, prefix=api_v1_prefix)
+    app.include_router(restaurants.router, prefix=api_v1_prefix)
+    app.include_router(menus.router, prefix=api_v1_prefix)
+    app.include_router(ingestion.router, prefix=api_v1_prefix)
+    app.include_router(changesets.router, prefix=api_v1_prefix)
+    app.include_router(public.router, prefix=api_v1_prefix)
+
+    return app
+
+
+app = create_app()
