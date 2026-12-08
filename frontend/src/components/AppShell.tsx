@@ -1,0 +1,232 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import {
+  Header,
+  HeaderContainer,
+  HeaderGlobalAction,
+  HeaderGlobalBar,
+  HeaderMenuButton,
+  HeaderName,
+  InlineNotification,
+  Select,
+  SelectItem,
+  SideNav,
+  SideNavItems,
+  SideNavLink,
+  SkeletonText,
+  Tag,
+} from '@carbon/react';
+import {
+  Asleep,
+  Compare,
+  Dashboard,
+  DocumentImport,
+  Light,
+  Logout,
+  QrCode,
+  Restaurant,
+  Settings,
+  Version,
+} from '@carbon/icons-react';
+import { useAuth } from '@/context/AuthContext';
+import { usePalateTheme } from '@/context/ThemeContext';
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const {
+    ready,
+    user,
+    authMode,
+    restaurants,
+    activeRestaurant,
+    menus,
+    activeMenu,
+    setActiveRestaurantId,
+    setActiveMenuId,
+    logout,
+    canManageMenus,
+    canManageSettings,
+  } = useAuth();
+  const { theme, toggleTheme } = usePalateTheme();
+  const [isSideNavExpanded, setIsSideNavExpanded] = useState(true);
+
+  useEffect(() => {
+    if (ready && !user) {
+      router.replace('/login');
+    }
+  }, [ready, user, router]);
+
+  if (!ready || !user) {
+    return (
+      <div style={{ padding: '4rem 2rem' }}>
+        <SkeletonText paragraph lineCount={4} />
+      </div>
+    );
+  }
+
+  return (
+    <HeaderContainer
+      render={() => (
+        <>
+          <Header aria-label="Palate Restaurant Dashboard">
+            <HeaderMenuButton
+              aria-label={isSideNavExpanded ? 'Close menu' : 'Open menu'}
+              onClick={() => setIsSideNavExpanded((p) => !p)}
+              isActive={isSideNavExpanded}
+            />
+            <HeaderName as={Link} href="/dashboard" prefix="Palate">
+              by NayakLabs
+            </HeaderName>
+            <HeaderGlobalBar>
+              {activeRestaurant && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', paddingRight: '0.5rem' }}>
+                  <Tag type="blue" size="sm">
+                    {activeRestaurant.role?.toUpperCase()}
+                  </Tag>
+                </div>
+              )}
+              <HeaderGlobalAction
+                aria-label="Toggle light or dark theme"
+                tooltipAlignment="end"
+                onClick={toggleTheme}
+              >
+                {theme === 'g10' ? <Asleep size={20} /> : <Light size={20} />}
+              </HeaderGlobalAction>
+              <HeaderGlobalAction
+                aria-label="Sign out"
+                tooltipAlignment="end"
+                onClick={() => {
+                  logout();
+                  router.push('/login');
+                }}
+              >
+                <Logout size={20} />
+              </HeaderGlobalAction>
+            </HeaderGlobalBar>
+
+            <SideNav
+              aria-label="Dashboard navigation"
+              expanded={isSideNavExpanded}
+              onOverlayClick={() => setIsSideNavExpanded(false)}
+            >
+              <div style={{ padding: '1rem', borderBottom: '1px solid var(--cds-border-subtle)' }}>
+                {restaurants.length > 0 && (
+                  <Select
+                    id="workspace-restaurant-select"
+                    labelText="Restaurant"
+                    size="sm"
+                    value={activeRestaurant?.id ?? ''}
+                    onChange={(e) => setActiveRestaurantId(e.target.value)}
+                  >
+                    {restaurants.map((r) => (
+                      <SelectItem key={r.id} value={r.id} text={r.name} />
+                    ))}
+                  </Select>
+                )}
+                {menus.length > 0 && (
+                  <div style={{ marginTop: '0.75rem' }}>
+                    <Select
+                      id="workspace-menu-select"
+                      labelText="Active Menu"
+                      size="sm"
+                      value={activeMenu?.id ?? ''}
+                      onChange={(e) => setActiveMenuId(e.target.value)}
+                    >
+                      {menus.map((m) => (
+                        <SelectItem key={m.id} value={m.id} text={m.name} />
+                      ))}
+                    </Select>
+                  </div>
+                )}
+              </div>
+
+              <SideNavItems>
+                <SideNavLink
+                  as={Link}
+                  href="/dashboard"
+                  renderIcon={Dashboard}
+                  isActive={pathname === '/dashboard'}
+                >
+                  Overview
+                </SideNavLink>
+                {canManageMenus && (
+                  <SideNavLink
+                    as={Link}
+                    href="/dashboard/import"
+                    renderIcon={DocumentImport}
+                    isActive={pathname === '/dashboard/import'}
+                  >
+                    Import Menu
+                  </SideNavLink>
+                )}
+                <SideNavLink
+                  as={Link}
+                  href="/dashboard/menu"
+                  renderIcon={Restaurant}
+                  isActive={pathname === '/dashboard/menu'}
+                >
+                  Menu Editor
+                </SideNavLink>
+                {canManageMenus && (
+                  <SideNavLink
+                    as={Link}
+                    href="/dashboard/review"
+                    renderIcon={Compare}
+                    isActive={pathname === '/dashboard/review'}
+                  >
+                    Change Review
+                  </SideNavLink>
+                )}
+                <SideNavLink
+                  as={Link}
+                  href="/dashboard/revisions"
+                  renderIcon={Version}
+                  isActive={pathname === '/dashboard/revisions'}
+                >
+                  Publish &amp; History
+                </SideNavLink>
+                <SideNavLink
+                  as={Link}
+                  href="/dashboard/qr"
+                  renderIcon={QrCode}
+                  isActive={pathname === '/dashboard/qr'}
+                >
+                  QR Code
+                </SideNavLink>
+                {canManageSettings && (
+                  <SideNavLink
+                    as={Link}
+                    href="/dashboard/settings"
+                    renderIcon={Settings}
+                    isActive={pathname === '/dashboard/settings'}
+                  >
+                    Restaurant Settings
+                  </SideNavLink>
+                )}
+              </SideNavItems>
+            </SideNav>
+          </Header>
+
+          <main className={`palate-main ${isSideNavExpanded ? 'palate-main-with-nav' : ''}`}>
+            {authMode?.mode === 'development' && (
+              <div style={{ marginBottom: '1rem' }}>
+                <InlineNotification
+                  kind="info"
+                  lowContrast
+                  hideCloseButton
+                  title="Development Authentication Active"
+                  subtitle="Using isolated local RS256 development tokens (PALATE_ENV=local). Live Supabase Auth is disabled."
+                />
+              </div>
+            )}
+            {children}
+          </main>
+        </>
+      )}
+    />
+  );
+}

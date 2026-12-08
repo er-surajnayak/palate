@@ -6,6 +6,46 @@ This log tracks the engineering progress, architecture decisions, dependencies, 
 
 ---
 
+## Phase 2C: Restaurant Dashboard
+
+- **Date:** 2026-12-08
+- **Status:** **Complete.** Next.js App Router + TypeScript strict-mode + IBM Carbon (`@carbon/react`) restaurant dashboard implemented and connected to FastAPI `/api/v1`. Full-stack Playwright E2E evaluation against the 273-item Cafe Stories fixture, Next.js production build, ESLint, and all 46 backend tests pass.
+
+### Features Implemented
+
+1. **Backend Extensions for Dashboard Workflows:**
+   - Added `POST /api/v1/restaurants/{restaurant_id}/menus/{menu_id}/availability/publish` (`publish_availability_updates()` in [lifecycle_service.py](file:///Users/surajnayak/palate/backend/app/services/persistence/lifecycle_service.py)) for scoped availability updates directly on the live menu without publishing unrelated pending draft changes.
+   - Added `GET /ingestion-jobs`, `GET /change-sets`, and `GET /audit-logs` list endpoints.
+   - Added isolated `PALATE_ENV=local` + `PALATE_ENABLE_DEV_AUTH=true` RS256 development auth fixture ([dev_auth.py](file:///Users/surajnayak/palate/backend/app/auth/dev_auth.py)) — returns `404` outside `PALATE_ENV=local`.
+2. **Next.js + IBM Carbon Frontend (`frontend/`):**
+   - Generated TypeScript API types (`frontend/src/lib/api-types.ts`) directly from `frontend/openapi.json` via `openapi-typescript`.
+   - Configured Carbon `g10` (Light) and `g90` (Dark) themes, TanStack Query, React Hook Form + Zod, `@supabase/supabase-js`, and `qrcode`.
+   - Implemented `/login` (sign in, register, recovery, Google OAuth readiness, clearly labeled dev auth), `/dashboard` (real API metrics, onboarding, quick actions, audit activity), `/dashboard/import` (multi-format drag-and-drop, mode selection, async polling, column-mapping resume), `/dashboard/menu` (Carbon `DataTable` + mobile cards, search/filters, inline edit, add item, archive/restore, scoped live availability toggle), `/dashboard/review` (side-by-side diffs, approve/reject/resolve conflicts), `/dashboard/revisions` (draft vs. live, publish confirmation, timeline, rollback), `/dashboard/qr` (PNG/SVG download, localhost warning), `/dashboard/settings` (owner-only), and `/m/[slug]` (public menu preview).
+3. **CLI Automation ([Makefile](file:///Users/surajnayak/palate/Makefile)):**
+   - Added `frontend-setup`, `frontend`, `frontend-build`, `frontend-lint`, `frontend-test`, and unified `dev` target.
+
+### Dependencies Introduced (Phase 2C)
+
+Installed in `frontend/package.json`:
+- `@carbon/react`, `@carbon/icons-react`, `sass`
+- `@tanstack/react-query`, `react-hook-form`, `@hookform/resolvers`, `zod`
+- `@supabase/supabase-js`, `qrcode`, `@types/qrcode`
+- Dev: `openapi-typescript`, `@playwright/test`
+
+### Actual Test & Evaluation Results
+
+- **Backend Pytest (`make test-integration`):** **46 passed** (including `test_scoped_availability_publish_preserves_pending_draft_and_dev_auth_env_guard`).
+- **Frontend Build (`npm run build`):** Passed (Next.js 16.5.1 Turbopack + TypeScript strict mode).
+- **Frontend Lint (`npm run lint`):** **0 errors** (1 `@next/next/no-img-element` warning on QR `data:` URL).
+- **Playwright E2E (`npx playwright test` against live FastAPI + `palate_test` + Worker + Next.js):** **1 passed (13.9s)**, capturing 9 desktop & mobile screenshots in `datasets/processed/cafe-stories/screenshots/` and writing `datasets/processed/cafe-stories/phase2c_evaluation_report.json`.
+
+### Known Limitations & Pending Tasks
+
+- Live Supabase Auth & Storage remain unverified until cloud credentials and proxy TLS trust (`api.supabase.com` CA in macOS Keychain) are configured.
+- Next phase: Phase 3 (Customer-facing mobile-first PWA with Serwist & conversational AI menu assistant).
+
+---
+
 ## Phase 2B: Backend API, Authentication, Async Worker and Storage
 
 - **Date:** 2026-12-08

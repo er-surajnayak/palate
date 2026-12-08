@@ -2,11 +2,12 @@
 
 **Palate** is an AI-powered conversational restaurant menu platform delivered as a mobile-first PWA.
 
-## Current Status (Phase 2A Complete)
+## Current Status (Phase 2C Complete)
 
 - **Universal Multimodal Ingestion:** Supports images (`.jpg`, `.jpeg`, `.png`, `.webp` via Gemini), text/scanned/mixed PDFs (`pymupdf`), CSV, Excel (`.xlsx` via `openpyxl`), JSON, and typed manual operations.
 - **Intelligent Update Engine:** Stable persistent item IDs, non-destructive nested updates, conflict/ambiguity resolution, atomic & idempotent change-set application.
-- **PostgreSQL Persistence & Lifecycle:** Multi-tenant SQLAlchemy 2.0 + Psycopg 3 + Alembic schema (`restaurants`, `menus`, `menu_revisions` JSONB snapshots, `menu_item_index`, `ingestion_jobs`, `menu_change_sets`, `audit_logs`) with `Import → Draft → Review → Approved → Published` lifecycle and auditable rollback.
+- **PostgreSQL Persistence & FastAPI v1:** Multi-tenant SQLAlchemy 2.0 + Psycopg 3 + Alembic schema, JWT/JWKS auth + RBAC, PostgreSQL-backed async ingestion worker, private storage, and public customer API.
+- **Restaurant Dashboard (Next.js + IBM Carbon):** App Router + TypeScript strict mode + `@carbon/react` + TanStack Query + React Hook Form + Zod + QR code export + Playwright E2E.
 
 ## Quickstart (CLI-First)
 
@@ -17,14 +18,21 @@ make setup
 # 2. Apply Alembic migrations
 make migrate
 
-# 3. Start FastAPI backend & async ingestion worker
+# 3. Start FastAPI backend, worker & Next.js dashboard together
+make dev
+
+# Or run individually:
 make api
 make worker
+make frontend
 
-# 4. Run unit tests, API tests, or full integration suite
+# 4. Run backend & frontend tests
 make test
 make test-api
 make test-integration
+make frontend-build
+make frontend-lint
+make frontend-test
 
 # 5. Run Phase 2A / 2B evaluations & diagnostics
 make evaluate

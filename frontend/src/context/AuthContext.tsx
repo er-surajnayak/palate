@@ -1,0 +1,279 @@
+'use client';
+
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  apiFetch,
+  configureApiAuth,
+  type MenuResponse,
+  type RestaurantResponse,
+  type UserProfileResponse,
+} from '@/lib/api-client';
+import { getSupabaseClient } from '@/lib/supabase';
+
+export interface AuthModeInfo {
+  mode: 'live' | 'development';
+  dev_auth_enabled: boolean;
+  google_oauth_ready: boolean;
+}
+
+interface AuthContextValue {
+  ready: boolean;
+  authMode: AuthModeInfo | null;
+  accessToken: string | null;
+  user: UserProfileResponse | null;
+  restaurants: RestaurantResponse[];
+  activeRestaurant: RestaurantResponse | null;
+  menus: MenuResponse[];
+  activeMenu: MenuResponse | null;
+  setActiveRestaurantId: (id: string) => void;
+  setActiveMenuId: (id: string) => void;
+  refreshWorkspaces: () => Promise<void>;
+  devLogin: (email: string, fullName?: string) => Promise<void>;
+  liveLogin: (email: string, password: string) => Promise<void>;
+  liveSignUp: (email: string, password: string, fullName?: string) => Promise<void>;
+  recoverPassword: (email: string) => Promise<void>;
+  logout: () => void;
+  canManageMenus: boolean;
+  canManageSettings: boolean;
+  canUpdateAvailability: boolean;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+const TOKEN_STORAGE_KEY = 'palate_access_token';
+const REFRESH_STORAGE_KEY = 'palate_refresh_token';
+const ACTIVE_REST_KEY = 'palate_active_restaurant_id';
+const ACTIVE_MENU_KEY = 'palate_active_menu_id';
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient();
+  const [ready, setReady] = useState(false);
+  const [authMode, setAuthMode] = useState<AuthModeInfo | null>(null);
+  const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [user, setUser] = useState<UserProfileResponse | null>(null);
+  const [restaurants, setRestaurants] = useState<RestaurantResponse[]>([]);
+  const [activeRestaurantId, setActiveRestaurantIdState] = useState<string | null>(null);
+  const [menus, setMenus] = useState<MenuResponse[]>([]);
+  const [activeMenuId, setActiveMenuIdState] = useState<string | null>(null);
+
+  const logout = useCallback(() => {
+    setAccessToken(null);
+    setUser(null);
+    setRestaurants([]);
+    setMenus([]);
+    setActiveRestaurantIdState(null);
+    setActiveMenuIdState(null);
+    if (typeof window !== 'undefined') {
+      sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+      sessionStorage.removeItem(REFRESH_STORAGE_KEY);
+      localStorage.removeItem(ACTIVE_REST_KEY);
+      localStorage.removeItem(ACTIVE_MENU_KEY);
+    }
+    queryClient.clear();
+  }, [queryClient]);
+
+  const tryRefresh = useCallback(async (): Promise<string | null> => {
+    const refresh =
+      typeof window !== 'undefined' ? sessionStorage.getItem(REFRESH_STORAGE_KEY) : null;
+    if (!refresh || refresh.startsWith('dev-refresh-')) {
+      logout();
+      return null;
+    }
+    try {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        const { data, error } = await supabase.auth.refreshSession({ refresh_token: refresh });
+        if (!error && data.session) {
+          sessionStorage.setItem(TOKEN_STORAGE_KEY, data.session.access_token);
+          sessionStorage.setItem(REFRESH_STORAGE_KEY, data.session.refresh_token);
+          setAccessToken(data.session.access_token);
+          return data.session.access_token;
+        }
+      }
+      const res = await apiFetch<{ access_token: string; refresh_token?: string }>(
+        '/api/v1/auth/refresh',
+        {
+          method: 'POST',
+          skipAuth: true,
+          body: JSON.stringify({ refresh_token: refresh }),
+        }
+      );
+      sessionStorage.setItem(TOKEN_STORAGE_KEY, res.access_token);
+      if (res.refresh_token) sessionStorage.setItem(REFRESH_STORAGE_KEY, res.refresh_token);
+      setAccessToken(res.access_token);
+      return res.access_token;
+    } catch {
+      logout();
+      return null;
+    }
+  }, [logout]);
+
+  useEffect(() => {
+    configureApiAuth(() => accessToken, tryRefresh);
+  }, [accessToken, tryRefresh]);
+
+  const loadWorkspaces = useCallback(async (tokenOverride?: string) => {
+    const hdrs = tokenOverride ? { Authorization: `Bearer ${tokenOverride}` } : undefined;
+    const me = await apiFetch<UserProfileResponse>('/api/v1/auth/me', { headers: hdrs });
+    setUser(me);
+    const rests = await apiFetch<RestaurantResponse[]>('/api/v1/restaurants', { headers: hdrs });
+    setRestaurants(rests);
+
+    const savedRest =
+      typeof window !== 'undefined' ? localStorage.getItem(ACTIVE_REST_KEY) : null;
+    const chosenRest = rests.find((r) => r.id === savedRest)?.id ?? rests[0]?.id ?? null;
+    setActiveRestaurantIdState(chosenRest);
+
+    if (chosenRest) {
+      const menuList = await apiFetch<MenuResponse[]>(
+        `/api/v1/restaurants/${chosenRest}/menus`,
+        { headers: hdrs }
+      );
+      setMenus(menuList);
+      const savedMenu =
+        typeof window !== 'undefined' ? localStorage.getItem(ACTIVE_MENU_KEY) : null;
+      const chosenMenu = menuList.find((m) => m.id === savedMenu)?.id ?? menuList[0]?.id ?? null;
+      setActiveMenuIdState(chosenMenu);
+    } else {
+      setMenus([]);
+      setActiveMenuIdState(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const modeInfo = await apiFetch<AuthModeInfo>('/api/v1/auth/mode', { skipAuth: true });
+        if (active) setAuthMode(modeInfo);
+      } catch {
+        if (active) setAuthMode({ mode: 'live', dev_auth_enabled: false, google_oauth_ready: false });
+      }
+
+      const stored =
+        typeof window !== 'undefined' ? sessionStorage.getItem(TOKEN_STORAGE_KEY) : null;
+      if (stored && active) {
+        setAccessToken(stored);
+        try {
+          await loadWorkspaces(stored);
+        } catch {
+          logout();
+        }
+      }
+      if (active) setReady(true);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [loadWorkspaces, logout]);
+
+  const setActiveRestaurantId = (id: string) => {
+    setActiveRestaurantIdState(id);
+    if (typeof window !== 'undefined') localStorage.setItem(ACTIVE_REST_KEY, id);
+    queryClient.invalidateQueries();
+    apiFetch<MenuResponse[]>(`/api/v1/restaurants/${id}/menus`)
+      .then((menuList) => {
+        setMenus(menuList);
+        const nextMenu = menuList[0]?.id ?? null;
+        setActiveMenuIdState(nextMenu);
+        if (typeof window !== 'undefined' && nextMenu) {
+          localStorage.setItem(ACTIVE_MENU_KEY, nextMenu);
+        }
+      })
+      .catch(() => {
+        setMenus([]);
+        setActiveMenuIdState(null);
+      });
+  };
+
+  const setActiveMenuId = (id: string) => {
+    setActiveMenuIdState(id);
+    if (typeof window !== 'undefined') localStorage.setItem(ACTIVE_MENU_KEY, id);
+    queryClient.invalidateQueries();
+  };
+
+  const devLogin = async (email: string, fullName?: string) => {
+    const res = await apiFetch<{ access_token: string; refresh_token: string }>(
+      '/api/v1/auth/dev-login',
+      {
+        method: 'POST',
+        skipAuth: true,
+        body: JSON.stringify({ email, full_name: fullName }),
+      }
+    );
+    sessionStorage.setItem(TOKEN_STORAGE_KEY, res.access_token);
+    sessionStorage.setItem(REFRESH_STORAGE_KEY, res.refresh_token);
+    setAccessToken(res.access_token);
+    await loadWorkspaces(res.access_token);
+  };
+
+  const liveLogin = async (email: string, password: string) => {
+    const res = await apiFetch<{ access_token: string; refresh_token?: string }>(
+      '/api/v1/auth/login',
+      {
+        method: 'POST',
+        skipAuth: true,
+        body: JSON.stringify({ email, password }),
+      }
+    );
+    sessionStorage.setItem(TOKEN_STORAGE_KEY, res.access_token);
+    if (res.refresh_token) sessionStorage.setItem(REFRESH_STORAGE_KEY, res.refresh_token);
+    setAccessToken(res.access_token);
+    await loadWorkspaces(res.access_token);
+  };
+
+  const liveSignUp = async (email: string, password: string, fullName?: string) => {
+    await apiFetch('/api/v1/auth/signup', {
+      method: 'POST',
+      skipAuth: true,
+      body: JSON.stringify({ email, password, full_name: fullName }),
+    });
+  };
+
+  const recoverPassword = async (email: string) => {
+    await apiFetch('/api/v1/auth/recover', {
+      method: 'POST',
+      skipAuth: true,
+      body: JSON.stringify({ email }),
+    });
+  };
+
+  const activeRestaurant = restaurants.find((r) => r.id === activeRestaurantId) ?? null;
+  const activeMenu = menus.find((m) => m.id === activeMenuId) ?? null;
+  const role = activeRestaurant?.role ?? null;
+
+  return (
+    <AuthContext.Provider
+      value={{
+        ready,
+        authMode,
+        accessToken,
+        user,
+        restaurants,
+        activeRestaurant,
+        menus,
+        activeMenu,
+        setActiveRestaurantId,
+        setActiveMenuId,
+        refreshWorkspaces: () => loadWorkspaces(),
+        devLogin,
+        liveLogin,
+        liveSignUp,
+        recoverPassword,
+        logout,
+        canManageMenus: role === 'owner' || role === 'manager',
+        canManageSettings: role === 'owner',
+        canUpdateAvailability: role === 'owner' || role === 'manager' || role === 'staff',
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
+  return ctx;
+}

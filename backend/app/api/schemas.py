@@ -149,6 +149,29 @@ class RollbackRequest(BaseModel):
     publish: bool = True
 
 
+class AvailabilityUpdateItem(BaseModel):
+    item_id: str = Field(..., min_length=1)
+    availability: AvailabilityStatus
+
+
+class ScopedAvailabilityPublishRequest(BaseModel):
+    updates: list[AvailabilityUpdateItem] = Field(..., min_length=1)
+
+
+class AuditLogResponse(BaseModel):
+    id: uuid.UUID
+    action: str
+    actor: str
+    revision_id: uuid.UUID | None = None
+    details: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+
+
+class DevLoginRequest(BaseModel):
+    email: str
+    full_name: str | None = None
+
+
 # --- Ingestion Jobs ---
 
 

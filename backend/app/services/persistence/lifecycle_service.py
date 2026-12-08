@@ -16,8 +16,8 @@ from backend.app.repositories import (
     RestaurantRepository,
     RevisionRepository,
 )
-from backend.app.schemas.menu import IdOrigin, MenuReviewStatus, RestaurantMenu
-from backend.app.schemas.updates import ManualUpdateOp, MenuChangeSet
+from backend.app.schemas.menu import AvailabilityStatus, IdOrigin, MenuReviewStatus, RestaurantMenu
+from backend.app.schemas.updates import ChangeAvailabilityOp, ManualUpdateOp, MenuChangeSet
 from backend.app.services.ingestion.change_applier import apply_change_set
 from backend.app.services.ingestion.manual_updates import apply_manual_operations
 from backend.app.services.ingestion.reviewer import mark_menu_reviewed
@@ -423,3 +423,72 @@ class MenuLifecycleService:
             },
         )
         return new_rev
+
+    def publish_availability_updates(
+        self,
+        *,
+        restaurant_id: uuid.UUID,
+        menu_id: uuid.UUID,
+        updates: list[tuple[str, AvailabilityStatus]],
+        actor: str = "system",
+    ) -> MenuRevision:
+        """Scoped transactional availability update directly on the published menu without publishing unrelated draft changes."""
+        if not updates:
+            raise ValueError("At least one availability update is required.")
+
+        menu = self.menus.get(restaurant_id=restaurant_id, menu_id=menu_id, for_update=True)
+        if menu is None or menu.current_published_revision_id is None:
+            raise LookupError("No published menu revision found to update availability.")
+
+        pub_rev = self.revisions.get_by_id(
+            restaurant_id=restaurant_id,
+            menu_id=menu_id,
+            revision_id=menu.current_published_revision_id,
+        )
+        if pub_rev is None:
+            raise LookupError("Published revision not found.")
+
+        pub_menu = RestaurantMenu.model_validate(pub_rev.snapshot)
+        ops = [
+            ChangeAvailabilityOp(item_id=item_id, availability=avail, note="Scoped availability publish")
+            for item_id, avail in updates
+        ]
+        updated_pub = apply_manual_operations(pub_menu, ops)
+        updated_pub.review_status = MenuReviewStatus.REVIEWED
+        updated_pub.reviewed_by = actor
+        updated_pub.reviewed_at = datetime.now(timezone.utc)
+
+        latest = self.revisions.get_latest(restaurant_id=restaurant_id, menu_id=menu_id)
+        next_rev_num = (latest.revision_number + 1) if latest else 1
+        updated_pub.revision = next_rev_num
+
+        new_pub_rev = self.revisions.create_immutable_revision(
+            restaurant_id=restaurant_id,
+            menu_id=menu_id,
+            revision_number=next_rev_num,
+            parent_revision_id=pub_rev.id,
+            menu_snapshot=updated_pub,
+            change_reason="Scoped availability update & publish",
+        )
+        self.item_index.rebuild_for_revision(
+            restaurant_id=restaurant_id,
+            menu_id=menu_id,
+            revision_id=new_pub_rev.id,
+            menu_snapshot=updated_pub,
+        )
+        menu.current_published_revision_id = new_pub_rev.id
+
+        # If no separate draft exists (draft == old pub), keep draft pointer aligned; otherwise leave pending draft untouched
+        if menu.current_draft_revision_id == pub_rev.id:
+            menu.current_draft_revision_id = new_pub_rev.id
+
+        self.session.flush()
+        self.audit.record(
+            restaurant_id=restaurant_id,
+            menu_id=menu_id,
+            revision_id=new_pub_rev.id,
+            action="availability_published",
+            actor=actor,
+            details={"items_updated": [{"item_id": iid, "availability": av.value} for iid, av in updates]},
+        )
+        return new_pub_rev

@@ -1,0 +1,5937 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Palate API",
+    "description": "Palate by NayakLabs \u2014 AI-powered restaurant menu ingestion & management API",
+    "version": "0.2.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Health",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ready": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Ready",
+        "operationId": "ready_ready_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/signup": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Sign Up",
+        "operationId": "sign_up_api_v1_auth_signup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignUpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Login",
+        "operationId": "login_api_v1_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Refresh",
+        "operationId": "refresh_api_v1_auth_refresh_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/recover": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Recover Password",
+        "operationId": "recover_password_api_v1_auth_recover_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoverPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/google-url": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Google Oauth Url",
+        "operationId": "google_oauth_url_api_v1_auth_google_url_get",
+        "parameters": [
+          {
+            "name": "redirect_to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Redirect To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/mode": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Auth Mode",
+        "operationId": "auth_mode_api_v1_auth_mode_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/dev-login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Dev Login",
+        "description": "Development-only login endpoint (404 outside PALATE_ENV=local + PALATE_ENABLE_DEV_AUTH=true).",
+        "operationId": "dev_login_api_v1_auth_dev_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DevLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Get Me",
+        "operationId": "get_me_api_v1_auth_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfileResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/restaurants": {
+      "get": {
+        "tags": [
+          "restaurants"
+        ],
+        "summary": "List My Restaurants",
+        "operationId": "list_my_restaurants_api_v1_restaurants_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestaurantResponse"
+                  },
+                  "type": "array",
+                  "title": "Response List My Restaurants Api V1 Restaurants Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "restaurants"
+        ],
+        "summary": "Create Restaurant",
+        "operationId": "create_restaurant_api_v1_restaurants_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestaurantCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestaurantResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}": {
+      "get": {
+        "tags": [
+          "restaurants"
+        ],
+        "summary": "Get Restaurant",
+        "operationId": "get_restaurant_api_v1_restaurants__restaurant_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestaurantResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "restaurants"
+        ],
+        "summary": "Update Restaurant",
+        "operationId": "update_restaurant_api_v1_restaurants__restaurant_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestaurantUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestaurantResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/memberships": {
+      "get": {
+        "tags": [
+          "restaurants"
+        ],
+        "summary": "List Memberships",
+        "operationId": "list_memberships_api_v1_restaurants__restaurant_id__memberships_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MembershipResponse"
+                  },
+                  "title": "Response List Memberships Api V1 Restaurants  Restaurant Id  Memberships Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menus": {
+      "post": {
+        "tags": [
+          "menus"
+        ],
+        "summary": "Create Menu",
+        "operationId": "create_menu_api_v1_restaurants__restaurant_id__menus_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MenuCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "menus"
+        ],
+        "summary": "List Menus",
+        "operationId": "list_menus_api_v1_restaurants__restaurant_id__menus_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MenuResponse"
+                  },
+                  "title": "Response List Menus Api V1 Restaurants  Restaurant Id  Menus Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/draft": {
+      "get": {
+        "tags": [
+          "menus"
+        ],
+        "summary": "Get Current Draft",
+        "operationId": "get_current_draft_api_v1_restaurants__restaurant_id__menus__menu_id__draft_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/published": {
+      "get": {
+        "tags": [
+          "menus"
+        ],
+        "summary": "Get Published Revision",
+        "operationId": "get_published_revision_api_v1_restaurants__restaurant_id__menus__menu_id__published_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/revisions": {
+      "get": {
+        "tags": [
+          "menus"
+        ],
+        "summary": "List Revisions",
+        "operationId": "list_revisions_api_v1_restaurants__restaurant_id__menus__menu_id__revisions_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RevisionSummaryResponse"
+                  },
+                  "title": "Response List Revisions Api V1 Restaurants  Restaurant Id  Menus  Menu Id  Revisions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/revisions/{revision_id}": {
+      "get": {
+        "tags": [
+          "menus"
+        ],
+        "summary": "Get Revision",
+        "operationId": "get_revision_api_v1_restaurants__restaurant_id__menus__menu_id__revisions__revision_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          },
+          {
+            "name": "revision_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Revision Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/operations": {
+      "post": {
+        "tags": [
+          "menus"
+        ],
+        "summary": "Apply Operations",
+        "description": "Apply typed manual operations. Staff may only perform availability updates; Manager+ may perform all operations.",
+        "operationId": "apply_operations_api_v1_restaurants__restaurant_id__menus__menu_id__operations_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/revisions/{revision_id}/review": {
+      "post": {
+        "tags": [
+          "menus"
+        ],
+        "summary": "Review And Approve",
+        "operationId": "review_and_approve_api_v1_restaurants__restaurant_id__menus__menu_id__revisions__revision_id__review_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          },
+          {
+            "name": "revision_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Revision Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewApproveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/revisions/{revision_id}/publish": {
+      "post": {
+        "tags": [
+          "menus"
+        ],
+        "summary": "Publish Revision",
+        "operationId": "publish_revision_api_v1_restaurants__restaurant_id__menus__menu_id__revisions__revision_id__publish_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          },
+          {
+            "name": "revision_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Revision Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/rollback": {
+      "post": {
+        "tags": [
+          "menus"
+        ],
+        "summary": "Rollback Menu",
+        "operationId": "rollback_menu_api_v1_restaurants__restaurant_id__menus__menu_id__rollback_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RollbackRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/availability/publish": {
+      "post": {
+        "tags": [
+          "menus"
+        ],
+        "summary": "Publish Availability Only",
+        "description": "Scoped transactional availability update & publish without publishing unrelated draft changes.",
+        "operationId": "publish_availability_only_api_v1_restaurants__restaurant_id__menus__menu_id__availability_publish_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScopedAvailabilityPublishRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/audit-logs": {
+      "get": {
+        "tags": [
+          "menus"
+        ],
+        "summary": "List Menu Audit Logs",
+        "operationId": "list_menu_audit_logs_api_v1_restaurants__restaurant_id__menus__menu_id__audit_logs_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 30,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuditLogResponse"
+                  },
+                  "title": "Response List Menu Audit Logs Api V1 Restaurants  Restaurant Id  Menus  Menu Id  Audit Logs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/ingestion-jobs": {
+      "post": {
+        "tags": [
+          "ingestion"
+        ],
+        "summary": "Create Ingestion Job",
+        "operationId": "create_ingestion_job_api_v1_restaurants__restaurant_id__menus__menu_id__ingestion_jobs_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_create_ingestion_job_api_v1_restaurants__restaurant_id__menus__menu_id__ingestion_jobs_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestionJobResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "ingestion"
+        ],
+        "summary": "List Ingestion Jobs",
+        "operationId": "list_ingestion_jobs_api_v1_restaurants__restaurant_id__menus__menu_id__ingestion_jobs_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IngestionJobResponse"
+                  },
+                  "title": "Response List Ingestion Jobs Api V1 Restaurants  Restaurant Id  Menus  Menu Id  Ingestion Jobs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/ingestion-jobs/{job_id}": {
+      "get": {
+        "tags": [
+          "ingestion"
+        ],
+        "summary": "Get Ingestion Job",
+        "operationId": "get_ingestion_job_api_v1_restaurants__restaurant_id__menus__menu_id__ingestion_jobs__job_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          },
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestionJobResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/ingestion-jobs/{job_id}/resume": {
+      "post": {
+        "tags": [
+          "ingestion"
+        ],
+        "summary": "Resume With Mappings",
+        "operationId": "resume_with_mappings_api_v1_restaurants__restaurant_id__menus__menu_id__ingestion_jobs__job_id__resume_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          },
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ColumnMappingResumeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestionJobResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/ingestion-jobs/{job_id}/cancel": {
+      "post": {
+        "tags": [
+          "ingestion"
+        ],
+        "summary": "Cancel Ingestion Job",
+        "operationId": "cancel_ingestion_job_api_v1_restaurants__restaurant_id__menus__menu_id__ingestion_jobs__job_id__cancel_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          },
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestionJobResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/change-sets": {
+      "get": {
+        "tags": [
+          "change-sets"
+        ],
+        "summary": "List Change Sets",
+        "operationId": "list_change_sets_api_v1_restaurants__restaurant_id__menus__menu_id__change_sets_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChangeSetRecordResponse"
+                  },
+                  "title": "Response List Change Sets Api V1 Restaurants  Restaurant Id  Menus  Menu Id  Change Sets Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/change-sets/{change_set_id}": {
+      "get": {
+        "tags": [
+          "change-sets"
+        ],
+        "summary": "Get Change Set",
+        "operationId": "get_change_set_api_v1_restaurants__restaurant_id__menus__menu_id__change_sets__change_set_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          },
+          {
+            "name": "change_set_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Change Set Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeSetRecordResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/change-sets/{change_set_id}/preview": {
+      "get": {
+        "tags": [
+          "change-sets"
+        ],
+        "summary": "Preview",
+        "operationId": "preview_api_v1_restaurants__restaurant_id__menus__menu_id__change_sets__change_set_id__preview_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          },
+          {
+            "name": "change_set_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Change Set Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeApplicationResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/change-sets/{change_set_id}/approve-all": {
+      "post": {
+        "tags": [
+          "change-sets"
+        ],
+        "summary": "Approve All",
+        "operationId": "approve_all_api_v1_restaurants__restaurant_id__menus__menu_id__change_sets__change_set_id__approve_all_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          },
+          {
+            "name": "change_set_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Change Set Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeSetRecordResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/change-sets/{change_set_id}/changes/{change_id}/approve": {
+      "post": {
+        "tags": [
+          "change-sets"
+        ],
+        "summary": "Approve One",
+        "operationId": "approve_one_api_v1_restaurants__restaurant_id__menus__menu_id__change_sets__change_set_id__changes__change_id__approve_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          },
+          {
+            "name": "change_set_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Change Set Id"
+            }
+          },
+          {
+            "name": "change_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Change Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeSetRecordResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/change-sets/{change_set_id}/changes/{change_id}/reject": {
+      "post": {
+        "tags": [
+          "change-sets"
+        ],
+        "summary": "Reject One",
+        "operationId": "reject_one_api_v1_restaurants__restaurant_id__menus__menu_id__change_sets__change_set_id__changes__change_id__reject_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          },
+          {
+            "name": "change_set_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Change Set Id"
+            }
+          },
+          {
+            "name": "change_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Change Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeSetRecordResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/change-sets/{change_set_id}/changes/{change_id}/resolve": {
+      "post": {
+        "tags": [
+          "change-sets"
+        ],
+        "summary": "Resolve One",
+        "operationId": "resolve_one_api_v1_restaurants__restaurant_id__menus__menu_id__change_sets__change_set_id__changes__change_id__resolve_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          },
+          {
+            "name": "change_set_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Change Set Id"
+            }
+          },
+          {
+            "name": "change_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Change Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveConflictRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeSetRecordResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/change-sets/{change_set_id}/apply": {
+      "post": {
+        "tags": [
+          "change-sets"
+        ],
+        "summary": "Apply One",
+        "operationId": "apply_one_api_v1_restaurants__restaurant_id__menus__menu_id__change_sets__change_set_id__apply_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          },
+          {
+            "name": "change_set_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Change Set Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/public/restaurants/{slug}": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Get Public Restaurant",
+        "operationId": "get_public_restaurant_api_v1_public_restaurants__slug__get",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicRestaurantResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/public/restaurants/{slug}/menu": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Get Public Published Menu",
+        "operationId": "get_public_published_menu_api_v1_public_restaurants__slug__menu_get",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicMenuResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/public/restaurants/{slug}/menu/items": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Search Public Items",
+        "operationId": "search_public_items_api_v1_public_restaurants__slug__menu_items_get",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "dietary_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DietaryType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dietary Type"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublicMenuItemResponse"
+                  },
+                  "title": "Response Search Public Items Api V1 Public Restaurants  Slug  Menu Items Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AIInferredProfile": {
+        "properties": {
+          "taste_notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Taste Notes"
+          },
+          "spice_level_guess": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spice Level Guess"
+          },
+          "dietary_guess": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DietaryType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "disclaimer": {
+            "type": "string",
+            "title": "Disclaimer",
+            "default": "AI-inferred; not restaurant-verified"
+          }
+        },
+        "type": "object",
+        "title": "AIInferredProfile",
+        "description": "AI-inferred culinary metadata kept strictly separate from verified menu facts."
+      },
+      "AddOnGroup-Input": {
+        "properties": {
+          "group_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Group Id"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Name"
+          },
+          "min_selections": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Min Selections",
+            "default": 0
+          },
+          "max_selections": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Selections"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/AddOnOption-Input"
+            },
+            "type": "array",
+            "title": "Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "group_id",
+          "name"
+        ],
+        "title": "AddOnGroup",
+        "description": "A group of add-on options with selection bounds and unique addon_ids."
+      },
+      "AddOnGroup-Output": {
+        "properties": {
+          "group_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Group Id"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Name"
+          },
+          "min_selections": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Min Selections",
+            "default": 0
+          },
+          "max_selections": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Selections"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/AddOnOption-Output"
+            },
+            "type": "array",
+            "title": "Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "group_id",
+          "name"
+        ],
+        "title": "AddOnGroup",
+        "description": "A group of add-on options with selection bounds and unique addon_ids."
+      },
+      "AddOnOption-Input": {
+        "properties": {
+          "addon_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Addon Id"
+          },
+          "original_name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Original Name"
+          },
+          "normalised_name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Normalised Name"
+          },
+          "price_delta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Delta"
+          },
+          "dietary_type": {
+            "$ref": "#/components/schemas/DietaryType",
+            "default": "unknown"
+          },
+          "availability": {
+            "$ref": "#/components/schemas/AvailabilityStatus",
+            "default": "unknown"
+          }
+        },
+        "type": "object",
+        "required": [
+          "addon_id",
+          "original_name",
+          "normalised_name"
+        ],
+        "title": "AddOnOption",
+        "description": "An optional or surchargeable modifier.\n\n`price_delta=None` indicates an unknown/unstated charge;\n`price_delta=Decimal(\"0\")` indicates an explicitly free add-on."
+      },
+      "AddOnOption-Output": {
+        "properties": {
+          "addon_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Addon Id"
+          },
+          "original_name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Original Name"
+          },
+          "normalised_name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Normalised Name"
+          },
+          "price_delta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Delta"
+          },
+          "dietary_type": {
+            "$ref": "#/components/schemas/DietaryType",
+            "default": "unknown"
+          },
+          "availability": {
+            "$ref": "#/components/schemas/AvailabilityStatus",
+            "default": "unknown"
+          }
+        },
+        "type": "object",
+        "required": [
+          "addon_id",
+          "original_name",
+          "normalised_name"
+        ],
+        "title": "AddOnOption",
+        "description": "An optional or surchargeable modifier.\n\n`price_delta=None` indicates an unknown/unstated charge;\n`price_delta=Decimal(\"0\")` indicates an explicitly free add-on."
+      },
+      "AllergenInfo": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/AllergenStatus",
+            "default": "unknown"
+          },
+          "declared_allergens": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Declared Allergens"
+          }
+        },
+        "type": "object",
+        "title": "AllergenInfo",
+        "description": "Explicitly separates unknown allergens from restaurant-declared allergens."
+      },
+      "AllergenStatus": {
+        "type": "string",
+        "enum": [
+          "unknown",
+          "stated",
+          "none_declared"
+        ],
+        "title": "AllergenStatus",
+        "description": "Missing allergen info must always be 'unknown', never assumed allergen-free."
+      },
+      "AmbiguityFlag": {
+        "properties": {
+          "flag_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Flag Id"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "field_path": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Field Path"
+          },
+          "issue_type": {
+            "$ref": "#/components/schemas/AmbiguityType"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Description"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceReference"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resolved": {
+            "type": "boolean",
+            "title": "Resolved",
+            "default": false
+          },
+          "resolution_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "flag_id",
+          "field_path",
+          "issue_type",
+          "description"
+        ],
+        "title": "AmbiguityFlag",
+        "description": "Flags unclear text, ambiguous prices, or incomplete information for manual review."
+      },
+      "AmbiguityType": {
+        "type": "string",
+        "enum": [
+          "unclear_text",
+          "ambiguous_price",
+          "incomplete_info",
+          "potential_duplicate",
+          "missing_allergens",
+          "failed_extraction",
+          "other"
+        ],
+        "title": "AmbiguityType"
+      },
+      "ApprovalStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "approved",
+          "rejected"
+        ],
+        "title": "ApprovalStatus"
+      },
+      "ArchiveItemOp": {
+        "properties": {
+          "op_type": {
+            "type": "string",
+            "const": "archive_item",
+            "title": "Op Type",
+            "default": "archive_item"
+          },
+          "item_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Item Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id"
+        ],
+        "title": "ArchiveItemOp"
+      },
+      "AuditLogResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "actor": {
+            "type": "string",
+            "title": "Actor"
+          },
+          "revision_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision Id"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "action",
+          "actor",
+          "created_at"
+        ],
+        "title": "AuditLogResponse"
+      },
+      "AvailabilityStatus": {
+        "type": "string",
+        "enum": [
+          "unknown",
+          "available",
+          "unavailable",
+          "seasonal"
+        ],
+        "title": "AvailabilityStatus"
+      },
+      "AvailabilityUpdateItem": {
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Item Id"
+          },
+          "availability": {
+            "$ref": "#/components/schemas/AvailabilityStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "availability"
+        ],
+        "title": "AvailabilityUpdateItem"
+      },
+      "Body_create_ingestion_job_api_v1_restaurants__restaurant_id__menus__menu_id__ingestion_jobs_post": {
+        "properties": {
+          "files": {
+            "items": {
+              "type": "string",
+              "format": "binary",
+              "contentMediaType": "application/octet-stream"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/IngestionMode",
+            "default": "create_new"
+          }
+        },
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "title": "Body_create_ingestion_job_api_v1_restaurants__restaurant_id__menus__menu_id__ingestion_jobs_post"
+      },
+      "ChangeApplicationResult": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "preview_only": {
+            "type": "boolean",
+            "title": "Preview Only",
+            "default": false
+          },
+          "already_applied": {
+            "type": "boolean",
+            "title": "Already Applied",
+            "default": false
+          },
+          "applied_count": {
+            "type": "integer",
+            "title": "Applied Count",
+            "default": 0
+          },
+          "rejected_count": {
+            "type": "integer",
+            "title": "Rejected Count",
+            "default": 0
+          },
+          "skipped_count": {
+            "type": "integer",
+            "title": "Skipped Count",
+            "default": 0
+          },
+          "new_menu": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RestaurantMenu"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success"
+        ],
+        "title": "ChangeApplicationResult",
+        "description": "Result of previewing or applying a MenuChangeSet."
+      },
+      "ChangeAvailabilityOp": {
+        "properties": {
+          "op_type": {
+            "type": "string",
+            "const": "change_availability",
+            "title": "Op Type",
+            "default": "change_availability"
+          },
+          "item_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Item Id"
+          },
+          "availability": {
+            "$ref": "#/components/schemas/AvailabilityStatus"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "availability"
+        ],
+        "title": "ChangeAvailabilityOp"
+      },
+      "ChangeSetRecordResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "restaurant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Restaurant Id"
+          },
+          "menu_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Id"
+          },
+          "base_revision_number": {
+            "type": "integer",
+            "title": "Base Revision Number"
+          },
+          "base_content_hash": {
+            "type": "string",
+            "title": "Base Content Hash"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "applied": {
+            "type": "boolean",
+            "title": "Applied"
+          },
+          "resulting_revision_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resulting Revision Id"
+          },
+          "change_set": {
+            "$ref": "#/components/schemas/MenuChangeSet"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "restaurant_id",
+          "menu_id",
+          "base_revision_number",
+          "base_content_hash",
+          "mode",
+          "applied",
+          "change_set"
+        ],
+        "title": "ChangeSetRecordResponse"
+      },
+      "ChangeType": {
+        "type": "string",
+        "enum": [
+          "new_item",
+          "modified_item",
+          "unchanged_item",
+          "removal_candidate",
+          "ambiguous_match",
+          "conflict"
+        ],
+        "title": "ChangeType"
+      },
+      "ColumnMappingResumeRequest": {
+        "properties": {
+          "column_mappings": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Column Mappings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "column_mappings"
+        ],
+        "title": "ColumnMappingResumeRequest"
+      },
+      "ComboComponentGroup-Input": {
+        "properties": {
+          "group_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Group Id"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Name"
+          },
+          "min_selections": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Min Selections",
+            "default": 1
+          },
+          "max_selections": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Selections",
+            "default": 1
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/ComboOption-Input"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "group_id",
+          "name",
+          "options"
+        ],
+        "title": "ComboComponentGroup",
+        "description": "A selectable component slot in a combo meal with unique option_ids."
+      },
+      "ComboComponentGroup-Output": {
+        "properties": {
+          "group_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Group Id"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Name"
+          },
+          "min_selections": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Min Selections",
+            "default": 1
+          },
+          "max_selections": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Selections",
+            "default": 1
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/ComboOption-Output"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "group_id",
+          "name",
+          "options"
+        ],
+        "title": "ComboComponentGroup",
+        "description": "A selectable component slot in a combo meal with unique option_ids."
+      },
+      "ComboOption-Input": {
+        "properties": {
+          "option_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Option Id"
+          },
+          "original_name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Original Name"
+          },
+          "normalised_name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Normalised Name"
+          },
+          "price_delta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Delta",
+            "default": "0"
+          },
+          "dietary_type": {
+            "$ref": "#/components/schemas/DietaryType",
+            "default": "unknown"
+          },
+          "preparation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preparation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "option_id",
+          "original_name",
+          "normalised_name"
+        ],
+        "title": "ComboOption",
+        "description": "A selectable choice inside a combo component group (e.g., Rice vs Noodles, Milkshake flavour)."
+      },
+      "ComboOption-Output": {
+        "properties": {
+          "option_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Option Id"
+          },
+          "original_name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Original Name"
+          },
+          "normalised_name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Normalised Name"
+          },
+          "price_delta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Delta",
+            "default": "0"
+          },
+          "dietary_type": {
+            "$ref": "#/components/schemas/DietaryType",
+            "default": "unknown"
+          },
+          "preparation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preparation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "option_id",
+          "original_name",
+          "normalised_name"
+        ],
+        "title": "ComboOption",
+        "description": "A selectable choice inside a combo component group (e.g., Rice vs Noodles, Milkshake flavour)."
+      },
+      "CreateItemOp": {
+        "properties": {
+          "op_type": {
+            "type": "string",
+            "const": "create_item",
+            "title": "Op Type",
+            "default": "create_item"
+          },
+          "category_name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Category Name"
+          },
+          "subcategory_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subcategory Name"
+          },
+          "item": {
+            "$ref": "#/components/schemas/MenuItem-Input"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category_name",
+          "item"
+        ],
+        "title": "CreateItemOp"
+      },
+      "DevLoginRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "full_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "DevLoginRequest"
+      },
+      "DietaryType": {
+        "type": "string",
+        "enum": [
+          "veg",
+          "non_veg",
+          "egg",
+          "vegan",
+          "jain",
+          "unknown"
+        ],
+        "title": "DietaryType"
+      },
+      "DuplicateCandidate": {
+        "properties": {
+          "item_id_a": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Item Id A"
+          },
+          "item_id_b": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Item Id B"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Reason"
+          },
+          "similarity_score": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Similarity Score"
+          },
+          "resolved": {
+            "type": "boolean",
+            "title": "Resolved",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id_a",
+          "item_id_b",
+          "reason"
+        ],
+        "title": "DuplicateCandidate",
+        "description": "Records potential duplicate items across pages without auto-merging them."
+      },
+      "EditAddOnsOp": {
+        "properties": {
+          "op_type": {
+            "type": "string",
+            "const": "edit_addons",
+            "title": "Op Type",
+            "default": "edit_addons"
+          },
+          "item_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Item Id"
+          },
+          "addon_groups": {
+            "items": {
+              "$ref": "#/components/schemas/AddOnGroup-Input"
+            },
+            "type": "array",
+            "title": "Addon Groups"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "addon_groups"
+        ],
+        "title": "EditAddOnsOp"
+      },
+      "EditCombosOp": {
+        "properties": {
+          "op_type": {
+            "type": "string",
+            "const": "edit_combos",
+            "title": "Op Type",
+            "default": "edit_combos"
+          },
+          "item_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Item Id"
+          },
+          "is_combo": {
+            "type": "boolean",
+            "title": "Is Combo",
+            "default": true
+          },
+          "combo_components": {
+            "items": {
+              "$ref": "#/components/schemas/ComboComponentGroup-Input"
+            },
+            "type": "array",
+            "title": "Combo Components"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "combo_components"
+        ],
+        "title": "EditCombosOp"
+      },
+      "EditVariantsOp": {
+        "properties": {
+          "op_type": {
+            "type": "string",
+            "const": "edit_variants",
+            "title": "Op Type",
+            "default": "edit_variants"
+          },
+          "item_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Item Id"
+          },
+          "price_variants": {
+            "items": {
+              "$ref": "#/components/schemas/PriceVariant-Input"
+            },
+            "type": "array",
+            "title": "Price Variants"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "price_variants"
+        ],
+        "title": "EditVariantsOp"
+      },
+      "FieldChange": {
+        "properties": {
+          "field_path": {
+            "type": "string",
+            "title": "Field Path"
+          },
+          "previous_value": {
+            "title": "Previous Value"
+          },
+          "proposed_value": {
+            "title": "Proposed Value"
+          },
+          "affected_item_id": {
+            "type": "string",
+            "title": "Affected Item Id"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceReference"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "explicitly_cleared": {
+            "type": "boolean",
+            "title": "Explicitly Cleared",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "field_path",
+          "affected_item_id"
+        ],
+        "title": "FieldChange",
+        "description": "Represents a single field-level diff with provenance."
+      },
+      "FieldProvenance": {
+        "properties": {
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceReference"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verification_status": {
+            "$ref": "#/components/schemas/VerificationStatus",
+            "default": "unverified"
+          },
+          "inferred_by_ai": {
+            "type": "boolean",
+            "title": "Inferred By Ai",
+            "default": false
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "title": "FieldProvenance",
+        "description": "Field-level provenance and verification state."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "service": {
+            "type": "string",
+            "title": "Service",
+            "default": "palate-api"
+          },
+          "database": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Database"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "HealthResponse"
+      },
+      "IdOrigin": {
+        "type": "string",
+        "enum": [
+          "persistent",
+          "extraction_generated"
+        ],
+        "title": "IdOrigin"
+      },
+      "IngestionJobResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "restaurant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Restaurant Id"
+          },
+          "menu_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Menu Id"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "source_filenames": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Source Filenames"
+          },
+          "extraction_metrics": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Extraction Metrics"
+          },
+          "validation_results": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Validation Results"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "attempt_count": {
+            "type": "integer",
+            "title": "Attempt Count"
+          },
+          "resulting_revision_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resulting Revision Id"
+          },
+          "resulting_change_set_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resulting Change Set Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "restaurant_id",
+          "mode",
+          "status",
+          "source_filenames",
+          "attempt_count",
+          "created_at"
+        ],
+        "title": "IngestionJobResponse"
+      },
+      "IngestionMode": {
+        "type": "string",
+        "enum": [
+          "create_new",
+          "merge_update",
+          "full_replacement"
+        ],
+        "title": "IngestionMode"
+      },
+      "LoginRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "title": "Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "LoginRequest"
+      },
+      "ManualUpdateRequest": {
+        "properties": {
+          "expected_revision_number": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Revision Number"
+          },
+          "operations": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/CreateItemOp"
+                },
+                {
+                  "$ref": "#/components/schemas/UpdatePriceOp"
+                },
+                {
+                  "$ref": "#/components/schemas/ChangeAvailabilityOp"
+                },
+                {
+                  "$ref": "#/components/schemas/RenameItemOp"
+                },
+                {
+                  "$ref": "#/components/schemas/MoveCategoryOp"
+                },
+                {
+                  "$ref": "#/components/schemas/EditVariantsOp"
+                },
+                {
+                  "$ref": "#/components/schemas/EditAddOnsOp"
+                },
+                {
+                  "$ref": "#/components/schemas/EditCombosOp"
+                },
+                {
+                  "$ref": "#/components/schemas/ArchiveItemOp"
+                },
+                {
+                  "$ref": "#/components/schemas/RestoreItemOp"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "op_type",
+                "mapping": {
+                  "archive_item": "#/components/schemas/ArchiveItemOp",
+                  "change_availability": "#/components/schemas/ChangeAvailabilityOp",
+                  "create_item": "#/components/schemas/CreateItemOp",
+                  "edit_addons": "#/components/schemas/EditAddOnsOp",
+                  "edit_combos": "#/components/schemas/EditCombosOp",
+                  "edit_variants": "#/components/schemas/EditVariantsOp",
+                  "move_category": "#/components/schemas/MoveCategoryOp",
+                  "rename_item": "#/components/schemas/RenameItemOp",
+                  "restore_item": "#/components/schemas/RestoreItemOp",
+                  "update_price": "#/components/schemas/UpdatePriceOp"
+                }
+              }
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Operations"
+          },
+          "change_reason": {
+            "type": "string",
+            "title": "Change Reason",
+            "default": "Manual update"
+          }
+        },
+        "type": "object",
+        "required": [
+          "expected_revision_number",
+          "operations"
+        ],
+        "title": "ManualUpdateRequest"
+      },
+      "MembershipResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "restaurant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Restaurant Id"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "restaurant_id",
+          "user_id",
+          "role"
+        ],
+        "title": "MembershipResponse"
+      },
+      "MenuCategory": {
+        "properties": {
+          "category_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Category Id"
+          },
+          "original_name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Original Name"
+          },
+          "normalised_name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Normalised Name"
+          },
+          "display_order": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Display Order",
+            "default": 0
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MenuItem-Output"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "subcategories": {
+            "items": {
+              "$ref": "#/components/schemas/MenuSubcategory"
+            },
+            "type": "array",
+            "title": "Subcategories"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceReference"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "category_id",
+          "original_name",
+          "normalised_name"
+        ],
+        "title": "MenuCategory",
+        "description": "Top-level menu category."
+      },
+      "MenuChangeItem": {
+        "properties": {
+          "change_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Change Id"
+          },
+          "change_type": {
+            "$ref": "#/components/schemas/ChangeType"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "existing_item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Existing Item Id"
+          },
+          "proposed_item": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MenuItem-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target_category_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Category Name"
+          },
+          "target_subcategory_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Subcategory Name"
+          },
+          "field_changes": {
+            "items": {
+              "$ref": "#/components/schemas/FieldChange"
+            },
+            "type": "array",
+            "title": "Field Changes"
+          },
+          "candidate_item_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Candidate Item Ids"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "default": ""
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceReference"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approval_status": {
+            "$ref": "#/components/schemas/ApprovalStatus",
+            "default": "pending"
+          },
+          "resolution_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResolutionAction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resolved_existing_item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved Existing Item Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "change_id",
+          "change_type"
+        ],
+        "title": "MenuChangeItem",
+        "description": "A single proposed change in a MenuChangeSet."
+      },
+      "MenuChangeSet": {
+        "properties": {
+          "change_set_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Change Set Id"
+          },
+          "restaurant_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Restaurant Id"
+          },
+          "base_currency": {
+            "type": "string",
+            "maxLength": 3,
+            "minLength": 3,
+            "pattern": "^[A-Z]{3}$",
+            "title": "Base Currency",
+            "default": "INR"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/IngestionMode"
+          },
+          "base_revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Base Revision"
+          },
+          "base_content_hash": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Base Content Hash"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/MenuChangeItem"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "applied": {
+            "type": "boolean",
+            "title": "Applied",
+            "default": false
+          },
+          "applied_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied At"
+          },
+          "applied_result_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied Result Hash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "change_set_id",
+          "restaurant_id",
+          "mode",
+          "base_revision",
+          "base_content_hash"
+        ],
+        "title": "MenuChangeSet",
+        "description": "Structured diff between an existing RestaurantMenu and an incoming draft."
+      },
+      "MenuCreateRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "MenuCreateRequest"
+      },
+      "MenuItem-Input": {
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Item Id"
+          },
+          "id_origin": {
+            "$ref": "#/components/schemas/IdOrigin",
+            "default": "extraction_generated"
+          },
+          "original_name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Original Name"
+          },
+          "normalised_name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Normalised Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "base_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Price"
+          },
+          "price_variants": {
+            "items": {
+              "$ref": "#/components/schemas/PriceVariant-Input"
+            },
+            "type": "array",
+            "title": "Price Variants"
+          },
+          "portion_size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portion Size"
+          },
+          "dietary_type": {
+            "$ref": "#/components/schemas/DietaryType",
+            "default": "unknown"
+          },
+          "preparation_variants": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Preparation Variants"
+          },
+          "is_combo": {
+            "type": "boolean",
+            "title": "Is Combo",
+            "default": false
+          },
+          "combo_components": {
+            "items": {
+              "$ref": "#/components/schemas/ComboComponentGroup-Input"
+            },
+            "type": "array",
+            "title": "Combo Components"
+          },
+          "addon_groups": {
+            "items": {
+              "$ref": "#/components/schemas/AddOnGroup-Input"
+            },
+            "type": "array",
+            "title": "Addon Groups"
+          },
+          "ingredients": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ingredients"
+          },
+          "allergen_info": {
+            "$ref": "#/components/schemas/AllergenInfo"
+          },
+          "availability": {
+            "$ref": "#/components/schemas/AvailabilityStatus",
+            "default": "unknown"
+          },
+          "is_archived": {
+            "type": "boolean",
+            "title": "Is Archived",
+            "default": false
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceReference"
+          },
+          "extraction_confidence": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extraction Confidence"
+          },
+          "field_provenance": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FieldProvenance"
+            },
+            "type": "object",
+            "title": "Field Provenance"
+          },
+          "explicitly_cleared_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Explicitly Cleared Fields"
+          },
+          "ai_inferred_profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AIInferredProfile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "original_name",
+          "normalised_name",
+          "source"
+        ],
+        "title": "MenuItem",
+        "description": "Universal menu item supporting variants, combos, add-ons, and provenance."
+      },
+      "MenuItem-Output": {
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Item Id"
+          },
+          "id_origin": {
+            "$ref": "#/components/schemas/IdOrigin",
+            "default": "extraction_generated"
+          },
+          "original_name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Original Name"
+          },
+          "normalised_name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Normalised Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "base_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Price"
+          },
+          "price_variants": {
+            "items": {
+              "$ref": "#/components/schemas/PriceVariant-Output"
+            },
+            "type": "array",
+            "title": "Price Variants"
+          },
+          "portion_size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portion Size"
+          },
+          "dietary_type": {
+            "$ref": "#/components/schemas/DietaryType",
+            "default": "unknown"
+          },
+          "preparation_variants": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Preparation Variants"
+          },
+          "is_combo": {
+            "type": "boolean",
+            "title": "Is Combo",
+            "default": false
+          },
+          "combo_components": {
+            "items": {
+              "$ref": "#/components/schemas/ComboComponentGroup-Output"
+            },
+            "type": "array",
+            "title": "Combo Components"
+          },
+          "addon_groups": {
+            "items": {
+              "$ref": "#/components/schemas/AddOnGroup-Output"
+            },
+            "type": "array",
+            "title": "Addon Groups"
+          },
+          "ingredients": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ingredients"
+          },
+          "allergen_info": {
+            "$ref": "#/components/schemas/AllergenInfo"
+          },
+          "availability": {
+            "$ref": "#/components/schemas/AvailabilityStatus",
+            "default": "unknown"
+          },
+          "is_archived": {
+            "type": "boolean",
+            "title": "Is Archived",
+            "default": false
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceReference"
+          },
+          "extraction_confidence": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extraction Confidence"
+          },
+          "field_provenance": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FieldProvenance"
+            },
+            "type": "object",
+            "title": "Field Provenance"
+          },
+          "explicitly_cleared_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Explicitly Cleared Fields"
+          },
+          "ai_inferred_profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AIInferredProfile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "original_name",
+          "normalised_name",
+          "source"
+        ],
+        "title": "MenuItem",
+        "description": "Universal menu item supporting variants, combos, add-ons, and provenance."
+      },
+      "MenuResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "restaurant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Restaurant Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "current_draft_revision_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Draft Revision Id"
+          },
+          "current_published_revision_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Published Revision Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "restaurant_id",
+          "name",
+          "status"
+        ],
+        "title": "MenuResponse"
+      },
+      "MenuReviewStatus": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "in_review",
+          "reviewed"
+        ],
+        "title": "MenuReviewStatus"
+      },
+      "MenuSubcategory": {
+        "properties": {
+          "subcategory_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Subcategory Id"
+          },
+          "original_name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Original Name"
+          },
+          "normalised_name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Normalised Name"
+          },
+          "display_order": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Display Order",
+            "default": 0
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MenuItem-Output"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceReference"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "subcategory_id",
+          "original_name",
+          "normalised_name"
+        ],
+        "title": "MenuSubcategory",
+        "description": "Optional nested subcategory within a menu category."
+      },
+      "MoveCategoryOp": {
+        "properties": {
+          "op_type": {
+            "type": "string",
+            "const": "move_category",
+            "title": "Op Type",
+            "default": "move_category"
+          },
+          "item_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Item Id"
+          },
+          "target_category_name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Target Category Name"
+          },
+          "target_subcategory_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Subcategory Name"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "target_category_name"
+        ],
+        "title": "MoveCategoryOp"
+      },
+      "PriceVariant-Input": {
+        "properties": {
+          "variant_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Variant Id"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Label"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Price"
+          },
+          "portion_size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portion Size"
+          },
+          "preparation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preparation"
+          },
+          "dietary_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DietaryType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "variant_id",
+          "label",
+          "price"
+        ],
+        "title": "PriceVariant",
+        "description": "Represents a distinct priced option (portion, preparation, or dietary variant)."
+      },
+      "PriceVariant-Output": {
+        "properties": {
+          "variant_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Variant Id"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Label"
+          },
+          "price": {
+            "type": "string",
+            "title": "Price"
+          },
+          "portion_size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portion Size"
+          },
+          "preparation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preparation"
+          },
+          "dietary_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DietaryType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "variant_id",
+          "label",
+          "price"
+        ],
+        "title": "PriceVariant",
+        "description": "Represents a distinct priced option (portion, preparation, or dietary variant)."
+      },
+      "PublicCategoryResponse": {
+        "properties": {
+          "category_id": {
+            "type": "string",
+            "title": "Category Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicMenuItemResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "subcategories": {
+            "items": {
+              "$ref": "#/components/schemas/PublicSubcategoryResponse"
+            },
+            "type": "array",
+            "title": "Subcategories"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category_id",
+          "name"
+        ],
+        "title": "PublicCategoryResponse"
+      },
+      "PublicMenuItemResponse": {
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "title": "Item Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "base_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Price"
+          },
+          "price_variants": {
+            "items": {
+              "$ref": "#/components/schemas/PriceVariant-Output"
+            },
+            "type": "array",
+            "title": "Price Variants"
+          },
+          "portion_size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portion Size"
+          },
+          "dietary_type": {
+            "$ref": "#/components/schemas/DietaryType"
+          },
+          "is_combo": {
+            "type": "boolean",
+            "title": "Is Combo"
+          },
+          "combo_components": {
+            "items": {
+              "$ref": "#/components/schemas/ComboComponentGroup-Output"
+            },
+            "type": "array",
+            "title": "Combo Components"
+          },
+          "addon_groups": {
+            "items": {
+              "$ref": "#/components/schemas/AddOnGroup-Output"
+            },
+            "type": "array",
+            "title": "Addon Groups"
+          },
+          "ingredients": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ingredients"
+          },
+          "allergen_info": {
+            "$ref": "#/components/schemas/AllergenInfo"
+          },
+          "availability": {
+            "$ref": "#/components/schemas/AvailabilityStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "name",
+          "dietary_type",
+          "is_combo",
+          "allergen_info",
+          "availability"
+        ],
+        "title": "PublicMenuItemResponse"
+      },
+      "PublicMenuResponse": {
+        "properties": {
+          "restaurant": {
+            "$ref": "#/components/schemas/PublicRestaurantResponse"
+          },
+          "menu_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Id"
+          },
+          "menu_name": {
+            "type": "string",
+            "title": "Menu Name"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/PublicCategoryResponse"
+            },
+            "type": "array",
+            "title": "Categories"
+          }
+        },
+        "type": "object",
+        "required": [
+          "restaurant",
+          "menu_id",
+          "menu_name",
+          "currency"
+        ],
+        "title": "PublicMenuResponse"
+      },
+      "PublicRestaurantResponse": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "branding_metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Branding Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "slug",
+          "currency",
+          "timezone"
+        ],
+        "title": "PublicRestaurantResponse"
+      },
+      "PublicSubcategoryResponse": {
+        "properties": {
+          "subcategory_id": {
+            "type": "string",
+            "title": "Subcategory Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicMenuItemResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "subcategory_id",
+          "name"
+        ],
+        "title": "PublicSubcategoryResponse"
+      },
+      "RecoverPasswordRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "RecoverPasswordRequest"
+      },
+      "RefreshRequest": {
+        "properties": {
+          "refresh_token": {
+            "type": "string",
+            "title": "Refresh Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "refresh_token"
+        ],
+        "title": "RefreshRequest"
+      },
+      "RenameItemOp": {
+        "properties": {
+          "op_type": {
+            "type": "string",
+            "const": "rename_item",
+            "title": "Op Type",
+            "default": "rename_item"
+          },
+          "item_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Item Id"
+          },
+          "new_original_name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "New Original Name"
+          },
+          "new_normalised_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Normalised Name"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "new_original_name"
+        ],
+        "title": "RenameItemOp"
+      },
+      "ResolutionAction": {
+        "type": "string",
+        "enum": [
+          "select_existing",
+          "create_distinct",
+          "reject"
+        ],
+        "title": "ResolutionAction"
+      },
+      "ResolveConflictRequest": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ResolutionAction"
+          },
+          "selected_existing_item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Existing Item Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "title": "ResolveConflictRequest"
+      },
+      "RestaurantCreateRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "slug": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 2,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "title": "Slug"
+          },
+          "currency": {
+            "type": "string",
+            "maxLength": 3,
+            "minLength": 3,
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "default": "INR"
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Timezone",
+            "default": "Asia/Kolkata"
+          },
+          "branding_metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Branding Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "slug"
+        ],
+        "title": "RestaurantCreateRequest"
+      },
+      "RestaurantMenu": {
+        "properties": {
+          "restaurant_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Restaurant Id"
+          },
+          "restaurant_name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Restaurant Name"
+          },
+          "currency": {
+            "type": "string",
+            "maxLength": 3,
+            "minLength": 3,
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "default": "INR"
+          },
+          "tax_status": {
+            "$ref": "#/components/schemas/TaxStatus",
+            "default": "unknown"
+          },
+          "review_status": {
+            "$ref": "#/components/schemas/MenuReviewStatus",
+            "default": "draft"
+          },
+          "extraction_complete": {
+            "type": "boolean",
+            "title": "Extraction Complete",
+            "default": true
+          },
+          "failed_pages": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Failed Pages"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/MenuCategory"
+            },
+            "type": "array",
+            "title": "Categories"
+          },
+          "ambiguities": {
+            "items": {
+              "$ref": "#/components/schemas/AmbiguityFlag"
+            },
+            "type": "array",
+            "title": "Ambiguities"
+          },
+          "potential_duplicates": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicateCandidate"
+            },
+            "type": "array",
+            "title": "Potential Duplicates"
+          },
+          "extracted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Extracted At"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "reviewed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed By"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision",
+            "default": 1
+          }
+        },
+        "type": "object",
+        "required": [
+          "restaurant_id",
+          "restaurant_name"
+        ],
+        "title": "RestaurantMenu",
+        "description": "Root universal menu document."
+      },
+      "RestaurantResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "branding_metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Branding Metadata"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "currency",
+          "timezone",
+          "status"
+        ],
+        "title": "RestaurantResponse"
+      },
+      "RestaurantUpdateRequest": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 3,
+                "minLength": 3,
+                "pattern": "^[A-Z]{3}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          },
+          "branding_metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branding Metadata"
+          }
+        },
+        "type": "object",
+        "title": "RestaurantUpdateRequest"
+      },
+      "RestoreItemOp": {
+        "properties": {
+          "op_type": {
+            "type": "string",
+            "const": "restore_item",
+            "title": "Op Type",
+            "default": "restore_item"
+          },
+          "item_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Item Id"
+          },
+          "availability": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AvailabilityStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id"
+        ],
+        "title": "RestoreItemOp"
+      },
+      "ReviewApproveRequest": {
+        "properties": {
+          "allow_unresolved_ambiguities": {
+            "type": "boolean",
+            "title": "Allow Unresolved Ambiguities",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "ReviewApproveRequest"
+      },
+      "RevisionDetailResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "menu_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Id"
+          },
+          "revision_number": {
+            "type": "integer",
+            "title": "Revision Number"
+          },
+          "parent_revision_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Revision Id"
+          },
+          "content_hash": {
+            "type": "string",
+            "title": "Content Hash"
+          },
+          "review_status": {
+            "type": "string",
+            "title": "Review Status"
+          },
+          "change_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Reason"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/RestaurantMenu"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "menu_id",
+          "revision_number",
+          "content_hash",
+          "review_status",
+          "created_at",
+          "snapshot"
+        ],
+        "title": "RevisionDetailResponse"
+      },
+      "RevisionSummaryResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "menu_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Id"
+          },
+          "revision_number": {
+            "type": "integer",
+            "title": "Revision Number"
+          },
+          "parent_revision_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Revision Id"
+          },
+          "content_hash": {
+            "type": "string",
+            "title": "Content Hash"
+          },
+          "review_status": {
+            "type": "string",
+            "title": "Review Status"
+          },
+          "change_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Reason"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "menu_id",
+          "revision_number",
+          "content_hash",
+          "review_status",
+          "created_at"
+        ],
+        "title": "RevisionSummaryResponse"
+      },
+      "RollbackRequest": {
+        "properties": {
+          "target_revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Target Revision Id"
+          },
+          "publish": {
+            "type": "boolean",
+            "title": "Publish",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "target_revision_id"
+        ],
+        "title": "RollbackRequest"
+      },
+      "ScopedAvailabilityPublishRequest": {
+        "properties": {
+          "updates": {
+            "items": {
+              "$ref": "#/components/schemas/AvailabilityUpdateItem"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Updates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "updates"
+        ],
+        "title": "ScopedAvailabilityPublishRequest"
+      },
+      "SignUpRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "title": "Password"
+          },
+          "full_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "SignUpRequest"
+      },
+      "SourceReference": {
+        "properties": {
+          "image_filename": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Image Filename"
+          },
+          "page_number": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Page Number"
+          },
+          "raw_text_snippet": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Text Snippet"
+          }
+        },
+        "type": "object",
+        "required": [
+          "image_filename",
+          "page_number"
+        ],
+        "title": "SourceReference",
+        "description": "Tracks where a menu element was observed on the source menu."
+      },
+      "TaxStatus": {
+        "type": "string",
+        "enum": [
+          "unknown",
+          "included",
+          "excluded"
+        ],
+        "title": "TaxStatus"
+      },
+      "UpdatePriceOp": {
+        "properties": {
+          "op_type": {
+            "type": "string",
+            "const": "update_price",
+            "title": "Op Type",
+            "default": "update_price"
+          },
+          "item_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Item Id"
+          },
+          "new_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "New Price"
+          },
+          "variant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "new_price"
+        ],
+        "title": "UpdatePriceOp"
+      },
+      "UserProfileResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "full_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "is_active"
+        ],
+        "title": "UserProfileResponse"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "VerificationStatus": {
+        "type": "string",
+        "enum": [
+          "unverified",
+          "verified",
+          "flagged",
+          "corrected"
+        ],
+        "title": "VerificationStatus"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

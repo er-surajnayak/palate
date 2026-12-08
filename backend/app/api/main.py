@@ -15,6 +15,7 @@ from sqlalchemy import text
 from backend.app.api.rate_limit import SlidingWindowRateLimiter
 from backend.app.api.routers import auth, changesets, ingestion, menus, public, restaurants
 from backend.app.api.schemas import ErrorResponse, HealthResponse
+from backend.app.auth.dev_auth import DevAuthManager
 from backend.app.auth.jwt_verifier import SupabaseJWKSValidator, TokenVerifier
 from backend.app.auth.supabase_auth_client import AuthProviderClient, SupabaseAuthClient
 from backend.app.core.config import Settings, get_settings
@@ -58,12 +59,17 @@ def create_app(
         max_requests=cfg.palate_rate_limit_ingest_per_min, window_seconds=60
     )
 
+    app.state.dev_auth_manager = None
     if token_verifier is not None:
         app.state.token_verifier = token_verifier
     elif cfg.supabase_url:
         app.state.token_verifier = SupabaseJWKSValidator(
             supabase_url=cfg.supabase_url, audience=cfg.supabase_jwt_audience
         )
+    elif cfg.palate_env == "local" and cfg.palate_enable_dev_auth:
+        dev_mgr = DevAuthManager()
+        app.state.dev_auth_manager = dev_mgr
+        app.state.token_verifier = dev_mgr
     else:
         app.state.token_verifier = None
 

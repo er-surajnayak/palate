@@ -1,4 +1,4 @@
-.PHONY: setup db-start db-stop db-check migrate api worker dev test test-api test-integration evaluate auth-check storage-check status
+.PHONY: setup db-start db-stop db-check migrate api worker frontend-setup frontend frontend-build frontend-lint frontend-test dev test test-api test-integration evaluate auth-check storage-check status
 
 PYTHON := .venv/bin/python
 PYTEST := .venv/bin/pytest
@@ -33,9 +33,28 @@ api: db-check migrate
 worker: db-check migrate
 	@$(PYTHON) -m backend.app.workers.ingestion_worker
 
+frontend-setup:
+	@cd frontend && npm install
+
+frontend:
+	@cd frontend && npm run dev
+
+frontend-build:
+	@cd frontend && npm run build
+
+frontend-lint:
+	@cd frontend && npm run lint
+
+frontend-test:
+	@cd frontend && npx playwright test
+
 dev: db-check migrate
-	@echo "Starting Palate API (port 8000) and ingestion worker..."
-	@($(UVICORN) backend.app.api.main:app --host 127.0.0.1 --port 8000 & $(PYTHON) -m backend.app.workers.ingestion_worker)
+	@echo "Starting Palate API (8000), worker, and Next.js dashboard (3000)..."
+	@trap 'kill 0' EXIT; \
+		$(UVICORN) backend.app.api.main:app --host 127.0.0.1 --port 8000 & \
+		$(PYTHON) -m backend.app.workers.ingestion_worker & \
+		(cd frontend && npm run dev) & \
+		wait
 
 test:
 	@$(PYTEST) -v -k "not postgres_integration and not phase2b_api"
@@ -50,7 +69,7 @@ evaluate:
 	@$(PYTHON) -m experiments.phase2a_db_evaluation
 
 auth-check:
-	@$(PYTHON) -c "from backend.app.core.config import get_settings; s=get_settings(); print('SUPABASE_URL configured:', bool(s.supabase_url), '| SUPABASE_ANON_KEY configured:', bool(s.supabase_anon_key))"
+	@$(PYTHON) -c "from backend.app.core.config import get_settings; s=get_settings(); print('SUPABASE_URL configured:', bool(s.supabase_url), '| DEV_AUTH:', s.palate_enable_dev_auth)"
 	@supabase --version || true
 
 storage-check:
@@ -59,6 +78,7 @@ storage-check:
 status:
 	@echo "=== Palate Environment Status ==="
 	@$(PYTHON) --version
+	@node --version
 	@$(PG_ISREADY) -h localhost -p 5432 || true
 	@$(ALEMBIC) current || true
 	@which supabase >/dev/null && supabase --version || echo "supabase CLI not found"

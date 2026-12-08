@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from backend.app.api.schemas import (
+    DevLoginRequest,
     LoginRequest,
     RecoverPasswordRequest,
     RefreshRequest,
@@ -69,6 +70,27 @@ def recover_password(body: RecoverPasswordRequest, request: Request):
 def google_oauth_url(redirect_to: str, request: Request):
     client = _get_auth_client(request)
     return {"url": client.get_google_oauth_url(redirect_to)}
+
+
+@router.get("/mode")
+def auth_mode(request: Request):
+    settings = request.app.state.settings
+    dev_mgr = getattr(request.app.state, "dev_auth_manager", None)
+    return {
+        "mode": "development" if dev_mgr is not None else "live",
+        "dev_auth_enabled": dev_mgr is not None,
+        "google_oauth_ready": bool(settings.supabase_url and settings.supabase_anon_key),
+    }
+
+
+@router.post("/dev-login")
+def dev_login(body: DevLoginRequest, request: Request):
+    """Development-only login endpoint (404 outside PALATE_ENV=local + PALATE_ENABLE_DEV_AUTH=true)."""
+    settings = request.app.state.settings
+    dev_mgr = getattr(request.app.state, "dev_auth_manager", None)
+    if settings.palate_env != "local" or dev_mgr is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found.")
+    return dev_mgr.issue_token(email=body.email, full_name=body.full_name)
 
 
 @router.get("/me", response_model=UserProfileResponse)

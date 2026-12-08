@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.api.schemas import (
@@ -18,6 +19,7 @@ from backend.app.auth.dependencies import (
     get_db_session,
     require_restaurant_role,
 )
+from backend.app.db.models import MenuChangeSetRecord
 from backend.app.schemas.menu import RestaurantMenu
 from backend.app.schemas.updates import ChangeApplicationResult, MenuChangeSet
 from backend.app.services.ingestion.change_applier import (
@@ -47,6 +49,25 @@ def _to_response(rec) -> ChangeSetRecordResponse:
         resulting_revision_id=rec.resulting_revision_id,
         change_set=MenuChangeSet.model_validate(rec.payload),
     )
+
+
+@router.get("", response_model=list[ChangeSetRecordResponse])
+def list_change_sets(
+    restaurant_id: uuid.UUID,
+    menu_id: uuid.UUID,
+    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.STAFF)),
+    session: Session = Depends(get_db_session),
+):
+    rows = session.scalars(
+        select(MenuChangeSetRecord)
+        .where(
+            MenuChangeSetRecord.restaurant_id == restaurant_id,
+            MenuChangeSetRecord.menu_id == menu_id,
+        )
+        .order_by(MenuChangeSetRecord.created_at.desc())
+        .limit(50)
+    )
+    return [_to_response(r) for r in rows]
 
 
 @router.get("/{change_set_id}", response_model=ChangeSetRecordResponse)

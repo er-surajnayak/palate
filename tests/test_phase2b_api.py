@@ -374,3 +374,77 @@ def test_worker_lease_recovery_for_crashed_job(api_context) -> None:
         assert recovered.id == job_id
         assert recovered.status == "completed"
         assert recovered.attempt_count == 2
+
+
+def test_scoped_availability_publish_preserves_pending_draft_and_dev_auth_env_guard(api_context, pg_factory) -> None:
+    """Scoped availability publish updates live menu without publishing unrelated draft price edits."""
+    client, _, _, priv, _ = api_context
+    owner_id = uuid.uuid4()
+    tok = _mint_token(priv, owner_id, f"scoped_{owner_id.hex[:6]}@palate.local")
+    slug = f"scoped-{uuid.uuid4().hex[:6]}"
+    r_id = client.post(
+        "/api/v1/restaurants",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={"name": "Scoped Test", "slug": slug},
+    ).json()["id"]
+    m_id = client.post(
+        f"/api/v1/restaurants/{r_id}/menus",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={"name": "Main"},
+    ).json()["id"]
+
+    csv_bytes = b"Category,Item Name,Price\nBurgers,Chicken Burger,110\n"
+    client.post(
+        f"/api/v1/restaurants/{r_id}/menus/{m_id}/ingestion-jobs",
+        headers={"Authorization": f"Bearer {tok}"},
+        files={"files": ("m.csv", csv_bytes, "text/csv")},
+        data={"mode": "create_new"},
+    )
+    with session_scope(pg_factory) as s:
+        api_context[1].run_once(s)
+
+    draft = client.get(
+        f"/api/v1/restaurants/{r_id}/menus/{m_id}/draft",
+        headers={"Authorization": f"Bearer {tok}"},
+    ).json()
+    cb_id = draft["snapshot"]["categories"][0]["items"][0]["item_id"]
+
+    # Publish rev 2 (price 110, availability unknown)
+    rev2 = client.post(
+        f"/api/v1/restaurants/{r_id}/menus/{m_id}/revisions/{draft['id']}/review",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={"allow_unresolved_ambiguities": True},
+    ).json()
+    client.post(
+        f"/api/v1/restaurants/{r_id}/menus/{m_id}/revisions/{rev2['id']}/publish",
+        headers={"Authorization": f"Bearer {tok}"},
+    )
+
+    # Create pending draft rev 3 changing price to 150 (NOT published)
+    client.post(
+        f"/api/v1/restaurants/{r_id}/menus/{m_id}/operations",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={
+            "expected_revision_number": 2,
+            "operations": [{"op_type": "update_price", "item_id": cb_id, "new_price": "150"}],
+        },
+    )
+
+    # Scoped availability publish -> public menu gets 'unavailable', price stays 110!
+    avail_resp = client.post(
+        f"/api/v1/restaurants/{r_id}/menus/{m_id}/availability/publish",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={"updates": [{"item_id": cb_id, "availability": "unavailable"}]},
+    )
+    assert avail_resp.status_code == 200
+    pub_items = client.get(f"/api/v1/public/restaurants/{slug}/menu/items").json()
+    assert pub_items[0]["availability"] == "unavailable"
+    assert Decimal(str(pub_items[0]["base_price"])) == Decimal("110")
+
+    # Dev auth MUST return 404 when PALATE_ENV=production
+    prod_app = create_app(
+        settings=Settings(PALATE_ENV="production", PALATE_ENABLE_DEV_AUTH=True, DATABASE_URL=TEST_DB_URL),
+        session_factory=pg_factory,
+    )
+    prod_client = TestClient(prod_app)
+    assert prod_client.post("/api/v1/auth/dev-login", json={"email": "x@y.com"}).status_code == 404

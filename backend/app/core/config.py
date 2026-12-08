@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     )
 
     palate_env: str = Field(default="local", alias="PALATE_ENV")
+    palate_enable_dev_auth: bool = Field(default=False, alias="PALATE_ENABLE_DEV_AUTH")
 
     gemini_api_key: str = Field(default="", alias="GEMINI_API_KEY")
     gemini_model: str = Field(default="gemini-2.5-flash", alias="GEMINI_MODEL")
@@ -35,7 +36,10 @@ class Settings(BaseSettings):
     # Storage & API settings
     palate_storage_backend: str = Field(default="local", alias="PALATE_STORAGE_BACKEND")
     palate_local_storage_dir: Path = Field(default=Path(".storage/uploads"), alias="PALATE_LOCAL_STORAGE_DIR")
-    palate_cors_origins: str = Field(default="http://localhost:3000", alias="PALATE_CORS_ORIGINS")
+    palate_cors_origins: str = Field(
+        default="http://localhost:3000,http://127.0.0.1:3000",
+        alias="PALATE_CORS_ORIGINS",
+    )
     palate_max_upload_files: int = Field(default=20, alias="PALATE_MAX_UPLOAD_FILES")
     palate_rate_limit_ingest_per_min: int = Field(default=10, alias="PALATE_RATE_LIMIT_INGEST_PER_MIN")
 

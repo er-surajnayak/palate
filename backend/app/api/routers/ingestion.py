@@ -144,6 +144,22 @@ async def create_ingestion_job(
     return _to_job_response(job)
 
 
+@router.get("", response_model=list[IngestionJobResponse])
+def list_ingestion_jobs(
+    restaurant_id: uuid.UUID,
+    menu_id: uuid.UUID,
+    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.STAFF)),
+    session: Session = Depends(get_db_session),
+):
+    jobs = session.scalars(
+        select(IngestionJob)
+        .where(IngestionJob.restaurant_id == restaurant_id, IngestionJob.menu_id == menu_id)
+        .order_by(IngestionJob.created_at.desc())
+        .limit(50)
+    )
+    return [_to_job_response(j) for j in jobs]
+
+
 @router.get("/{job_id}", response_model=IngestionJobResponse)
 def get_ingestion_job(
     restaurant_id: uuid.UUID,

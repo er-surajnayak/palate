@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from backend.app.api.schemas import (
+    AuditLogResponse,
     ManualUpdateRequest,
     MenuCreateRequest,
     MenuResponse,
@@ -15,6 +16,7 @@ from backend.app.api.schemas import (
     RevisionDetailResponse,
     RevisionSummaryResponse,
     RollbackRequest,
+    ScopedAvailabilityPublishRequest,
 )
 from backend.app.auth.dependencies import (
     RestaurantAccessContext,
@@ -299,3 +301,57 @@ def rollback_menu(
         change_reason=rev.change_reason,
         created_at=rev.created_at,
     )
+
+
+@router.post("/{menu_id}/availability/publish", response_model=RevisionSummaryResponse)
+def publish_availability_only(
+    restaurant_id: uuid.UUID,
+    menu_id: uuid.UUID,
+    body: ScopedAvailabilityPublishRequest,
+    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.STAFF)),
+    session: Session = Depends(get_db_session),
+):
+    """Scoped transactional availability update & publish without publishing unrelated draft changes."""
+    svc = MenuLifecycleService(session)
+    rev = svc.publish_availability_updates(
+        restaurant_id=restaurant_id,
+        menu_id=menu_id,
+        updates=[(u.item_id, u.availability) for u in body.updates],
+        actor=access.user.email,
+    )
+    return RevisionSummaryResponse(
+        id=rev.id,
+        menu_id=rev.menu_id,
+        revision_number=rev.revision_number,
+        parent_revision_id=rev.parent_revision_id,
+        content_hash=rev.content_hash,
+        review_status=rev.review_status,
+        change_reason=rev.change_reason,
+        created_at=rev.created_at,
+    )
+
+
+@router.get("/{menu_id}/audit-logs", response_model=list[AuditLogResponse])
+def list_menu_audit_logs(
+    restaurant_id: uuid.UUID,
+    menu_id: uuid.UUID,
+    limit: int = Query(default=30, ge=1, le=100),
+    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.STAFF)),
+    session: Session = Depends(get_db_session),
+):
+    svc = MenuLifecycleService(session)
+    logs = [
+        l for l in svc.audit.list_for_restaurant(restaurant_id)
+        if l.menu_id == menu_id or l.menu_id is None
+    ]
+    return [
+        AuditLogResponse(
+            id=l.id,
+            action=l.action,
+            actor=l.actor,
+            revision_id=l.revision_id,
+            details=l.details,
+            created_at=l.created_at,
+        )
+        for l in reversed(logs[-limit:])
+    ]
