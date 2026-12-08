@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 
 from backend.app.schemas.menu import (
@@ -16,6 +17,7 @@ from backend.app.schemas.menu import (
     SourceReference,
     VerificationStatus,
 )
+from backend.app.services.ingestion.merger import _normalise_key
 from backend.app.schemas.updates import (
     ArchiveItemOp,
     ChangeAvailabilityOp,
@@ -32,7 +34,14 @@ from backend.app.schemas.updates import (
 
 
 def _slug(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "_", text.strip().lower()).strip("_") or "cat"
+    """Generate a deterministic, collision-free ID slug supporting Unicode category/subcategory names."""
+    norm = _normalise_key(text)
+    ascii_part = re.sub(r"[^a-z0-9]+", "_", norm).strip("_")
+    if ascii_part:
+        return ascii_part
+    if norm:
+        return f"u_{hashlib.sha1(norm.encode('utf-8')).hexdigest()[:10]}"
+    return "cat"
 
 
 def _find_item_location(
@@ -50,12 +59,12 @@ def _find_item_location(
 
 
 def _get_or_create_category(menu: RestaurantMenu, category_name: str) -> MenuCategory:
-    target_norm = _slug(category_name)
+    target_norm = _normalise_key(category_name)
     for cat in menu.categories:
-        if _slug(cat.normalised_name) == target_norm or _slug(cat.original_name) == target_norm:
+        if _normalise_key(cat.normalised_name) == target_norm or _normalise_key(cat.original_name) == target_norm:
             return cat
     new_cat = MenuCategory(
-        category_id=f"cat_{target_norm}",
+        category_id=f"cat_{_slug(category_name)}",
         original_name=category_name,
         normalised_name=category_name,
         display_order=len(menu.categories),
@@ -88,20 +97,20 @@ def apply_manual_operations(
         if isinstance(op, CreateItemOp):
             cat = _get_or_create_category(updated, op.category_name)
             if op.subcategory_name:
-                sub_norm = _slug(op.subcategory_name)
+                sub_norm = _normalise_key(op.subcategory_name)
                 sub = next(
-                    (s for s in cat.subcategories if _slug(s.normalised_name) == sub_norm),
+                    (s for s in cat.subcategories if _normalise_key(s.normalised_name) == sub_norm),
                     None,
                 )
                 if sub is None:
                     sub = MenuSubcategory(
-                        subcategory_id=f"{cat.category_id}_{sub_norm}",
+                        subcategory_id=f"{cat.category_id}_{_slug(op.subcategory_name)}",
                         original_name=op.subcategory_name,
                         normalised_name=op.subcategory_name,
                         display_order=len(cat.subcategories),
                     )
                     cat.subcategories.append(sub)
-                sub.items.append(op.item.model_copy(deep=True))
+                sub.items.append(op.item.model_copy(deep=True, update={"id_origin": IdOrigin.PERSISTENT}))
             else:
                 cat.items.append(op.item.model_copy(deep=True, update={"id_origin": IdOrigin.PERSISTENT}))
 
@@ -138,14 +147,14 @@ def apply_manual_operations(
 
             dst_cat = _get_or_create_category(updated, op.target_category_name)
             if op.target_subcategory_name:
-                sub_norm = _slug(op.target_subcategory_name)
+                sub_norm = _normalise_key(op.target_subcategory_name)
                 dst_sub = next(
-                    (s for s in dst_cat.subcategories if _slug(s.normalised_name) == sub_norm),
+                    (s for s in dst_cat.subcategories if _normalise_key(s.normalised_name) == sub_norm),
                     None,
                 )
                 if dst_sub is None:
                     dst_sub = MenuSubcategory(
-                        subcategory_id=f"{dst_cat.category_id}_{sub_norm}",
+                        subcategory_id=f"{dst_cat.category_id}_{_slug(op.target_subcategory_name)}",
                         original_name=op.target_subcategory_name,
                         normalised_name=op.target_subcategory_name,
                         display_order=len(dst_cat.subcategories),

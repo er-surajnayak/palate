@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-import re
 import uuid
 
 from backend.app.schemas.menu import (
@@ -21,25 +20,25 @@ from backend.app.schemas.updates import (
     MenuChangeSet,
     ResolutionAction,
 )
+from backend.app.services.ingestion.comparator import _diff_items
+from backend.app.services.ingestion.identity import IndexedExistingItem
 from backend.app.services.ingestion.manual_updates import (
     _find_item_location,
     _get_or_create_category,
+    _slug,
 )
-
-
-def _slug(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "_", text.strip().lower()).strip("_") or "sub"
+from backend.app.services.ingestion.merger import _normalise_key
 
 
 def _get_or_create_subcategory(
     cat: MenuCategory, subcategory_name: str
 ) -> MenuSubcategory:
-    sub_norm = _slug(subcategory_name)
+    sub_norm = _normalise_key(subcategory_name)
     for sub in cat.subcategories:
-        if _slug(sub.normalised_name) == sub_norm or _slug(sub.original_name) == sub_norm:
+        if _normalise_key(sub.normalised_name) == sub_norm or _normalise_key(sub.original_name) == sub_norm:
             return sub
     new_sub = MenuSubcategory(
-        subcategory_id=f"{cat.category_id}_{sub_norm}",
+        subcategory_id=f"{cat.category_id}_{_slug(subcategory_name)}",
         original_name=subcategory_name,
         normalised_name=subcategory_name,
         display_order=len(cat.subcategories),
@@ -179,14 +178,40 @@ def _execute_approved_changes(
                 if not target_id or chg.proposed_item is None:
                     raise ValueError(f"SELECT_EXISTING '{chg.change_id}' missing target ID or proposed_item.")
                 src_cat, src_sub, idx, existing_item = _find_item_location(updated, target_id)
-                replacement = chg.proposed_item.model_copy(
+                indexed_existing = IndexedExistingItem(
+                    item=existing_item,
+                    category_id=src_cat.category_id,
+                    category_name=src_cat.normalised_name,
+                    subcategory_id=src_sub.subcategory_id if src_sub else None,
+                    subcategory_name=src_sub.normalised_name if src_sub else None,
+                )
+                merged_item, field_changes = _diff_items(
+                    indexed_existing,
+                    chg.proposed_item,
+                    chg.target_category_name or src_cat.normalised_name,
+                    chg.target_subcategory_name or (src_sub.normalised_name if src_sub else None),
+                )
+                persisted = merged_item.model_copy(
                     deep=True,
                     update={"item_id": existing_item.item_id, "id_origin": IdOrigin.PERSISTENT},
                 )
-                if src_sub is not None:
-                    src_sub.items[idx] = replacement
+                moved = any(fc.field_path in {"category", "subcategory"} for fc in field_changes)
+                if moved and chg.target_category_name:
+                    if src_sub is not None:
+                        src_sub.items.pop(idx)
+                    else:
+                        src_cat.items.pop(idx)
+                    _place_item(
+                        updated,
+                        persisted,
+                        chg.target_category_name,
+                        chg.target_subcategory_name,
+                    )
                 else:
-                    src_cat.items[idx] = replacement
+                    if src_sub is not None:
+                        src_sub.items[idx] = persisted
+                    else:
+                        src_cat.items[idx] = persisted
                 applied_count += 1
                 continue
             if chg.resolution_action == ResolutionAction.CREATE_DISTINCT:

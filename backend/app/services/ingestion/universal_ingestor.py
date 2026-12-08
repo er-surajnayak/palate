@@ -14,6 +14,7 @@ from backend.app.schemas.extraction import (
 )
 from backend.app.schemas.menu import (
     AllergenStatus,
+    IdOrigin,
     MenuCategory,
     MenuItem,
     SourceReference,
@@ -188,6 +189,10 @@ class UniversalMenuIngestor:
             default_currency=default_currency,
             failed_pages=failed_pages,
         )
+
+        # External/uploaded inputs cannot self-assert persistent server IDs without server verification
+        for item in draft_menu.all_items():
+            item.id_origin = IdOrigin.EXTRACTION_GENERATED
 
         has_unresolved_mappings = any(p.requires_confirmation for p in mapping_previews)
         if has_unresolved_mappings or rejected_files:

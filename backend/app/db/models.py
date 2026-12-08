@@ -1,0 +1,222 @@
+"""PostgreSQL-backed SQLAlchemy 2.0 ORM models for Palate Phase 2A."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from decimal import Decimal
+import uuid
+
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from backend.app.db.session import Base
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class Restaurant(Base):
+    __tablename__ = "restaurants"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    slug: Mapped[str] = mapped_column(String(120), nullable=False, unique=True, index=True)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="INR")
+    timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="Asia/Kolkata")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+
+    menus: Mapped[list[Menu]] = relationship(back_populates="restaurant")
+
+
+class Menu(Base):
+    __tablename__ = "menus"
+    __table_args__ = (
+        UniqueConstraint("restaurant_id", "name", name="uq_menus_restaurant_name"),
+        Index("ix_menus_restaurant_id", "restaurant_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    current_draft_revision_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("menu_revisions.id", ondelete="SET NULL", use_alter=True, name="fk_menus_draft_rev"),
+        nullable=True,
+    )
+    current_published_revision_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("menu_revisions.id", ondelete="SET NULL", use_alter=True, name="fk_menus_pub_rev"),
+        nullable=True,
+    )
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+
+    restaurant: Mapped[Restaurant] = relationship(back_populates="menus")
+    revisions: Mapped[list[MenuRevision]] = relationship(
+        back_populates="menu",
+        foreign_keys="MenuRevision.menu_id",
+        order_by="MenuRevision.revision_number",
+    )
+
+
+class MenuRevision(Base):
+    """Immutable point-in-time menu snapshot in JSONB."""
+
+    __tablename__ = "menu_revisions"
+    __table_args__ = (
+        UniqueConstraint("menu_id", "revision_number", name="uq_revisions_menu_rev_num"),
+        Index("ix_revisions_tenant_menu", "restaurant_id", "menu_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False
+    )
+    menu_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("menus.id", ondelete="CASCADE"), nullable=False
+    )
+    revision_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    parent_revision_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("menu_revisions.id", ondelete="SET NULL"), nullable=True
+    )
+    snapshot: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    schema_version: Mapped[str] = mapped_column(String(32), nullable=False, default="1.4")
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    review_status: Mapped[str] = mapped_column(String(32), nullable=False, default="draft")
+    change_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+    menu: Mapped[Menu] = relationship(back_populates="revisions", foreign_keys=[menu_id])
+    indexed_items: Mapped[list[MenuItemIndex]] = relationship(
+        back_populates="revision", cascade="all, delete-orphan"
+    )
+
+
+class MenuItemIndex(Base):
+    """Derived transactional relational projection of MenuItem for filtering & AI retrieval."""
+
+    __tablename__ = "menu_item_index"
+    __table_args__ = (
+        UniqueConstraint("revision_id", "persistent_item_id", name="uq_item_index_rev_item"),
+        Index("ix_item_index_tenant_rev", "restaurant_id", "menu_id", "revision_id"),
+        Index("ix_item_index_dietary_avail", "restaurant_id", "dietary_type", "availability"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False
+    )
+    menu_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("menus.id", ondelete="CASCADE"), nullable=False
+    )
+    revision_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("menu_revisions.id", ondelete="CASCADE"), nullable=False
+    )
+    persistent_item_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    item_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    category_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    subcategory_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    dietary_type: Mapped[str] = mapped_column(String(32), nullable=False, default="unknown")
+    availability: Mapped[str] = mapped_column(String(32), nullable=False, default="unknown")
+    base_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="INR")
+    is_archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+    revision: Mapped[MenuRevision] = relationship(back_populates="indexed_items")
+
+
+class IngestionJob(Base):
+    """Metadata, storage references, metrics, and validation results for ingestion runs."""
+
+    __tablename__ = "ingestion_jobs"
+    __table_args__ = (Index("ix_ingestion_jobs_tenant", "restaurant_id", "menu_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False
+    )
+    menu_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("menus.id", ondelete="SET NULL"), nullable=True
+    )
+    mode: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
+    source_filenames: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    storage_refs: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    extraction_metrics: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    validation_results: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    warnings: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class MenuChangeSetRecord(Base):
+    """Persisted MenuChangeSet with approvals, conflict resolutions, and idempotency."""
+
+    __tablename__ = "menu_change_sets"
+    __table_args__ = (
+        UniqueConstraint("menu_id", "idempotency_key", name="uq_changesets_menu_idempotency"),
+        Index("ix_changesets_tenant_menu", "restaurant_id", "menu_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False
+    )
+    menu_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("menus.id", ondelete="CASCADE"), nullable=False
+    )
+    base_revision_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    base_content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    mode: Mapped[str] = mapped_column(String(32), nullable=False)
+    payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    applied: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    resulting_revision_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("menu_revisions.id", ondelete="SET NULL"), nullable=True
+    )
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AuditLog(Base):
+    """Append-only audit trail for menu lifecycle actions."""
+
+    __tablename__ = "audit_logs"
+    __table_args__ = (Index("ix_audit_logs_tenant_created", "restaurant_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False
+    )
+    menu_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("menus.id", ondelete="SET NULL"), nullable=True
+    )
+    revision_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("menu_revisions.id", ondelete="SET NULL"), nullable=True
+    )
+    action: Mapped[str] = mapped_column(String(64), nullable=False)
+    actor: Mapped[str] = mapped_column(String(128), nullable=False, default="system")
+    details: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)

@@ -6,6 +6,52 @@ This log tracks the engineering progress, architecture decisions, dependencies, 
 
 ---
 
+## Phase 2A: Database Architecture and Persistence
+
+- **Date:** 2026-12-08
+- **Status:** Architecture, SQLAlchemy 2.0 models, Alembic migrations, tenant-scoped repositories, transactional lifecycle services, Phase 1.4 remaining fixes, unit tests (`40 passed`), and PostgreSQL integration test/evaluation suites implemented. Live PostgreSQL integration tests and DB evaluation are pending `DATABASE_URL` configuration (`postgresql@16`/`@17` are currently stopped and `DATABASE_URL` is unset).
+
+### Features Implemented
+
+1. **Remaining Phase 1.4 Corrections:**
+   - Routed `SELECT_EXISTING` conflict resolution in [change_applier.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/change_applier.py) through `_diff_items()` for non-destructive nested merging and verified-field protection.
+   - Replaced ASCII-only category/subcategory slugging in [manual_updates.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/manual_updates.py) and [change_applier.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/change_applier.py) with Unicode-aware normalization + SHA-1 fallback slugs.
+   - Enforced server-side `id_origin = IdOrigin.EXTRACTION_GENERATED` on uploaded/imported items in [universal_ingestor.py](file:///Users/surajnayak/palate/backend/app/services/ingestion/universal_ingestor.py) until verified by persistence.
+2. **PostgreSQL ORM & Migrations ([models.py](file:///Users/surajnayak/palate/backend/app/db/models.py), [session.py](file:///Users/surajnayak/palate/backend/app/db/session.py), [0001_phase2a_initial_schema.py](file:///Users/surajnayak/palate/alembic/versions/0001_phase2a_initial_schema.py)):**
+   - Implemented `restaurants`, `menus`, `menu_revisions` (immutable JSONB snapshots), `menu_item_index` (transactional relational projection with `Numeric(12, 2)`), `ingestion_jobs` (metadata + storage refs, no binary blobs), `menu_change_sets` (persistent idempotency), and `audit_logs`.
+   - Configured Alembic (`alembic.ini`, `alembic/env.py`) and `.env.example` via `DATABASE_URL`.
+3. **Tenant-Scoped Repositories & Lifecycle Services ([menu_repository.py](file:///Users/surajnayak/palate/backend/app/repositories/menu_repository.py), [lifecycle_service.py](file:///Users/surajnayak/palate/backend/app/services/persistence/lifecycle_service.py)):**
+   - All repository queries enforce `restaurant_id` tenant boundaries.
+   - `MenuLifecycleService` implements `Import → Draft → Review → Approved → Published`, optimistic concurrency (`ConcurrencyConflictError`), `FOR UPDATE` locking, persistent idempotency, and auditable `rollback_to_revision()`.
+4. **Documentation & Evaluation Fixtures:**
+   - Created [phase2a-database-architecture.md](file:///Users/surajnayak/palate/docs/phase2a-database-architecture.md) with Mermaid ER diagram and RLS/Supabase design.
+   - Created [phase2a_db_evaluation.py](file:///Users/surajnayak/palate/experiments/phase2a_db_evaluation.py) for the 12-step Cafe Stories PostgreSQL evaluation.
+
+### Dependencies Introduced (Phase 2A)
+
+Added to `requirements.txt` and installed in `.venv`:
+- `sqlalchemy>=2.0.0` (installed `2.1.10`)
+- `psycopg[binary]>=3.2.0` (installed `psycopg==3.3.10`, `psycopg-binary==3.3.10`)
+- `alembic>=1.14.0` (installed `1.20.1`)
+
+### Actual Test Results (Phase 2A)
+
+Executed `.venv/bin/pytest -v`:
+- **40 passed, 1 skipped in 2.83s**
+  - All 36 Phase 1–1.4 unit/regression tests — **PASSED**
+  - `tests/test_phase2a_unit.py` (4 tests: `SELECT_EXISTING` merge/protection, Unicode category/subcategory IDs, spoofed `id_origin` rejection, ORM metadata & missing `DATABASE_URL` check) — **4 PASSED**
+  - `tests/test_phase2a_postgres_integration.py` — **1 SKIPPED** (`DATABASE_URL` not configured; intentionally not substituted with SQLite).
+
+### Known Limitations & Pending Tasks
+
+- PostgreSQL (`postgresql@16`/`@17`) is not currently running and `DATABASE_URL` is not configured in `.env`.
+- Pending once `DATABASE_URL` is configured:
+  1. Run `.venv/bin/alembic upgrade head`
+  2. Run `.venv/bin/pytest -v` (to execute `tests/test_phase2a_postgres_integration.py`)
+  3. Run `.venv/bin/python -m experiments.phase2a_db_evaluation`
+
+---
+
 ## Phase 1.4: Menu Update Engine Hardening
 
 - **Date:** 2026-12-08
