@@ -47,6 +47,12 @@ No implementation handoff recorded.
 
 ### Frontend
 
+### 2026-12-09 — Phase 5B Customer Quality & Backend Coordination Notes
+- Branch: `antigravity/phase5b-customer-quality`
+- Backend coordination items discovered during live 273-item Cafe Stories testing:
+  1. **`budget_minor` paise vs rupees extraction (`service.py` / `schemas.py`):** Live `gemini-2.5-flash` intent extraction returned `budget_minor: 100` for `"under ₹100"` and `800` for `"₹800"` (interpreting rupees instead of minor units/paise `10000` / `80000`), causing the UI chip to show `Budget ₹8 (total)` and zero dishes to match. Recommend clarifying `budget_minor` in `INTENT_SYSTEM_PROMPT` (or adding `budget_major` / `currency_unit` normalization in backend).
+  2. **macOS `uv` Python TLS trust:** Backend `uvicorn` requires `SSL_CERT_FILE=$(.venv/bin/python -c "import certifi; print(certifi.where())")` for Gemini HTTPS calls.
+
 ### 2026-12-09 — Phase 4C Ask Palate Customer Frontend
 - Commit: `pending-commit` (see `git log -1` on `antigravity/phase4c-frontend`)
 - Changed:

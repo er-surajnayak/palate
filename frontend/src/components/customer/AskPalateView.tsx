@@ -3,7 +3,6 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowLeft,
   Loader2,
   RefreshCw,
   RotateCcw,
@@ -32,7 +31,7 @@ import {
   MealCombinationCardView,
   RecommendationCardItem,
 } from './AskPalateCards';
-import { Badge, Button } from './ui';
+import { Button } from './ui';
 
 interface ChatTurnItem {
   id: string;
@@ -323,30 +322,22 @@ export function AskPalateView({
 
   return (
     <div className="mx-auto flex min-h-[78dvh] max-w-2xl flex-col px-4 py-3">
-      {/* Top Bar */}
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={onBackToMenu}
-          className="inline-flex min-h-[36px] items-center gap-1.5 text-sm font-medium text-[var(--palate-ink-muted)] hover:text-[var(--palate-ink)]"
-        >
-          <ArrowLeft className="h-4 w-4" /> Menu
-        </button>
-        <div className="flex items-center gap-2">
-          <Badge className="bg-[var(--palate-accent)]/12 text-[var(--palate-accent)]">
-            <Sparkles className="h-3 w-3" /> Ask Palate
-          </Badge>
-          {messages.length > 0 && (
-            <button
-              type="button"
-              onClick={handleResetConversation}
-              disabled={isSending}
-              className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--palate-border)] px-2.5 text-xs font-medium text-[var(--palate-ink-muted)] hover:text-[var(--palate-ink)] disabled:opacity-45"
-            >
-              <RotateCcw className="h-3 w-3" /> New Chat
-            </button>
-          )}
-        </div>
+      {/* Compact Context Bar */}
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--palate-ink-muted)]">
+          <Sparkles className="h-3.5 w-3.5 text-[var(--palate-accent)]" />
+          AI Waiter · Verified against live menu
+        </span>
+        {messages.length > 0 && (
+          <button
+            type="button"
+            onClick={handleResetConversation}
+            disabled={isSending}
+            className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--palate-border)] px-2.5 text-xs font-medium text-[var(--palate-ink-muted)] hover:text-[var(--palate-ink)] disabled:opacity-45"
+          >
+            <RotateCcw className="h-3 w-3" /> New Chat
+          </button>
+        )}
       </div>
 
       {/* Offline Notice */}
@@ -372,7 +363,7 @@ export function AskPalateView({
       />
 
       {/* Conversation Thread */}
-      <div className="flex-1 space-y-4 overflow-y-auto pb-4">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pb-6 scroll-pb-24">
         {restoring ? (
           <div className="space-y-3 py-6">
             <div className="h-14 animate-pulse rounded-2xl bg-[var(--palate-surface-muted)]" />
@@ -516,6 +507,29 @@ export function AskPalateView({
                         ))}
                       </div>
                     )}
+
+                    {(turn.recommendations?.length ?? 0) === 0 &&
+                      !turn.meal_combination &&
+                      !turn.comparison &&
+                      (turn.clarification_options?.length ?? 0) === 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            disabled={isSending}
+                            onClick={handleResetConversation}
+                            className="min-h-[34px] rounded-full border border-[var(--palate-border)] bg-[var(--palate-surface)] px-3 py-1 text-xs font-medium text-[var(--palate-ink)] hover:border-[var(--palate-accent)]"
+                          >
+                            Start Fresh
+                          </button>
+                          <button
+                            type="button"
+                            onClick={onBackToMenu}
+                            className="min-h-[34px] rounded-full border border-[var(--palate-border)] bg-[var(--palate-surface)] px-3 py-1 text-xs font-medium text-[var(--palate-ink)] hover:border-[var(--palate-accent)]"
+                          >
+                            Browse Menu
+                          </button>
+                        </div>
+                      )}
                   </div>
                 )}
               </div>

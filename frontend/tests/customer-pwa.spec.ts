@@ -178,7 +178,7 @@ test('Customer Mobile PWA: QR entry, discovery, variants/addons/combo, shortlist
 
   await page.getByRole('button', { name: /Ask Palate/i }).click();
   await page.getByRole('button', { name: /What vegetarian dishes are under ₹200/i }).click();
-  await expect(page.getByText(/Paneer Tikka Wrap/i)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('heading', { name: 'Paneer Tikka Wrap' })).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText('Within budget')).toBeVisible();
   await expect(page.getByText('Budget ₹200 (total)')).toBeVisible();
   expect(seenRequestIds.size).toBe(1);
@@ -192,7 +192,7 @@ test('Customer Mobile PWA: QR entry, discovery, variants/addons/combo, shortlist
   await context.setOffline(false);
   await page.evaluate(() => window.dispatchEvent(new Event('online'))).catch(() => {});
 
-  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('button', { name: 'Browse Menu', exact: true }).click();
 
   // Theme toggle
   await page.getByLabel('Toggle theme').click();

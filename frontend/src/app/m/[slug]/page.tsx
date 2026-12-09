@@ -1,6 +1,7 @@
 'use client';
 
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -26,9 +27,28 @@ import {
 } from '@/lib/customer/pricing';
 import type { RecommendationCardData } from '@/lib/customer/ask-palate-api';
 import { Badge, Button } from '@/components/customer/ui';
-import { DietaryPill, DishDetailSheet } from '@/components/customer/DishDetailSheet';
-import { ShortlistSheet } from '@/components/customer/ShortlistSheet';
-import { AskPalateView } from '@/components/customer/AskPalateView';
+import { DietaryPill } from '@/components/customer/DishDetailSheet';
+
+const DishDetailSheet = dynamic(
+  () => import('@/components/customer/DishDetailSheet').then((m) => m.DishDetailSheet),
+  { ssr: false }
+);
+const ShortlistSheet = dynamic(
+  () => import('@/components/customer/ShortlistSheet').then((m) => m.ShortlistSheet),
+  { ssr: false }
+);
+const AskPalateView = dynamic(
+  () => import('@/components/customer/AskPalateView').then((m) => m.AskPalateView),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="mx-auto max-w-2xl space-y-3 px-4 py-6">
+        <div className="h-20 animate-pulse rounded-3xl bg-[var(--palate-surface-muted)]" />
+        <div className="h-12 animate-pulse rounded-2xl bg-[var(--palate-surface-muted)]" />
+      </div>
+    ),
+  }
+);
 
 interface CachedMenuEnvelope {
   menu: PublicMenuResponse;
@@ -492,7 +512,7 @@ function PublicMenuContent({
                   {activeMenu.restaurant.name}
                 </h1>
                 {tableNumber && (
-                  <Badge className="bg-[var(--palate-accent)]/12 text-[var(--palate-accent)]">
+                  <Badge className="shrink-0 whitespace-nowrap bg-[var(--palate-accent)]/12 text-[var(--palate-accent)]">
                     Table {tableNumber}
                   </Badge>
                 )}
@@ -720,7 +740,10 @@ function PublicMenuContent({
           ) : (
             <div className="space-y-6">
               {filteredCategories.map((cat) => (
-                <section key={cat.category_id} className="space-y-3">
+                <section
+                  key={cat.category_id}
+                  className="space-y-3 [content-visibility:auto] [contain-intrinsic-size:1px_240px]"
+                >
                   <div className="flex items-baseline justify-between">
                     <h2 className="text-lg font-bold tracking-tight text-[var(--palate-ink)]">
                       {cat.name}

@@ -321,4 +321,153 @@ test('Ask Palate Phase 4C: lazy session, meal plan shortlist, retry, 410 recover
   await expect(page.getByText(/Ask Palate requires an internet connection/i)).toBeVisible();
   await expect(page.getByLabel('Send message')).toBeDisabled();
   await context.setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event('online'))).catch(() => {});
+
+  // 410 expired session recovery + DishComparisonCard + mid-session revision update
+  let turnAfterOffline = 0;
+  await page.unroute('**/api/v1/public/restaurants/spice-garden-test/conversations/*/messages/stream');
+  await page.route('**/api/v1/public/restaurants/spice-garden-test/conversations/*/messages/stream', async (route) => {
+    turnAfterOffline += 1;
+    if (turnAfterOffline === 1) {
+      await route.fulfill({
+        status: 410,
+        contentType: 'application/json',
+        body: JSON.stringify({ detail: 'Session expired' }),
+      });
+      return;
+    }
+    const comparePayload = {
+      session_token: 'sess-2',
+      status: 'ok',
+      message: 'Comparing Spicy Paneer Tikka and Light Garden Salad.',
+      recommendations: [
+        {
+          item_id: 'item_paneer',
+          name: 'Spicy Paneer Tikka',
+          category: 'Mains',
+          subcategory: null,
+          variant_id: null,
+          variant_label: null,
+          addon_ids: [],
+          addon_labels: [],
+          combo_selections: [],
+          combo_labels: [],
+          quantity: 1,
+          unit_price_minor: 22000,
+          price_display: '₹220',
+          dietary_type: 'veg',
+          availability: 'available',
+          allergen_status: 'stated',
+          declared_allergens: ['dairy'],
+          assigned_diner: null,
+          explanation: 'Charred spicy paneer.',
+        },
+        {
+          item_id: 'item_salad',
+          name: 'Light Garden Salad',
+          category: 'Mains',
+          subcategory: null,
+          variant_id: null,
+          variant_label: null,
+          addon_ids: [],
+          addon_labels: [],
+          combo_selections: [],
+          combo_labels: [],
+          quantity: 1,
+          unit_price_minor: 16000,
+          price_display: '₹160',
+          dietary_type: 'veg',
+          availability: 'available',
+          allergen_status: 'unknown',
+          declared_allergens: [],
+          assigned_diner: null,
+          explanation: 'Fresh greens with lemon dressing.',
+        },
+      ],
+      comparison: {
+        title: 'Dish Comparison',
+        items: [
+          {
+            item_id: 'item_paneer',
+            name: 'Spicy Paneer Tikka',
+            category: 'Mains',
+            subcategory: null,
+            variant_id: null,
+            variant_label: null,
+            addon_ids: [],
+            addon_labels: [],
+            combo_selections: [],
+            combo_labels: [],
+            quantity: 1,
+            unit_price_minor: 22000,
+            price_display: '₹220',
+            dietary_type: 'veg',
+            availability: 'available',
+            allergen_status: 'stated',
+            declared_allergens: ['dairy'],
+            assigned_diner: null,
+            explanation: 'Charred spicy paneer.',
+          },
+          {
+            item_id: 'item_salad',
+            name: 'Light Garden Salad',
+            category: 'Mains',
+            subcategory: null,
+            variant_id: null,
+            variant_label: null,
+            addon_ids: [],
+            addon_labels: [],
+            combo_selections: [],
+            combo_labels: [],
+            quantity: 1,
+            unit_price_minor: 16000,
+            price_display: '₹160',
+            dietary_type: 'veg',
+            availability: 'available',
+            allergen_status: 'unknown',
+            declared_allergens: [],
+            assigned_diner: null,
+            explanation: 'Fresh greens with lemon dressing.',
+          },
+        ],
+      },
+      meal_combination: null,
+      budget_summary: null,
+      clarification_options: [],
+      safety_warnings: ['Menu was updated during your session; recommendations reflect the latest revision.'],
+      preferences: {
+        group_size: 1,
+        diners: [],
+        budget_minor: null,
+        budget_scope: 'total',
+        exclusions: [],
+        allergens_to_avoid: [],
+        taste_preferences: [],
+        preferred_categories: [],
+        meal_composition: [],
+        require_confirmed_available: false,
+      },
+      menu_id: SYNTHETIC_MENU_RESPONSE.menu_id,
+      revision_number: 3,
+      published_at: new Date().toISOString(),
+    };
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream',
+      headers: { 'Cache-Control': 'no-store' },
+      body: `event: status\ndata: {"stage":"validated"}\n\nevent: validated_response\ndata: ${JSON.stringify(comparePayload)}\n\nevent: done\ndata: {"status":"ok"}\n\n`,
+    });
+  });
+
+  await page.getByLabel(/Ask Palate about the menu/i).fill('Compare paneer and salad');
+  await page.getByLabel('Send message').click();
+  await expect(page.getByText('Dish Comparison')).toBeVisible({ timeout: 10_000 });
+  expect(createCalls).toBe(2);
+  await expect(page.getByText(/Menu was updated during your session/i)).toBeVisible();
+
+  // Verify session token is scoped to slug:menuId in sessionStorage
+  const scopedKey = await page.evaluate(() =>
+    window.sessionStorage.getItem('palate:chat-session:spice-garden-test:00000000-0000-0000-0000-000000000002')
+  );
+  expect(scopedKey).toContain('sess-2');
 });

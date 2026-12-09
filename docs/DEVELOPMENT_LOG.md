@@ -648,3 +648,28 @@ Executed `.venv/bin/pytest -v` (with mocked Gemini extractor responses):
 
 - Full-stack Playwright specs requiring the live FastAPI + PostgreSQL backend were not run in this isolated frontend worktree.
 - Backend `Idempotency-Key` / `client_request_id` and `Cache-Control: no-store` enforcement are owned by `codex/phase4c-backend` and recorded in `docs/PHASE4C_PARALLEL.md`.
+
+---
+
+## Phase 5B — Customer Experience Testing and Product Refinement (`antigravity/phase5b-customer-quality`, 2026-12-09)
+
+### Implemented Refinements
+
+- **Conversational UI & Chip Recovery (`frontend/src/components/customer/AskPalateView.tsx`, `AskPalateCards.tsx`):**
+  - Replaced redundant sub-header (`← Menu | Ask Palate`) with a compact `AI Waiter · Verified against live menu` status row, reclaiming vertical mobile viewport space.
+  - Added one-tap `×` removal prompts to `Budget`, `Taste`, and `Include` preference chips in `ActivePreferencesBar`.
+  - Added fallback `"Start Fresh"` and `"Browse Menu"` recovery chips on clarification turns when no recommendation cards or `clarification_options` are returned.
+  - Added `min-h-0` and `scroll-pb-24` on the message thread container for cleaner mobile scrolling above the sticky composer.
+- **Customer Menu & PWA Optimization (`frontend/src/app/m/[slug]/page.tsx`, `frontend/next.config.ts`):**
+  - Added `shrink-0 whitespace-nowrap` on the `Table` header badge to prevent 2-line wrapping on 390px viewports.
+  - Applied `next/dynamic` (`ssr: false`) lazy loading for `AskPalateView`, `DishDetailSheet`, and `ShortlistSheet`, plus `[content-visibility:auto] [contain-intrinsic-size:1px_240px]` on category sections.
+  - Set `reloadOnOnline: false` in `withSerwistInit` (`frontend/next.config.ts`) so brief Wi-Fi drops and reconnects refresh menu data via TanStack Query without reloading the page and losing conversation view state.
+
+### Actual Verification Results
+
+- **`cd frontend && npm run lint`:** **0 errors** (1 pre-existing `<img>` warning in `src/app/dashboard/qr/page.tsx`).
+- **`cd frontend && npm run build`:** **passed** (TypeScript check + Serwist `/sw.js` bundle).
+- **Full 5-Spec Playwright E2E Suite (`PLAYWRIGHT_BASE_URL=http://127.0.0.1:3010 npx playwright test` against live FastAPI + PostgreSQL + worker + `next start`):** **5 passed in 32.9s** (`ask-palate-ui.spec.ts` 4.0s, `auth-and-onboarding.spec.ts` 5.7s, `customer-pwa.spec.ts` 9.8s, `ingestion-and-review.spec.ts` 5.2s, `menu-editor-and-publish.spec.ts` 7.1s).
+- **Live 6-Scenario Cafe Stories Evaluation (`cafe-stories-dev`, 273 items, iPhone 15 `390x844`):**
+  - 0 page/console errors; `firstHeadingVisibleMs: 469 ms`, `domContentLoadedMs: 51 ms`, `loadEventMs: 153 ms`, `754,918 B` JS across 12 chunks.
+  - Identified backend `budget_minor` paise-vs-rupees extraction defect (`100` instead of `10000`, `800` instead of `80000`) and logged for Codex in `docs/PHASE4C_PARALLEL.md` and `docs/PHASE5B_HANDOFF.md`.

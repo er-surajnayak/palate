@@ -315,13 +315,20 @@ export function ActivePreferencesBar({
   if (preferences.budget_minor != null) {
     chips.push({
       label: `Budget ${formatMinorUnits(preferences.budget_minor, currency)} (${preferences.budget_scope === 'per_person' ? 'per person' : 'total'})`,
+      clearPrompt: 'Remove the budget limit and show all matching options',
     });
   }
   for (const t of preferences.taste_preferences ?? []) {
-    chips.push({ label: `Taste: ${t}` });
+    chips.push({
+      label: `Taste: ${t}`,
+      clearPrompt: `No need for ${t} preference anymore`,
+    });
   }
   for (const m of preferences.meal_composition ?? []) {
-    chips.push({ label: `Include: ${m}` });
+    chips.push({
+      label: `Include: ${m}`,
+      clearPrompt: `Skip ${m} requirement`,
+    });
   }
   for (const ex of preferences.exclusions ?? []) {
     chips.push({ label: `No ${ex}` });
