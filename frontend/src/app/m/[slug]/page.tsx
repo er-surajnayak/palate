@@ -178,9 +178,20 @@ function PublicMenuContent({
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
-  const [cachedEnvelope, setCachedEnvelope] = useState<CachedMenuEnvelope | null>(() =>
-    slug ? readValidCachedEnvelope(menuCacheKey) : null,
-  );
+  const [cachedEnvelope, setCachedEnvelope] = useState<CachedMenuEnvelope | null>(null);
+
+  useEffect(() => {
+    if (!slug) return;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      const env = readValidCachedEnvelope(menuCacheKey);
+      if (env) setCachedEnvelope(env);
+    });
+    return () => {
+      active = false;
+    };
+  }, [slug, menuCacheKey]);
 
   const [search, setSearch] = useState('');
   const [dietaryFilter, setDietaryFilter] = useState('all');
@@ -618,6 +629,9 @@ function PublicMenuContent({
           onAddRecommendation={handleAddRecommendationToShortlist}
           onAddMeal={handleAddMealToShortlist}
           onMenuRevisionChanged={() => void menuQuery.refetch()}
+          shortlistCount={shortlistCount}
+          shortlistTotalDisplay={formatMinorUnits(shortlistTotalMinor, activeMenu.currency)}
+          onOpenShortlist={() => setShortlistOpen(true)}
         />
       ) : (
         <main className="mx-auto max-w-2xl px-4 pt-4 space-y-4">
@@ -790,16 +804,14 @@ function PublicMenuContent({
         </main>
       )}
 
-      {/* Floating Shortlist Bar */}
-      {shortlistCount > 0 && (
+      {/* Floating Shortlist Bar (Menu view only; Ask Palate shows shortlist pill in top bar) */}
+      {shortlistCount > 0 && viewMode === 'menu' && (
         <div className="safe-pb fixed inset-x-0 bottom-0 z-40 px-4 pointer-events-none">
-          <div className="mx-auto max-w-2xl flex justify-end">
+          <div className="mx-auto max-w-2xl">
             <button
               type="button"
               onClick={() => setShortlistOpen(true)}
-              className={`pointer-events-auto flex items-center justify-between rounded-2xl bg-[var(--palate-ink)] px-4 py-3 text-[var(--palate-bg)] shadow-xl transition active:scale-[0.99] ${
-                viewMode === 'menu' ? 'w-full px-5 py-3.5' : 'mb-16 gap-3'
-              }`}
+              className="pointer-events-auto flex w-full items-center justify-between rounded-2xl bg-[var(--palate-ink)] px-5 py-3.5 text-[var(--palate-bg)] shadow-xl transition active:scale-[0.99]"
             >
               <span className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
                 <ShoppingBag className="h-4 w-4 text-[var(--palate-accent)]" />

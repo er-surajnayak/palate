@@ -7,6 +7,7 @@ import {
   RefreshCw,
   RotateCcw,
   Send,
+  ShoppingBag,
   Sparkles,
   Square,
   WifiOff,
@@ -68,6 +69,9 @@ export function AskPalateView({
   onAddRecommendation,
   onAddMeal,
   onMenuRevisionChanged,
+  shortlistCount = 0,
+  shortlistTotalDisplay,
+  onOpenShortlist,
 }: {
   context: AskPalateContext;
   isOnline: boolean;
@@ -79,6 +83,9 @@ export function AskPalateView({
   onAddRecommendation: (card: RecommendationCardData) => void;
   onAddMeal: (items: RecommendationCardData[]) => void;
   onMenuRevisionChanged?: () => void;
+  shortlistCount?: number;
+  shortlistTotalDisplay?: string;
+  onOpenShortlist?: () => void;
 }) {
   const inputId = useId();
   const [sessionToken, setSessionToken] = useState<string | null>(null);
@@ -87,6 +94,7 @@ export function AskPalateView({
   const [input, setInput] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [loadingStage, setLoadingStage] = useState<string | null>(null);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
   const [restoring, setRestoring] = useState(
     () => Boolean(readStoredSessionToken(context.restaurantSlug, context.menuId) && isOnline)
   );
@@ -122,6 +130,11 @@ export function AskPalateView({
       .catch((err) => {
         if (err instanceof ConversationApiError && (err.status === 404 || err.status === 410)) {
           clearStoredSessionToken(context.restaurantSlug, context.menuId);
+          if (!cancelled) {
+            setSessionNotice(
+              'Your previous chat session expired and earlier preferences were cleared. Send a message to start fresh.'
+            );
+          }
         }
       })
       .finally(() => {
@@ -209,6 +222,9 @@ export function AskPalateView({
           if (err instanceof ConversationApiError && (err.status === 410 || err.status === 404)) {
             clearStoredSessionToken(context.restaurantSlug, context.menuId);
             setSessionToken(null);
+            setSessionNotice(
+              'Your previous chat session expired and earlier preferences were cleared. A fresh conversation was started.'
+            );
             const fresh = await createConversationSession(
               context.restaurantSlug,
               context.menuId,
@@ -317,6 +333,7 @@ export function AskPalateView({
     }
     setSessionToken(null);
     setPreferences(null);
+    setSessionNotice(null);
     setMessages([]);
   };
 
@@ -328,17 +345,50 @@ export function AskPalateView({
           <Sparkles className="h-3.5 w-3.5 text-[var(--palate-accent)]" />
           AI Waiter · Verified against live menu
         </span>
-        {messages.length > 0 && (
+        <div className="flex items-center gap-1.5">
+          {shortlistCount > 0 && onOpenShortlist && (
+            <button
+              type="button"
+              onClick={onOpenShortlist}
+              className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full bg-[var(--palate-ink)] px-2.5 text-xs font-semibold text-[var(--palate-bg)]"
+            >
+              <ShoppingBag className="h-3 w-3 text-[var(--palate-accent)]" />
+              Shortlist · {shortlistCount} {shortlistCount === 1 ? 'item' : 'items'}
+              {shortlistTotalDisplay ? ` (${shortlistTotalDisplay})` : ''}
+            </button>
+          )}
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={handleResetConversation}
+              disabled={isSending}
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--palate-border)] px-2.5 text-xs font-medium text-[var(--palate-ink-muted)] hover:text-[var(--palate-ink)] disabled:opacity-45"
+            >
+              <RotateCcw className="h-3 w-3" /> New Chat
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Session Expiry Notice */}
+      {sessionNotice && (
+        <div
+          role="status"
+          className="mb-2.5 flex items-start justify-between gap-2 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200"
+        >
+          <span className="flex items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>{sessionNotice}</span>
+          </span>
           <button
             type="button"
-            onClick={handleResetConversation}
-            disabled={isSending}
-            className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--palate-border)] px-2.5 text-xs font-medium text-[var(--palate-ink-muted)] hover:text-[var(--palate-ink)] disabled:opacity-45"
+            onClick={() => setSessionNotice(null)}
+            className="shrink-0 font-semibold hover:underline"
           >
-            <RotateCcw className="h-3 w-3" /> New Chat
+            Dismiss
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Offline Notice */}
       {!isOnline && (

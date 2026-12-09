@@ -463,6 +463,7 @@ test('Ask Palate Phase 4C: lazy session, meal plan shortlist, retry, 410 recover
   await page.getByLabel('Send message').click();
   await expect(page.getByText('Dish Comparison')).toBeVisible({ timeout: 10_000 });
   expect(createCalls).toBe(2);
+  await expect(page.getByText(/previous chat session expired/i)).toBeVisible();
   await expect(page.getByText(/Menu was updated during your session/i)).toBeVisible();
 
   // Verify session token is scoped to slug:menuId in sessionStorage
