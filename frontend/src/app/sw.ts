@@ -16,12 +16,13 @@ const serwist = new Serwist({
   clientsClaim: true,
   navigationPreload: true,
   runtimeCaching: [
-    // NEVER cache authenticated requests, auth endpoints, private APIs, or dashboard routes
+    // NEVER cache authenticated requests, auth endpoints, conversation sessions, private APIs, or dashboard routes
     {
       matcher: ({ url, request }) =>
         request.headers.has('authorization') ||
         url.pathname.startsWith('/api/v1/auth') ||
         url.pathname.startsWith('/api/v1/restaurants') ||
+        url.pathname.includes('/conversations') ||
         url.pathname.startsWith('/dashboard') ||
         url.pathname.startsWith('/login'),
       handler: new NetworkOnly(),

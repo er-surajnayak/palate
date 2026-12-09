@@ -619,3 +619,32 @@ Executed `.venv/bin/pytest -v` (with mocked Gemini extractor responses):
 
 - **Gemini Free-Tier Embedding Quota:** `make ai-sync-embeddings` hit the `gemini-embedding-001` free-tier daily quota (`1000` embed requests/day, `429 RESOURCE_EXHAUSTED`). `ConversationalIntelligenceService` gracefully fell back to lexical retrieval during `make ai-chat-smoke` without error; re-run `make ai-sync-embeddings` once daily embedding quota resets to populate `menu_item_embeddings` for `cafe-stories-dev`.
 - **Next Phase (Phase 4C):** Connect the customer-facing `/m/[slug]` Ask Palate UI to the Phase 4B public conversational API and SSE endpoint.
+
+---
+
+## Phase 4C Frontend — Ask Palate Customer Experience (`antigravity/phase4c-frontend`, 2026-12-09)
+
+### Implemented Features
+
+- **Live Ask Palate API Client (`frontend/src/lib/customer/ask-palate-api.ts`):**
+  - Consumes generated OpenAPI types (`ConversationSessionResponse`, `ConversationalTurnResponse`, `DiningPreferences`, `RecommendationCard`, `DishComparisonCard`, `MealCombinationCard`, `BudgetSummaryCard`).
+  - Implements lazy session creation (`createConversationSession`), session restoration (`getConversationSession`), reset/end (`resetOrEndConversation`), and POST-compatible SSE streaming (`streamConversationMessage`) with `cache: 'no-store'`, `referrerPolicy: 'no-referrer'`, `Idempotency-Key`, and `AbortController` cancellation.
+  - Persists session tokens only in `sessionStorage` scoped to `palate:chat-session:${slug}:${menuId}`.
+- **Interactive AI Response Components (`frontend/src/components/customer/AskPalateCards.tsx`, `AskPalateView.tsx`):**
+  - Renders validated `RecommendationCardItem`, `DishComparisonCardView`, `MealCombinationCardView`, `BudgetSummaryCardView`, `ActivePreferencesBar`, clarification chips, availability warnings, and allergen uncertainty notices.
+  - Auto-resizing IME-safe `<textarea>` composer (`field-sizing: content` with height-sync fallback, `isComposing || keyCode === 229` guard), stop-waiting button, retry with preserved `Idempotency-Key`, `410`/`404` expired-session recovery, `429`/`503` friendly error states, and offline notice.
+- **Menu & Shortlist Integration (`frontend/src/app/m/[slug]/page.tsx`, `ShortlistSheet.tsx`):**
+  - Opens recommended dishes directly in `DishDetailSheet`, revalidates recommendations and meal combinations against the latest published menu before adding to shortlist, triggers menu refetch on mid-session revision updates, and supports **"Ask Palate about Shortlist"** follow-ups.
+- **PWA Cache Hardening (`frontend/src/app/sw.ts`):**
+  - Explicitly routes all `/conversations` requests through `NetworkOnly()` so private conversation sessions and messages are never cached by Serwist.
+
+### Actual Verification Results
+
+- `cd frontend && npm run lint`: **0 errors** (1 pre-existing `<img>` warning in `src/app/dashboard/qr/page.tsx`).
+- `cd frontend && npm run build`: **passed** (TypeScript check + Serwist `/sw.js` bundle).
+- `npx playwright test tests/ask-palate-ui.spec.ts` (against `next start` + synthetic menu & SSE mocks): **1 passed** (lazy session, 503 retry with `Idempotency-Key` reuse, meal combo shortlist addition, dish detail modal, shortlist follow-up, offline notice).
+
+### Known Limitations
+
+- Full-stack Playwright specs requiring the live FastAPI + PostgreSQL backend were not run in this isolated frontend worktree.
+- Backend `Idempotency-Key` / `client_request_id` and `Cache-Control: no-store` enforcement are owned by `codex/phase4c-backend` and recorded in `docs/PHASE4C_PARALLEL.md`.

@@ -1,143 +1,597 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
-import { ArrowLeft, Info, Send, Sparkles } from 'lucide-react';
-import type { AskPalateContext, AskPalateMessage } from '@/lib/customer/ask-palate-contracts';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Loader2,
+  RefreshCw,
+  RotateCcw,
+  Send,
+  Sparkles,
+  Square,
+  WifiOff,
+} from 'lucide-react';
+import {
+  clearStoredSessionToken,
+  ConversationApiError,
+  createConversationSession,
+  getConversationSession,
+  readStoredSessionToken,
+  resetOrEndConversation,
+  streamConversationMessage,
+  type ConversationalTurnResponse,
+  type DiningPreferences,
+  type RecommendationCardData,
+} from '@/lib/customer/ask-palate-api';
+import type { AskPalateContext } from '@/lib/customer/ask-palate-contracts';
+import {
+  ActivePreferencesBar,
+  BudgetSummaryCardView,
+  DishComparisonCardView,
+  MealCombinationCardView,
+  RecommendationCardItem,
+} from './AskPalateCards';
 import { Badge, Button } from './ui';
+
+interface ChatTurnItem {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  createdAt: string;
+  turnResponse?: ConversationalTurnResponse;
+  isError?: boolean;
+  retryPayload?: { message: string; idempotencyKey: string };
+}
 
 const STARTERS = [
   'What vegetarian dishes are under ₹200?',
+  'We are 3 people, 1 vegetarian, budget ₹800',
+  'Suggest something spicy with drinks',
   'Compare popular starters for sharing',
-  'Suggest a meal combo within ₹400',
-  'Which dishes have no declared dairy allergens?',
 ];
+
+function makeIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 export function AskPalateView({
   context,
+  isOnline,
+  addedItemKeys,
+  pendingPrompt,
+  onConsumePendingPrompt,
   onBackToMenu,
+  onOpenDish,
+  onAddRecommendation,
+  onAddMeal,
+  onMenuRevisionChanged,
 }: {
   context: AskPalateContext;
+  isOnline: boolean;
+  addedItemKeys: Set<string>;
+  pendingPrompt?: string | null;
+  onConsumePendingPrompt?: () => void;
   onBackToMenu: () => void;
+  onOpenDish: (itemId: string) => void;
+  onAddRecommendation: (card: RecommendationCardData) => void;
+  onAddMeal: (items: RecommendationCardData[]) => void;
+  onMenuRevisionChanged?: () => void;
 }) {
-  const [messages, setMessages] = useState<AskPalateMessage[]>([]);
+  const inputId = useId();
+  const [sessionToken, setSessionToken] = useState<string | null>(null);
+  const [preferences, setPreferences] = useState<DiningPreferences | null>(null);
+  const [messages, setMessages] = useState<ChatTurnItem[]>([]);
   const [input, setInput] = useState('');
+  const [isSending, setIsSending] = useState(false);
+  const [loadingStage, setLoadingStage] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState(
+    () => Boolean(readStoredSessionToken(context.restaurantSlug, context.menuId) && isOnline)
+  );
+
+  const abortRef = useRef<AbortController | null>(null);
+  const sendingRef = useRef(false);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const seqRef = useRef(0);
 
-  const sendPrompt = (text: string) => {
-    const trimmed = text.trim();
-    if (!trimmed) return;
-    const now = new Date().toISOString();
-    const userSeq = ++seqRef.current;
-    const noticeSeq = ++seqRef.current;
-    const userMsg: AskPalateMessage = {
-      id: `u-${userSeq}`,
-      role: 'user',
-      text: trimmed,
-      createdAt: now,
+  // Restore active session from sessionStorage if present for this restaurant + menu
+  useEffect(() => {
+    const existingToken = readStoredSessionToken(context.restaurantSlug, context.menuId);
+    if (!existingToken || !isOnline) return;
+    let cancelled = false;
+    getConversationSession(context.restaurantSlug, existingToken)
+      .then((sess) => {
+        if (cancelled) return;
+        setSessionToken(sess.session_token);
+        setPreferences(sess.preferences);
+        const restored: ChatTurnItem[] = (sess.messages ?? []).map((m, idx) => {
+          const rec = m as Record<string, unknown>;
+          return {
+            id: `restored-${idx}`,
+            role: rec.role === 'user' ? 'user' : 'assistant',
+            text: String(rec.text ?? ''),
+            createdAt: String(rec.created_at ?? new Date().toISOString()),
+            turnResponse: rec.turn_response as ConversationalTurnResponse | undefined,
+          };
+        });
+        setMessages(restored);
+      })
+      .catch((err) => {
+        if (err instanceof ConversationApiError && (err.status === 404 || err.status === 410)) {
+          clearStoredSessionToken(context.restaurantSlug, context.menuId);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setRestoring(false);
+      });
+    return () => {
+      cancelled = true;
     };
-    const noticeMsg: AskPalateMessage = {
-      id: `s-${noticeSeq}`,
-      role: 'system_notice',
-      text: `Ask Palate AI is currently under development for ${context.restaurantName} and will connect in Phase 4. Please use the Menu tab to search, filter by dietary/budget, and shortlist dishes directly.`,
-      createdAt: now,
-      clarificationOptions: ['Browse Menu Filters'],
-    };
-    setMessages((prev) => [...prev, userMsg, noticeMsg]);
-    setInput('');
+  }, [context.restaurantSlug, context.menuId, isOnline]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [messages, isSending]);
+
+  const ensureSession = useCallback(
+    async (signal?: AbortSignal): Promise<string> => {
+      if (sessionToken) return sessionToken;
+      const stored = readStoredSessionToken(context.restaurantSlug, context.menuId);
+      if (stored) {
+        setSessionToken(stored);
+        return stored;
+      }
+      const created = await createConversationSession(
+        context.restaurantSlug,
+        context.menuId,
+        context.tableNumber,
+        signal
+      );
+      setSessionToken(created.session_token);
+      setPreferences(created.preferences);
+      return created.session_token;
+    },
+    [sessionToken, context.restaurantSlug, context.menuId, context.tableNumber]
+  );
+
+  const sendMessage = useCallback(
+    async (rawText: string, existingKey?: string) => {
+      const text = rawText.trim();
+      if (!text || sendingRef.current || !isOnline) return;
+
+      sendingRef.current = true;
+      setIsSending(true);
+      setLoadingStage('Checking menu & preferences...');
+
+      const idempotencyKey = existingKey ?? makeIdempotencyKey();
+      const now = new Date().toISOString();
+
+      if (!existingKey) {
+        setInput('');
+        if (textareaRef.current) {
+          textareaRef.current.style.height = 'auto';
+        }
+        setMessages((prev) => [
+          ...prev,
+          { id: `u-${++seqRef.current}`, role: 'user', text, createdAt: now },
+        ]);
+      } else {
+        setMessages((prev) =>
+          prev.filter((m) => !(m.isError && m.retryPayload?.idempotencyKey === existingKey))
+        );
+      }
+
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      const attemptTurn = async (tokenToUse: string): Promise<ConversationalTurnResponse> => {
+        return streamConversationMessage(context.restaurantSlug, tokenToUse, {
+          message: text,
+          idempotencyKey,
+          signal: controller.signal,
+          onStage: (stage) => {
+            if (stage === 'validated') {
+              setLoadingStage('Verifying prices & dietary safety...');
+            }
+          },
+        });
+      };
+
+      try {
+        let token = await ensureSession(controller.signal);
+        let result: ConversationalTurnResponse;
+        try {
+          result = await attemptTurn(token);
+        } catch (err) {
+          if (err instanceof ConversationApiError && (err.status === 410 || err.status === 404)) {
+            clearStoredSessionToken(context.restaurantSlug, context.menuId);
+            setSessionToken(null);
+            const fresh = await createConversationSession(
+              context.restaurantSlug,
+              context.menuId,
+              context.tableNumber,
+              controller.signal
+            );
+            token = fresh.session_token;
+            setSessionToken(token);
+            result = await attemptTurn(token);
+          } else {
+            throw err;
+          }
+        }
+
+        setPreferences(result.preferences);
+        if (
+          (result.safety_warnings ?? []).some((w) =>
+            w.toLowerCase().includes('updated during your session')
+          )
+        ) {
+          onMenuRevisionChanged?.();
+        }
+
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a-${++seqRef.current}`,
+            role: 'assistant',
+            text: result.message,
+            createdAt: new Date().toISOString(),
+            turnResponse: result,
+          },
+        ]);
+      } catch (err) {
+        if ((err as Error).name === 'AbortError') {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `err-${++seqRef.current}`,
+              role: 'assistant',
+              text: 'Stopped waiting for a response. You can retry or browse the menu directly.',
+              createdAt: new Date().toISOString(),
+              isError: true,
+              retryPayload: { message: text, idempotencyKey },
+            },
+          ]);
+        } else {
+          let friendly =
+            'Could not reach Ask Palate right now. Please try again or browse the menu directly.';
+          if (err instanceof ConversationApiError) {
+            if (err.status === 429) {
+              friendly = 'Too many requests in a short time. Please wait a moment and retry.';
+            } else if (err.status === 503) {
+              friendly =
+                'Our AI dining assistant is temporarily busy or quota-limited. You can retry or browse the menu directly.';
+            } else if (err.detail) {
+              friendly = err.detail;
+            }
+          }
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `err-${++seqRef.current}`,
+              role: 'assistant',
+              text: friendly,
+              createdAt: new Date().toISOString(),
+              isError: true,
+              retryPayload: { message: text, idempotencyKey },
+            },
+          ]);
+        }
+      } finally {
+        sendingRef.current = false;
+        abortRef.current = null;
+        setIsSending(false);
+        setLoadingStage(null);
+      }
+    },
+    [
+      isOnline,
+      ensureSession,
+      context.restaurantSlug,
+      context.menuId,
+      context.tableNumber,
+      onMenuRevisionChanged,
+    ]
+  );
+
+  useEffect(() => {
+    if (pendingPrompt && isOnline && !sendingRef.current) {
+      onConsumePendingPrompt?.();
+      void sendMessage(pendingPrompt);
+    }
+  }, [pendingPrompt, isOnline, onConsumePendingPrompt, sendMessage]);
+
+  const handleStopWaiting = () => {
+    abortRef.current?.abort();
+  };
+
+  const handleResetConversation = async () => {
+    if (isSending) return;
+    if (sessionToken && isOnline) {
+      try {
+        const resetSess = await resetOrEndConversation(context.restaurantSlug, sessionToken, false);
+        setPreferences(resetSess.preferences);
+        setMessages([]);
+        return;
+      } catch {
+        clearStoredSessionToken(context.restaurantSlug, context.menuId);
+      }
+    }
+    setSessionToken(null);
+    setPreferences(null);
+    setMessages([]);
   };
 
   return (
-    <div className="mx-auto flex min-h-[75dvh] max-w-2xl flex-col px-4 py-4">
-      <div className="mb-4 flex items-center justify-between gap-2">
+    <div className="mx-auto flex min-h-[78dvh] max-w-2xl flex-col px-4 py-3">
+      {/* Top Bar */}
+      <div className="mb-3 flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={onBackToMenu}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--palate-ink-muted)] hover:text-[var(--palate-ink)]"
+          className="inline-flex min-h-[36px] items-center gap-1.5 text-sm font-medium text-[var(--palate-ink-muted)] hover:text-[var(--palate-ink)]"
         >
-          <ArrowLeft className="h-4 w-4" /> Back to Menu
+          <ArrowLeft className="h-4 w-4" /> Menu
         </button>
-        <Badge className="bg-[var(--palate-accent)]/12 text-[var(--palate-accent)]">
-          <Sparkles className="h-3 w-3" /> Ask Palate · Preview
-        </Badge>
-      </div>
-
-      <div className="mb-4 rounded-2xl border border-[var(--palate-border)] bg-[var(--palate-surface)] p-4 text-xs text-[var(--palate-ink-muted)] flex items-start gap-2.5">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--palate-accent)]" />
-        <div>
-          <p className="font-semibold text-[var(--palate-ink)]">
-            Conversational Dining Assistant (Under Development — Phase 4)
-          </p>
-          <p className="mt-0.5">
-            This interface is ready for {context.restaurantName} ({context.currency}
-            {context.tableNumber ? ` · Table ${context.tableNumber}` : ''}). Live AI recommendations are not connected yet.
-          </p>
+        <div className="flex items-center gap-2">
+          <Badge className="bg-[var(--palate-accent)]/12 text-[var(--palate-accent)]">
+            <Sparkles className="h-3 w-3" /> Ask Palate
+          </Badge>
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={handleResetConversation}
+              disabled={isSending}
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--palate-border)] px-2.5 text-xs font-medium text-[var(--palate-ink-muted)] hover:text-[var(--palate-ink)] disabled:opacity-45"
+            >
+              <RotateCcw className="h-3 w-3" /> New Chat
+            </button>
+          )}
         </div>
       </div>
 
-      <div className="flex-1 space-y-3 overflow-y-auto pb-4">
-        {messages.length === 0 ? (
-          <div className="space-y-3 pt-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[var(--palate-ink-muted)]">
-              Suggested Starters
+      {/* Offline Notice */}
+      {!isOnline && (
+        <div className="mb-3 flex items-start gap-2.5 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
+          <WifiOff className="mt-0.5 h-4 w-4 shrink-0" />
+          <div>
+            <p className="font-semibold">You are offline</p>
+            <p className="mt-0.5">
+              Ask Palate requires an internet connection. Your cached menu and shortlist remain available on the Menu tab.
             </p>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {STARTERS.map((prompt) => (
-                <button
-                  key={prompt}
-                  type="button"
-                  onClick={() => sendPrompt(prompt)}
-                  className="rounded-2xl border border-[var(--palate-border)] bg-[var(--palate-surface)] p-3.5 text-left text-sm text-[var(--palate-ink)] transition hover:border-[var(--palate-accent)]"
-                >
-                  {prompt}
-                </button>
-              ))}
+          </div>
+        </div>
+      )}
+
+      {/* Active Authoritative Preferences */}
+      <ActivePreferencesBar
+        preferences={preferences}
+        currency={context.currency}
+        disabled={isSending || !isOnline}
+        onQuickPrompt={(p) => void sendMessage(p)}
+        onResetSession={handleResetConversation}
+      />
+
+      {/* Conversation Thread */}
+      <div className="flex-1 space-y-4 overflow-y-auto pb-4">
+        {restoring ? (
+          <div className="space-y-3 py-6">
+            <div className="h-14 animate-pulse rounded-2xl bg-[var(--palate-surface-muted)]" />
+            <div className="h-24 animate-pulse rounded-2xl bg-[var(--palate-surface-muted)]" />
+          </div>
+        ) : messages.length === 0 ? (
+          <div className="space-y-4 pt-3">
+            <div className="rounded-3xl border border-[var(--palate-border)] bg-[var(--palate-surface)] p-4 space-y-1.5">
+              <p className="text-sm font-semibold text-[var(--palate-ink)]">
+                Ask {context.restaurantName}&apos;s AI Waiter
+              </p>
+              <p className="text-xs leading-relaxed text-[var(--palate-ink-muted)]">
+                Tell me your group size, dietary needs, spice or flavour preferences, or total budget — every dish and price is verified against the live published menu.
+              </p>
+            </div>
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--palate-ink-muted)]">
+                Try asking
+              </p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {STARTERS.map((prompt) => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    disabled={!isOnline || isSending}
+                    onClick={() => void sendMessage(prompt)}
+                    className="min-h-[44px] rounded-2xl border border-[var(--palate-border)] bg-[var(--palate-surface)] p-3.5 text-left text-sm text-[var(--palate-ink)] transition hover:border-[var(--palate-accent)] disabled:opacity-50"
+                  >
+                    {prompt}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         ) : (
-          messages.map((msg) => (
-            <div
-              key={msg.id}
-              className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-            >
+          messages.map((msg) => {
+            const turn = msg.turnResponse;
+            return (
               <div
-                className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm ${
-                  msg.role === 'user'
-                    ? 'bg-[var(--palate-accent)] text-[var(--palate-accent-ink)]'
-                    : 'border border-[var(--palate-border)] bg-[var(--palate-surface)] text-[var(--palate-ink)]'
-                }`}
+                key={msg.id}
+                className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'} gap-2`}
               >
-                <p>{msg.text}</p>
-                {msg.clarificationOptions && msg.clarificationOptions.length > 0 && (
-                  <div className="mt-2.5 flex flex-wrap gap-2">
-                    {msg.clarificationOptions.map((opt) => (
-                      <Button key={opt} type="button" size="sm" variant="outline" onClick={onBackToMenu}>
-                        {opt}
+                <div
+                  className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+                    msg.role === 'user'
+                      ? 'bg-[var(--palate-accent)] text-[var(--palate-accent-ink)]'
+                      : msg.isError
+                      ? 'border border-red-500/35 bg-red-500/8 text-[var(--palate-ink)]'
+                      : 'border border-[var(--palate-border)] bg-[var(--palate-surface)] text-[var(--palate-ink)]'
+                  }`}
+                >
+                  <p>{msg.text}</p>
+
+                  {msg.isError && (
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                      {msg.retryPayload && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="primary"
+                          disabled={!isOnline || isSending}
+                          onClick={() =>
+                            void sendMessage(
+                              msg.retryPayload!.message,
+                              msg.retryPayload!.idempotencyKey
+                            )
+                          }
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" /> Retry
+                        </Button>
+                      )}
+                      <Button type="button" size="sm" variant="outline" onClick={onBackToMenu}>
+                        Browse Menu
                       </Button>
-                    ))}
+                    </div>
+                  )}
+                </div>
+
+                {turn && (
+                  <div className="w-full max-w-[94%] space-y-2.5">
+                    {(turn.safety_warnings?.length ?? 0) > 0 && (
+                      <div className="rounded-xl border border-amber-500/30 bg-amber-500/8 px-3 py-2 text-xs text-amber-800 dark:text-amber-200 space-y-1">
+                        {(turn.safety_warnings ?? []).map((w, i) => (
+                          <p key={i} className="flex items-start gap-1.5">
+                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                            <span>{w}</span>
+                          </p>
+                        ))}
+                      </div>
+                    )}
+
+                    {turn.budget_summary && <BudgetSummaryCardView summary={turn.budget_summary} />}
+
+                    {turn.meal_combination && (
+                      <MealCombinationCardView
+                        meal={turn.meal_combination}
+                        onAddMeal={onAddMeal}
+                        onOpenDish={onOpenDish}
+                      />
+                    )}
+
+                    {turn.comparison && (
+                      <DishComparisonCardView
+                        comparison={turn.comparison}
+                        onOpenDish={onOpenDish}
+                        onAddRecommendation={onAddRecommendation}
+                      />
+                    )}
+
+                    {!turn.meal_combination &&
+                      !turn.comparison &&
+                      (turn.recommendations?.length ?? 0) > 0 && (
+                        <div className="space-y-2">
+                          {(turn.recommendations ?? []).map((card, idx) => {
+                            const key = `${card.item_id}:${card.variant_id ?? 'base'}`;
+                            return (
+                              <RecommendationCardItem
+                                key={`${key}:${idx}`}
+                                card={card}
+                                added={addedItemKeys.has(key)}
+                                onOpenDish={onOpenDish}
+                                onAddRecommendation={onAddRecommendation}
+                              />
+                            );
+                          })}
+                        </div>
+                      )}
+
+                    {(turn.clarification_options?.length ?? 0) > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {(turn.clarification_options ?? []).map((opt) => (
+                          <button
+                            key={opt}
+                            type="button"
+                            disabled={!isOnline || isSending}
+                            onClick={() => void sendMessage(opt)}
+                            className="min-h-[34px] rounded-full border border-[var(--palate-border)] bg-[var(--palate-surface)] px-3 py-1 text-xs font-medium text-[var(--palate-ink)] hover:border-[var(--palate-accent)] disabled:opacity-45"
+                          >
+                            {opt}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
-            </div>
-          ))
+            );
+          })
         )}
+
+        {isSending && (
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--palate-border)] bg-[var(--palate-surface)] px-4 py-3 text-xs text-[var(--palate-ink-muted)]">
+            <span className="inline-flex items-center gap-2">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--palate-accent)]" />
+              {loadingStage || 'Thinking...'}
+            </span>
+            <button
+              type="button"
+              onClick={handleStopWaiting}
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--palate-border)] px-2.5 py-1 text-xs font-medium text-[var(--palate-ink)] hover:border-[var(--palate-accent)]"
+            >
+              <Square className="h-2.5 w-2.5 fill-current" /> Stop
+            </button>
+          </div>
+        )}
+        <div ref={bottomRef} />
       </div>
 
+      {/* Auto-resizing IME-safe Composer */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          sendPrompt(input);
+          void sendMessage(input);
         }}
-        className="safe-pb sticky bottom-0 flex items-center gap-2 border-t border-[var(--palate-border)] bg-[var(--palate-bg)] pt-3"
+        className="safe-pb sticky bottom-0 flex items-end gap-2 border-t border-[var(--palate-border)] bg-[var(--palate-bg)] pt-3"
       >
-        <input
-          type="text"
+        <label htmlFor={inputId} className="sr-only">
+          Ask Palate about the menu
+        </label>
+        <textarea
+          ref={textareaRef}
+          id={inputId}
+          rows={1}
+          maxLength={600}
           value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder={`Ask about ${context.restaurantName}'s menu...`}
-          aria-label="Ask Palate"
-          className="h-11 flex-1 rounded-xl border border-[var(--palate-border)] bg-[var(--palate-surface)] px-3.5 text-sm text-[var(--palate-ink)] placeholder:text-[var(--palate-ink-muted)] focus:border-[var(--palate-accent)] focus:outline-none"
+          disabled={!isOnline}
+          onChange={(e) => {
+            setInput(e.target.value);
+            if (!CSS.supports?.('field-sizing', 'content')) {
+              e.target.style.height = 'auto';
+              e.target.style.height = `${Math.min(e.target.scrollHeight, 128)}px`;
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+              void sendMessage(input);
+            }
+          }}
+          placeholder={
+            isOnline
+              ? `Ask about ${context.restaurantName}'s menu...`
+              : 'Reconnect to ask Palate...'
+          }
+          className="min-h-[44px] max-h-32 w-full resize-none rounded-2xl border border-[var(--palate-border)] bg-[var(--palate-surface)] px-3.5 py-2.5 text-sm text-[var(--palate-ink)] placeholder:text-[var(--palate-ink-muted)] focus:border-[var(--palate-accent)] focus:outline-none [field-sizing:content] disabled:opacity-55"
         />
-        <Button type="submit" size="icon" aria-label="Send message" disabled={!input.trim()}>
+        <Button
+          type="submit"
+          size="icon"
+          aria-label="Send message"
+          disabled={!isOnline || isSending || !input.trim()}
+          className="h-11 w-11 shrink-0"
+        >
           <Send className="h-4 w-4" />
         </Button>
       </form>

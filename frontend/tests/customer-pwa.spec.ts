@@ -72,12 +72,118 @@ test('Customer Mobile PWA: QR entry, discovery, variants/addons/combo, shortlist
   await page.evaluate(() => window.dispatchEvent(new Event('online'))).catch(() => {});
   await expect(page.getByText(/Offline mode/i)).toBeHidden({ timeout: 10_000 });
 
-  // Ask Palate view + honest Phase 4 notice
+  // Ask Palate live conversational UI (deterministic SSE route mock for CI)
+  await page.route(`**/api/v1/public/restaurants/${slug}/conversations`, async (route) => {
+    if (route.request().method() === 'POST') {
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          session_token: 'pw-sess-1',
+          restaurant_id: '00000000-0000-0000-0000-000000000001',
+          menu_id: '00000000-0000-0000-0000-000000000002',
+          published_revision_number: 2,
+          table_number: '7',
+          status: 'active',
+          preferences: {
+            group_size: 1,
+            diners: [],
+            budget_minor: null,
+            budget_scope: 'total',
+            exclusions: [],
+            allergens_to_avoid: [],
+            taste_preferences: [],
+            preferred_categories: [],
+            meal_composition: [],
+            require_confirmed_available: false,
+          },
+          messages: [],
+          created_at: new Date().toISOString(),
+          expires_at: new Date(Date.now() + 3600_000).toISOString(),
+        }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.route(`**/api/v1/public/restaurants/${slug}/conversations/pw-sess-1/messages/stream`, async (route) => {
+    const turnPayload = {
+      session_token: 'pw-sess-1',
+      status: 'ok',
+      message: 'Here is a great vegetarian pick within your budget! 1x Paneer Tikka Wrap (₹180).',
+      recommendations: [
+        {
+          item_id: 'item_wrap',
+          name: 'Paneer Tikka Wrap',
+          category: 'Mains',
+          subcategory: null,
+          variant_id: null,
+          variant_label: null,
+          addon_ids: [],
+          addon_labels: [],
+          combo_selections: [],
+          combo_labels: [],
+          quantity: 1,
+          unit_price_minor: 18000,
+          price_display: '₹180',
+          dietary_type: 'veg',
+          availability: 'available',
+          allergen_status: 'unknown',
+          declared_allergens: [],
+          assigned_diner: 'Diner 1',
+          explanation: 'Spicy grilled paneer wrap under ₹200.',
+        },
+      ],
+      comparison: null,
+      meal_combination: null,
+      budget_summary: {
+        budget_minor: 20000,
+        budget_display: '₹200',
+        estimated_total_minor: 18000,
+        estimated_total_display: '₹180',
+        within_budget: true,
+      },
+      clarification_options: ['Show drinks too'],
+      safety_warnings: ['Allergen information is unknown for one or more dishes — please verify with staff.'],
+      preferences: {
+        group_size: 1,
+        diners: [{ diner_label: 'Diner 1', dietary_types: ['veg'], allergens_to_avoid: [], exclusions: [] }],
+        budget_minor: 20000,
+        budget_scope: 'total',
+        exclusions: [],
+        allergens_to_avoid: [],
+        taste_preferences: ['spicy'],
+        preferred_categories: [],
+        meal_composition: [],
+        require_confirmed_available: false,
+      },
+      menu_id: '00000000-0000-0000-0000-000000000002',
+      revision_number: 2,
+      published_at: new Date().toISOString(),
+    };
+    const sse = `event: status\ndata: {"stage":"validated"}\n\nevent: validated_response\ndata: ${JSON.stringify(turnPayload)}\n\nevent: done\ndata: {"status":"ok"}\n\n`;
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream',
+      headers: { 'Cache-Control': 'no-store' },
+      body: sse,
+    });
+  });
+
   await page.getByRole('button', { name: /Ask Palate/i }).click();
-  await expect(page.getByText(/Under Development — Phase 4/i)).toBeVisible();
   await page.getByRole('button', { name: /What vegetarian dishes are under ₹200/i }).click();
-  await expect(page.getByText(/will connect in Phase 4/i)).toBeVisible();
-  await page.getByRole('button', { name: /Back to Menu/i }).click();
+  await expect(page.getByText(/Paneer Tikka Wrap/i)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText('Within budget')).toBeVisible();
+  await expect(page.getByText('Budget ₹200 (total)')).toBeVisible();
+
+  // Offline state inside Ask Palate must clearly indicate internet is required
+  await context.setOffline(true);
+  await expect(page.getByText(/Ask Palate requires an internet connection/i)).toBeVisible();
+  await context.setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event('online'))).catch(() => {});
+
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
 
   // Theme toggle
   await page.getByLabel('Toggle theme').click();

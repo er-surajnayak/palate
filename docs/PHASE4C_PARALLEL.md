@@ -47,4 +47,27 @@ No implementation handoff recorded.
 
 ### Frontend
 
-No implementation handoff recorded.
+### 2026-12-09 — Phase 4C Ask Palate Customer Frontend
+- Commit: `pending-commit` (see `git log -1` on `antigravity/phase4c-frontend`)
+- Changed:
+  - `frontend/src/app/sw.ts`
+  - `frontend/src/lib/customer/ask-palate-api.ts`
+  - `frontend/src/components/customer/AskPalateCards.tsx`
+  - `frontend/src/components/customer/AskPalateView.tsx`
+  - `frontend/src/components/customer/ShortlistSheet.tsx`
+  - `frontend/src/app/m/[slug]/page.tsx`
+  - `frontend/tests/customer-pwa.spec.ts`
+  - `frontend/tests/ask-palate-ui.spec.ts`
+  - `docs/PHASE4C_PARALLEL.md`
+  - `docs/DEVELOPMENT_LOG.md`
+- Contract impact: compatible change / optional backend enhancement requested
+  - Frontend currently consumes the checked-in `SendConversationMessageRequest` (`{ message }`) and passes `Idempotency-Key` header on `/messages/stream` and `/messages`.
+  - Backend request: honor `Idempotency-Key` (or add optional `client_request_id?: string | null` to `SendConversationMessageRequest` and regenerate `api-types.ts`) so retried turns never duplicate user/assistant messages, and enforce `Cache-Control: no-store` + `Referrer-Policy: no-referrer` on all `/conversations` responses.
+- Verified:
+  - `cd frontend && npm run lint`: 0 errors (1 pre-existing `<img>` warning in `src/app/dashboard/qr/page.tsx`).
+  - `cd frontend && npm run build`: passed (TypeScript strict check + Serwist `/sw.js` bundle).
+  - `PLAYWRIGHT_BASE_URL=http://127.0.0.1:3009 npx playwright test tests/ask-palate-ui.spec.ts`: 1 passed (2.8s) against production `next start` with synthetic menu & SSE mocks.
+- Limitations:
+  - Full-stack Playwright tests (`customer-pwa.spec.ts`, `auth-and-onboarding.spec.ts`, `ingestion-and-review.spec.ts`, `menu-editor-and-publish.spec.ts`) require a running backend API + PostgreSQL instance and were not executed in this isolated frontend worktree.
+  - Physical iPhone LAN preview (`make mobile-preview`) was not run from this worktree.
+- Integration notes: Merge after `codex/phase4c-backend` contract updates (if `client_request_id` is added to OpenAPI, regenerate `api-types.ts` and optionally pass it in `ask-palate-api.ts`).

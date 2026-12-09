@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
 import {
+  calculateUnitPriceMinor,
   formatMinorUnits,
   getItemDisplayMinPriceMinor,
   reconcileShortlistWithMenu,
@@ -23,6 +24,7 @@ import {
   type PublicMenuResponse,
   type ShortlistEntry,
 } from '@/lib/customer/pricing';
+import type { RecommendationCardData } from '@/lib/customer/ask-palate-api';
 import { Badge, Button } from '@/components/customer/ui';
 import { DietaryPill, DishDetailSheet } from '@/components/customer/DishDetailSheet';
 import { ShortlistSheet } from '@/components/customer/ShortlistSheet';
@@ -168,6 +170,8 @@ function PublicMenuContent({
 
   const [selectedItem, setSelectedItem] = useState<PublicMenuItem | null>(null);
   const [shortlistOpen, setShortlistOpen] = useState(false);
+  const [pendingAskPrompt, setPendingAskPrompt] = useState<string | null>(null);
+  const [chatNotice, setChatNotice] = useState<string | null>(null);
   const [rawShortlist, setRawShortlist] = useState<ShortlistEntry[] | null>(null);
 
   // Register Serwist service worker in production
@@ -268,6 +272,126 @@ function PublicMenuContent({
     } else {
       saveShortlist([...shortlist, entry]);
     }
+  };
+
+  const itemsById = useMemo(() => {
+    const map = new Map<string, PublicMenuItem>();
+    if (!activeMenu) return map;
+    for (const cat of activeMenu.categories ?? []) {
+      for (const it of cat.items ?? []) map.set(it.item_id, it);
+      for (const sub of cat.subcategories ?? []) {
+        for (const it of sub.items ?? []) map.set(it.item_id, it);
+      }
+    }
+    return map;
+  }, [activeMenu]);
+
+  const addedItemKeys = useMemo(
+    () => new Set(shortlist.map((e) => `${e.itemId}:${e.variantId ?? 'base'}`)),
+    [shortlist]
+  );
+
+  const buildShortlistEntryFromCard = (card: RecommendationCardData): ShortlistEntry | null => {
+    const menuItem = itemsById.get(card.item_id);
+    if (!menuItem || menuItem.availability === 'unavailable') {
+      return null;
+    }
+    const variantObj = card.variant_id
+      ? (menuItem.price_variants ?? []).find((v) => v.variant_id === card.variant_id) ?? null
+      : null;
+    if (card.variant_id && !variantObj) return null;
+    if (!card.variant_id && menuItem.base_price == null && (menuItem.price_variants?.length ?? 0) > 0) {
+      return null;
+    }
+    const comboRecord: Record<string, string[]> = {};
+    for (const cs of card.combo_selections ?? []) {
+      comboRecord[cs.group_id] = cs.option_ids ?? [];
+    }
+    const calc = calculateUnitPriceMinor(
+      menuItem,
+      variantObj?.variant_id ?? undefined,
+      card.addon_ids ?? [],
+      comboRecord,
+    );
+    if (calc.hasUnknownAddonPrice && calc.unitMinor === 0 && menuItem.base_price == null && !variantObj) {
+      return null;
+    }
+
+    const key = `${menuItem.item_id}:${variantObj?.variant_id ?? 'base'}:${[...(card.addon_ids ?? [])].sort().join(',')}:${Object.entries(comboRecord)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([g, ids]) => `${g}=${[...ids].sort().join('+')}`)
+      .join(';')}`;
+
+    return {
+      key,
+      itemId: menuItem.item_id,
+      itemName: menuItem.name,
+      variantId: variantObj?.variant_id ?? undefined,
+      variantLabel: variantObj?.label ?? undefined,
+      addonIds: card.addon_ids ?? [],
+      addonLabels: card.addon_labels ?? [],
+      comboSelections: comboRecord,
+      comboLabels: card.combo_labels ?? [],
+      unitMinor: calc.unitMinor,
+      hasUnknownAddonPrice: calc.hasUnknownAddonPrice,
+      availability: menuItem.availability ?? 'unknown',
+      quantity: Math.max(1, card.quantity || 1),
+    };
+  };
+
+  const handleOpenDishFromChat = (itemId: string) => {
+    const item = itemsById.get(itemId);
+    if (!item) {
+      setChatNotice('This dish is no longer on the latest published menu.');
+      return;
+    }
+    setSelectedItem(item);
+  };
+
+  const handleAddRecommendationToShortlist = (card: RecommendationCardData) => {
+    const entry = buildShortlistEntryFromCard(card);
+    if (!entry) {
+      setChatNotice(`"${card.name}" could not be added because its price or availability changed. Please inspect it on the menu.`);
+      return;
+    }
+    handleAddToShortlist(entry);
+    setChatNotice(`Added ${entry.itemName} to your shortlist.`);
+  };
+
+  const handleAddMealToShortlist = (cards: RecommendationCardData[]) => {
+    let addedCount = 0;
+    let skippedCount = 0;
+    let next = [...shortlist];
+    for (const card of cards) {
+      const entry = buildShortlistEntryFromCard(card);
+      if (!entry) {
+        skippedCount += 1;
+        continue;
+      }
+      const existing = next.find((x) => x.key === entry.key);
+      if (existing) {
+        next = next.map((x) =>
+          x.key === entry.key ? { ...x, quantity: x.quantity + entry.quantity } : x
+        );
+      } else {
+        next.push(entry);
+      }
+      addedCount += 1;
+    }
+    saveShortlist(next);
+    setChatNotice(
+      skippedCount > 0
+        ? `Added ${addedCount} dishes (${skippedCount} skipped due to menu updates).`
+        : `Added ${addedCount} meal items to your shortlist.`
+    );
+  };
+
+  const handleAskAboutShortlist = () => {
+    if (shortlist.length === 0) return;
+    const summary = shortlist.map((s) => `${s.quantity}x ${s.itemName}`).join(', ');
+    setShortlistOpen(false);
+    setPendingAskPrompt(`Tell me about my shortlisted items (${summary}) — any pairings or allergens to know?`);
+    setViewMode('ask');
   };
 
   const handleUpdateQuantity = (key: string, delta: number) => {
@@ -440,6 +564,22 @@ function PublicMenuContent({
         </div>
       </header>
 
+      {chatNotice && (
+        <div className="mx-auto mt-2 max-w-2xl px-4">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--palate-accent)]/35 bg-[var(--palate-surface)] px-3 py-2 text-xs text-[var(--palate-ink)]">
+            <span>{chatNotice}</span>
+            <button
+              type="button"
+              onClick={() => setChatNotice(null)}
+              aria-label="Dismiss notice"
+              className="text-[var(--palate-ink-muted)] hover:text-[var(--palate-ink)]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {viewMode === 'ask' ? (
         <AskPalateView
           context={{
@@ -449,7 +589,15 @@ function PublicMenuContent({
             currency: activeMenu.currency,
             tableNumber,
           }}
+          isOnline={isOnline}
+          addedItemKeys={addedItemKeys}
+          pendingPrompt={pendingAskPrompt}
+          onConsumePendingPrompt={() => setPendingAskPrompt(null)}
           onBackToMenu={() => setViewMode('menu')}
+          onOpenDish={handleOpenDishFromChat}
+          onAddRecommendation={handleAddRecommendationToShortlist}
+          onAddMeal={handleAddMealToShortlist}
+          onMenuRevisionChanged={() => void menuQuery.refetch()}
         />
       ) : (
         <main className="mx-auto max-w-2xl px-4 pt-4 space-y-4">
@@ -620,19 +768,21 @@ function PublicMenuContent({
       )}
 
       {/* Floating Shortlist Bar */}
-      {shortlistCount > 0 && viewMode === 'menu' && (
-        <div className="safe-pb fixed inset-x-0 bottom-0 z-40 px-4">
-          <div className="mx-auto max-w-2xl">
+      {shortlistCount > 0 && (
+        <div className="safe-pb fixed inset-x-0 bottom-0 z-40 px-4 pointer-events-none">
+          <div className="mx-auto max-w-2xl flex justify-end">
             <button
               type="button"
               onClick={() => setShortlistOpen(true)}
-              className="flex w-full items-center justify-between rounded-2xl bg-[var(--palate-ink)] px-5 py-3.5 text-[var(--palate-bg)] shadow-xl transition active:scale-[0.99]"
+              className={`pointer-events-auto flex items-center justify-between rounded-2xl bg-[var(--palate-ink)] px-4 py-3 text-[var(--palate-bg)] shadow-xl transition active:scale-[0.99] ${
+                viewMode === 'menu' ? 'w-full px-5 py-3.5' : 'mb-16 gap-3'
+              }`}
             >
-              <span className="flex items-center gap-2.5 text-sm font-semibold">
+              <span className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
                 <ShoppingBag className="h-4 w-4 text-[var(--palate-accent)]" />
                 Shortlist · {shortlistCount} {shortlistCount === 1 ? 'item' : 'items'}
               </span>
-              <span className="text-sm font-bold">
+              <span className="text-xs sm:text-sm font-bold">
                 {formatMinorUnits(shortlistTotalMinor, activeMenu.currency)} →
               </span>
             </button>
@@ -657,6 +807,7 @@ function PublicMenuContent({
         onUpdateQuantity={handleUpdateQuantity}
         onRemove={(key) => saveShortlist(shortlist.filter((x) => x.key !== key))}
         onClear={() => saveShortlist([])}
+        onAskAboutShortlist={handleAskAboutShortlist}
       />
     </div>
   );
