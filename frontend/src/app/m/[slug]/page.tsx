@@ -33,12 +33,31 @@ interface CachedMenuEnvelope {
   cachedAt: string;
 }
 
-const BUDGET_CAPS_MINOR = [
-  { label: 'Any Budget', maxMinor: null },
-  { label: '≤ ₹150', maxMinor: 15000 },
-  { label: '≤ ₹300', maxMinor: 30000 },
-  { label: '≤ ₹500', maxMinor: 50000 },
-];
+const MENU_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+function getCurrencyBudgetCapsMinor(currency: string): number[] {
+  const code = currency.toUpperCase();
+  if (code === 'INR') return [15000, 30000, 50000];
+  if (code === 'JPY') return [100000, 200000, 400000];
+  return [1000, 2000, 3500];
+}
+
+function readValidCachedEnvelope(key: string): CachedMenuEnvelope | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CachedMenuEnvelope;
+    const cachedMs = Date.parse(parsed.cachedAt);
+    if (!Number.isFinite(cachedMs) || Date.now() - cachedMs > MENU_CACHE_TTL_MS) {
+      localStorage.removeItem(key);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 
 const DIETARY_FILTERS = [
   { value: 'all', label: 'All' },
@@ -80,6 +99,11 @@ function DishCard({
             {isUnavailable && (
               <Badge className="bg-red-500/15 text-[var(--palate-nonveg)]">Unavailable</Badge>
             )}
+            {item.availability === 'unknown' && (
+              <Badge className="bg-[var(--palate-surface-muted)] text-[var(--palate-ink-muted)]">
+                Availability Unknown
+              </Badge>
+            )}
           </div>
           <h3 className="text-base font-semibold leading-snug text-[var(--palate-ink)]">
             {item.name}
@@ -116,13 +140,15 @@ function DishCard({
   );
 }
 
-function PublicMenuContent() {
-  const params = useParams<{ slug: string }>();
-  const searchParams = useSearchParams();
-  const slug = params?.slug ?? '';
-  const requestedMenuId = searchParams.get('menu');
-  const tableNumber = searchParams.get('table');
-
+function PublicMenuContent({
+  slug,
+  requestedMenuId,
+  tableNumber,
+}: {
+  slug: string;
+  requestedMenuId: string | null;
+  tableNumber: string | null;
+}) {
   const menuCacheKey = `palate:menu-cache:${slug}:${requestedMenuId ?? 'default'}`;
 
   const [viewMode, setViewMode] = useState<'menu' | 'ask'>('menu');
@@ -130,15 +156,9 @@ function PublicMenuContent() {
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
-  const [cachedEnvelope, setCachedEnvelope] = useState<CachedMenuEnvelope | null>(() => {
-    if (typeof window === 'undefined' || !slug) return null;
-    try {
-      const raw = localStorage.getItem(menuCacheKey);
-      return raw ? (JSON.parse(raw) as CachedMenuEnvelope) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [cachedEnvelope, setCachedEnvelope] = useState<CachedMenuEnvelope | null>(() =>
+    slug ? readValidCachedEnvelope(menuCacheKey) : null,
+  );
 
   const [search, setSearch] = useState('');
   const [dietaryFilter, setDietaryFilter] = useState('all');
@@ -263,7 +283,7 @@ function PublicMenuContent() {
     const q = search.trim().toLowerCase();
 
     const matchesItem = (it: PublicMenuItem) => {
-      if (availableOnly && it.availability === 'unavailable') return false;
+      if (availableOnly && it.availability !== 'available') return false;
       if (dietaryFilter !== 'all' && it.dietary_type !== dietaryFilter) return false;
       if (maxBudgetMinor !== null) {
         const minPrice = getItemDisplayMinPriceMinor(it);
@@ -502,18 +522,18 @@ function PublicMenuContent() {
                   {df.label}
                 </button>
               ))}
-              {BUDGET_CAPS_MINOR.slice(1).map((b) => (
+              {getCurrencyBudgetCapsMinor(activeMenu.currency).map((capMinor) => (
                 <button
-                  key={b.label}
+                  key={capMinor}
                   type="button"
-                  onClick={() => setMaxBudgetMinor((prev) => (prev === b.maxMinor ? null : b.maxMinor))}
+                  onClick={() => setMaxBudgetMinor((prev) => (prev === capMinor ? null : capMinor))}
                   className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                    maxBudgetMinor === b.maxMinor
+                    maxBudgetMinor === capMinor
                       ? 'bg-[var(--palate-accent)] text-[var(--palate-accent-ink)]'
                       : 'bg-[var(--palate-surface-muted)] text-[var(--palate-ink-muted)]'
                   }`}
                 >
-                  {b.label}
+                  ≤ {formatMinorUnits(capMinor, activeMenu.currency)}
                 </button>
               ))}
               <button
@@ -642,6 +662,22 @@ function PublicMenuContent() {
   );
 }
 
+function PublicMenuRouteWrapper() {
+  const params = useParams<{ slug: string }>();
+  const searchParams = useSearchParams();
+  const slug = params?.slug ?? '';
+  const requestedMenuId = searchParams.get('menu');
+  const tableNumber = searchParams.get('table');
+  return (
+    <PublicMenuContent
+      key={`${slug}:${requestedMenuId ?? 'default'}`}
+      slug={slug}
+      requestedMenuId={requestedMenuId}
+      tableNumber={tableNumber}
+    />
+  );
+}
+
 export default function PublicMenuPreviewPage() {
   return (
     <Suspense
@@ -651,7 +687,7 @@ export default function PublicMenuPreviewPage() {
         </div>
       }
     >
-      <PublicMenuContent />
+      <PublicMenuRouteWrapper />
     </Suspense>
   );
 }

@@ -61,12 +61,15 @@ test('Customer Mobile PWA: QR entry, discovery, variants/addons/combo, shortlist
   await page.reload();
   await expect(page.getByRole('button', { name: /Shortlist · 2 items/i })).toBeVisible();
 
-  // Offline mode: cached menu must remain visible with offline banner, then auto-refresh on reconnect
+  // Offline mode: cached menu must remain visible even across a full page reload, then auto-refresh on reconnect
+  await page.evaluate(() => navigator.serviceWorker?.ready);
   await context.setOffline(true);
-  await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
+  await expect(page.getByRole('heading', { name: `Bistro ${suffix}` })).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText(/Offline mode/i)).toBeVisible();
   await context.setOffline(false);
-  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.waitForLoadState('networkidle').catch(() => {});
+  await page.evaluate(() => window.dispatchEvent(new Event('online'))).catch(() => {});
   await expect(page.getByText(/Offline mode/i)).toBeHidden({ timeout: 10_000 });
 
   // Ask Palate view + honest Phase 4 notice

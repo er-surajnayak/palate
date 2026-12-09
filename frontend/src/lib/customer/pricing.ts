@@ -63,22 +63,31 @@ export function calculateUnitPriceMinor(
   comboSelections: Record<string, string[]> = {},
 ): { unitMinor: number; hasUnknownAddonPrice: boolean } {
   let baseMinor = 0;
+  let hasUnknownPrice = false;
+
   if (variantId && item.price_variants?.length) {
     const v = item.price_variants.find((x) => x.variant_id === variantId);
-    baseMinor = v ? toMinorUnits(v.price) : getItemDisplayMinPriceMinor(item) ?? 0;
+    if (v) {
+      baseMinor = toMinorUnits(v.price);
+    } else {
+      const fallback = getItemDisplayMinPriceMinor(item);
+      if (fallback === null) hasUnknownPrice = true;
+      baseMinor = fallback ?? 0;
+    }
   } else {
-    baseMinor = getItemDisplayMinPriceMinor(item) ?? 0;
+    const fallback = getItemDisplayMinPriceMinor(item);
+    if (fallback === null) hasUnknownPrice = true;
+    baseMinor = fallback ?? 0;
   }
 
   let addonMinor = 0;
-  let hasUnknownAddonPrice = false;
   for (const grp of item.addon_groups ?? []) {
     for (const opt of grp.options ?? []) {
       if (addonIds.includes(opt.addon_id)) {
         if (opt.price_delta !== null && opt.price_delta !== undefined) {
           addonMinor += toMinorUnits(opt.price_delta);
         } else {
-          hasUnknownAddonPrice = true;
+          hasUnknownPrice = true;
         }
       }
     }
@@ -88,15 +97,19 @@ export function calculateUnitPriceMinor(
   for (const grp of item.combo_components ?? []) {
     const chosen = comboSelections[grp.group_id] ?? [];
     for (const opt of grp.options ?? []) {
-      if (chosen.includes(opt.option_id) && opt.price_delta !== null && opt.price_delta !== undefined) {
-        comboMinor += toMinorUnits(opt.price_delta);
+      if (chosen.includes(opt.option_id)) {
+        if (opt.price_delta !== null && opt.price_delta !== undefined) {
+          comboMinor += toMinorUnits(opt.price_delta);
+        } else {
+          hasUnknownPrice = true;
+        }
       }
     }
   }
 
   return {
     unitMinor: baseMinor + addonMinor + comboMinor,
-    hasUnknownAddonPrice,
+    hasUnknownAddonPrice: hasUnknownPrice,
   };
 }
 
@@ -133,6 +146,39 @@ export function reconcileShortlistWithMenu(
     const latest = itemMap.get(entry.itemId);
     if (!latest) {
       notices.push(`"${entry.itemName}" is no longer on the published menu and was removed.`);
+      continue;
+    }
+
+    // Invalidate removed variant
+    if (entry.variantId) {
+      const validVariant = (latest.price_variants ?? []).some((v) => v.variant_id === entry.variantId);
+      if (!validVariant) {
+        notices.push(`Selected option for "${latest.name}" was removed from the menu and was cleared from your shortlist.`);
+        continue;
+      }
+    }
+
+    // Invalidate removed add-ons
+    const validAddonIds = new Set(
+      (latest.addon_groups ?? []).flatMap((g) => (g.options ?? []).map((o) => o.addon_id)),
+    );
+    const missingAddon = entry.addonIds.some((id) => !validAddonIds.has(id));
+    if (missingAddon) {
+      notices.push(`An add-on for "${latest.name}" is no longer available; please re-select it.`);
+      continue;
+    }
+
+    // Invalidate removed combo selections
+    const validComboOptions = new Map<string, Set<string>>();
+    for (const g of latest.combo_components ?? []) {
+      validComboOptions.set(g.group_id, new Set((g.options ?? []).map((o) => o.option_id)));
+    }
+    const invalidCombo = Object.entries(entry.comboSelections).some(([gid, oids]) => {
+      const allowed = validComboOptions.get(gid);
+      return !allowed || oids.some((oid) => !allowed.has(oid));
+    });
+    if (invalidCombo) {
+      notices.push(`A combo option for "${latest.name}" changed; please re-select it.`);
       continue;
     }
 

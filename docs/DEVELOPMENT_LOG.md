@@ -6,6 +6,38 @@ This log tracks the engineering progress, architecture decisions, dependencies, 
 
 ---
 
+## Phase 4A: AI Architecture Research and Benchmarking
+
+- **Date:** 2026-12-09
+- **Status:** **Complete (Awaiting Architecture Approval for Phase 4B).** Completed Phase 3 corrective hardening, AI architecture research, shared deterministic safety/pricing validator, 105-scenario evaluation suite, and live Gemini 2.5 Flash / `gemini-embedding-001` benchmarking across Architectures A, B, and C.
+
+### Features Implemented
+
+1. **Phase 3 Corrective Hardening:**
+   - Updated [pricing.ts](file:///Users/surajnayak/palate/frontend/src/lib/customer/pricing.ts) so unknown base prices, unknown add-on prices, and unknown combo surcharges are never treated as zero (`hasUnknownAddonPrice = true`), and removed variants, add-ons, or combo options are invalidated during shortlist reconciliation.
+   - Updated [DishDetailSheet.tsx](file:///Users/surajnayak/palate/frontend/src/components/customer/DishDetailSheet.tsx) and [m/[slug]/page.tsx](file:///Users/surajnayak/palate/frontend/src/app/m/[slug]/page.tsx) to distinguish confirmed `available` from `unknown` availability, enforce 24h `localStorage` menu cache expiry, make budget filter presets currency-aware, and key `PublicMenuContent` by `${slug}:${menuId}` to prevent cross-restaurant/menu cache leakage.
+   - Added full offline page reload verification to [customer-pwa.spec.ts](file:///Users/surajnayak/palate/frontend/tests/customer-pwa.spec.ts).
+2. **Research, Shared Validator & 105-Scenario Dataset (`experiments/phase4a/`):**
+   - Documented trade-offs in [docs/phase4a-ai-research.md](file:///Users/surajnayak/palate/docs/phase4a-ai-research.md) and benchmark comparison in [docs/phase4a-comparison-report.md](file:///Users/surajnayak/palate/docs/phase4a-comparison-report.md).
+   - Implemented [schemas.py](file:///Users/surajnayak/palate/experiments/phase4a/schemas.py), [validator.py](file:///Users/surajnayak/palate/experiments/phase4a/validator.py) (zero invented IDs, exact integer-minor-unit pricing, dietary/exclusion/allergen/availability/budget/isolation/revision/prompt-injection checks), [dataset.py](file:///Users/surajnayak/palate/experiments/phase4a/dataset.py) (105 scenarios: 65 `dev`, 40 `held_out` across 15 categories), [enrichment.py](file:///Users/surajnayak/palate/experiments/phase4a/enrichment.py), [llm_gateway.py](file:///Users/surajnayak/palate/experiments/phase4a/llm_gateway.py), [architectures.py](file:///Users/surajnayak/palate/experiments/phase4a/architectures.py), and [runner.py](file:///Users/surajnayak/palate/experiments/phase4a/runner.py).
+   - Added `make ai-eval-setup`, `ai-eval-smoke`, `ai-eval-full-context`, `ai-eval-structured`, `ai-eval-hybrid`, `ai-eval-all`, and `ai-eval-report` in [Makefile](file:///Users/surajnayak/palate/Makefile).
+
+### Actual Test & Benchmark Results
+
+- **Phase 4A Unit & Safety Regression Tests (`tests/test_phase4a_ai_benchmark.py`):** **3 passed in 0.28s**.
+- **Phase 3 Offline Reload Playwright Test (`customer-pwa.spec.ts`):** **1 passed in 9.4s** (after `npm run lint` 0 errors and `npm run build` 14/14 routes).
+- **Live Gemini 2.5 Flash Smoke Benchmark (`n=6` scenarios per architecture on 273-item Cafe Stories menu):**
+  - **Architecture A (`full_context`):** `6/6` valid, status accuracy `1.0000`, recall `0.9000`, `162,781` input tokens, median latency `3,002.28 ms`, P95 `4,694.86 ms`.
+  - **Architecture B (`structured`):** `6/6` valid, status accuracy `0.6667`, recall `0.6000` (missed plural/spacing variants `"mojitos"`, `"milkshakes"`), `9,974` input tokens, median latency `2,006.66 ms`, P95 `5,258.22 ms`.
+  - **Architecture C (`hybrid`):** `6/7` (`6` valid + `1` initial `429` before pacing), status accuracy `1.0000`, recall `1.0000`, `9,842` input tokens (**93.95% reduction vs. A**), median latency `2,234.02 ms`, P95 `4,066.72 ms`.
+- **Recommendation:** Proceed to Phase 4B with **Architecture C (Hybrid Retrieval)** + deterministic hard-constraint pre-filtering + shared safety validator.
+
+### Limitations
+
+- Full 105-scenario live Gemini sweep and Level A/B/C enrichment sweep were constrained by Gemini Free Tier quotas (`100` embed requests/min, `15` RPM); results are cached and resumable via `make ai-eval-all`.
+
+---
+
 ## Phase 3: Customer Experience and Mobile-First PWA
 
 - **Date:** 2026-12-09

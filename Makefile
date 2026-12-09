@@ -1,4 +1,4 @@
-.PHONY: setup db-start db-stop db-check migrate api worker frontend-setup frontend frontend-build frontend-lint frontend-test dev mobile-preview pwa-https-preview test test-api test-integration check evaluate auth-check storage-check status supabase-check supabase-setup cloud-migrate cloud-test cloud-status
+.PHONY: setup db-start db-stop db-check migrate api worker frontend-setup frontend frontend-build frontend-lint frontend-test dev mobile-preview pwa-https-preview test test-api test-integration check evaluate auth-check storage-check status supabase-check supabase-setup cloud-migrate cloud-test cloud-status ai-eval-setup ai-eval-smoke ai-eval-full-context ai-eval-structured ai-eval-hybrid ai-eval-all ai-eval-report
 
 PYTHON := .venv/bin/python
 PYTEST := .venv/bin/pytest
@@ -135,3 +135,26 @@ cloud-test:
 
 cloud-status:
 	@bash -c 'set -a && source .env && set +a && $(PYTHON) -c "import os, httpx, psycopg; u=os.environ[\"SUPABASE_URL\"]; a=os.environ[\"SUPABASE_ANON_KEY\"]; db=os.environ[\"HOSTED_DATABASE_URL\"].replace(\"postgresql+psycopg://\",\"postgresql://\",1); print(\"Auth health:\", httpx.get(f\"{u}/auth/v1/health\", headers={\"apikey\":a}, timeout=15).status_code); print(\"JWKS keys:\", len(httpx.get(f\"{u}/auth/v1/.well-known/jwks.json\", timeout=15).json().get(\"keys\",[]))); conn=psycopg.connect(db, connect_timeout=10); print(\"Hosted DB:\", conn.execute(\"SELECT current_database(), (SELECT version_num FROM alembic_version LIMIT 1)\").fetchone()); conn.close()"'
+
+ai-eval-setup:
+	@df -h .
+	@$(PYTHON) -c "import google.genai, pydantic; print('Phase 4A deps OK')"
+
+ai-eval-smoke:
+	@$(PYTHON) -m experiments.phase4a.runner --arch all --limit 6
+
+ai-eval-full-context:
+	@$(PYTHON) -m experiments.phase4a.runner --arch full_context
+
+ai-eval-structured:
+	@$(PYTHON) -m experiments.phase4a.runner --arch structured
+
+ai-eval-hybrid:
+	@$(PYTHON) -m experiments.phase4a.runner --arch hybrid
+
+ai-eval-all:
+	@$(PYTHON) -m experiments.phase4a.runner --arch all
+	@$(PYTHON) -m experiments.phase4a.runner --enrichment
+
+ai-eval-report:
+	@$(PYTHON) -m experiments.phase4a.runner --report

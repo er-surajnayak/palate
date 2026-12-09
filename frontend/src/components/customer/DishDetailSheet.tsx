@@ -163,6 +163,14 @@ export function DishDetailSheet({
           {isUnavailable && (
             <Badge className="bg-red-500/15 text-[var(--palate-nonveg)]">Currently Unavailable</Badge>
           )}
+          {item.availability === 'unknown' && (
+            <Badge className="bg-[var(--palate-surface-muted)] text-[var(--palate-ink-muted)] border border-[var(--palate-border)]">
+              Availability Unknown · Ask staff
+            </Badge>
+          )}
+          {item.availability === 'seasonal' && (
+            <Badge className="bg-amber-500/10 text-[var(--palate-egg)]">Seasonal · Ask staff</Badge>
+          )}
           {item.portion_size && (
             <Badge className="bg-[var(--palate-surface-muted)] text-[var(--palate-ink-muted)]">
               {item.portion_size}
@@ -256,7 +264,7 @@ export function DishDetailSheet({
                   <div className="space-y-1.5">
                     {(grp.options ?? []).map((opt) => {
                       const isChecked = chosen.includes(opt.option_id);
-                      const deltaMinor = opt.price_delta ? toMinorUnits(opt.price_delta) : 0;
+                      const deltaMinor = opt.price_delta !== null && opt.price_delta !== undefined ? toMinorUnits(opt.price_delta) : null;
                       return (
                         <button
                           key={opt.option_id}
@@ -281,7 +289,11 @@ export function DishDetailSheet({
                             </span>
                             {opt.original_name}
                           </span>
-                          {deltaMinor > 0 && <span>+{formatMinorUnits(deltaMinor, currency)}</span>}
+                          {deltaMinor === null ? (
+                            <span className="text-[var(--palate-ink-muted)]">Surcharge varies</span>
+                          ) : deltaMinor > 0 ? (
+                            <span>+{formatMinorUnits(deltaMinor, currency)}</span>
+                          ) : null}
                         </button>
                       );
                     })}
