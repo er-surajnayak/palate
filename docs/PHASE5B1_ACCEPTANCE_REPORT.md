@@ -39,3 +39,21 @@
    - Normalize `budget_minor` to minor units (paise, e.g., `₹800 -> 80000`) and clear/scope incompatible constraints when switching between unrelated dining requests.
    - Re-run the 6 Cafe Stories scenarios once Codex's branch is merged to verify live recommendation usefulness (`0` violations + relevant dish/meal/comparison cards).
 2. **Disk Space Notice:** `/System/Volumes/Data` is at `100%` capacity (`1.0Gi` free); cleaning unused Phase 4C/5B worktrees or `.next` caches is recommended before running additional production builds.
+
+---
+
+## 5. Phase 5B.1 Final Cleanup (2026-12-09)
+
+- **Expired Session State Isolation (`AskPalateView.tsx`):**
+  - On `410`/`404` during session restore or message send, `sessionToken`, `preferences`, and stale `messages` are now cleared before starting a fresh session, ensuring expired sessions cannot display stale history or misleading active preference chips.
+- **Narrow Mobile Shortlist Pill (`AskPalateView.tsx`):**
+  - Added `shrink-0 whitespace-nowrap` to the top-bar shortlist pill and `flex-wrap` to the context bar; verified pill height `<= 40px` at `360x844` in `tests/ask-palate-ui.spec.ts`.
+- **Disk Usage Audit (`/System/Volumes/Data`: `437 MiB` free, `100%` capacity):**
+  - Safely removable **merged** obsolete worktrees (~`2.2 GB` total, preserving all uncommitted changes in `/Users/surajnayak/palate` and preserving Codex's `/Users/surajnayak/palate-phase4c-backend`):
+    - `/Users/surajnayak/palate-phase4c-frontend` (`1.3 GB`, merged)
+    - `/Users/surajnayak/palate-phase5b-customer-quality` (`547 MB`, merged)
+    - `/Users/surajnayak/palate-phase4c-integration` (`347 MB`, merged)
+    - `/Users/surajnayak/palate-phase4c-coordination` (`2.2 MB`, merged)
+  - Regenerable build/cache directories: `/Users/surajnayak/palate/frontend/.next` (`884 MB`), `/Users/surajnayak/palate/.cache` (`57 MB`).
+- **Remaining Blocker for Live 6-Scenario & Full Playwright Rerun:**
+  - Phase 5A (Codex's backend currency/context fixes and any updated OpenAPI/TypeScript contracts) is not yet pushed or merged (`git branch -a --no-merged main` is empty). Once Phase 5A lands, regenerate `frontend/src/lib/api-types.ts` if OpenAPI changed, free disk space from merged worktrees, and rerun the 6 live Cafe Stories scenarios and full Playwright suite.

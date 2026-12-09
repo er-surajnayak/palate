@@ -131,6 +131,9 @@ export function AskPalateView({
         if (err instanceof ConversationApiError && (err.status === 404 || err.status === 410)) {
           clearStoredSessionToken(context.restaurantSlug, context.menuId);
           if (!cancelled) {
+            setSessionToken(null);
+            setPreferences(null);
+            setMessages([]);
             setSessionNotice(
               'Your previous chat session expired and earlier preferences were cleared. Send a message to start fresh.'
             );
@@ -222,6 +225,8 @@ export function AskPalateView({
           if (err instanceof ConversationApiError && (err.status === 410 || err.status === 404)) {
             clearStoredSessionToken(context.restaurantSlug, context.menuId);
             setSessionToken(null);
+            setPreferences(null);
+            setMessages((prev) => prev.filter((m) => m.role === 'user' && m.text === text).slice(-1));
             setSessionNotice(
               'Your previous chat session expired and earlier preferences were cleared. A fresh conversation was started.'
             );
@@ -340,19 +345,19 @@ export function AskPalateView({
   return (
     <div className="mx-auto flex min-h-[78dvh] max-w-2xl flex-col px-4 py-3">
       {/* Compact Context Bar */}
-      <div className="mb-2.5 flex items-center justify-between gap-2">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--palate-ink-muted)]">
-          <Sparkles className="h-3.5 w-3.5 text-[var(--palate-accent)]" />
-          AI Waiter · Verified against live menu
+          <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--palate-accent)]" />
+          <span>AI Waiter · Live menu</span>
         </span>
         <div className="flex items-center gap-1.5">
           {shortlistCount > 0 && onOpenShortlist && (
             <button
               type="button"
               onClick={onOpenShortlist}
-              className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full bg-[var(--palate-ink)] px-2.5 text-xs font-semibold text-[var(--palate-bg)]"
+              className="inline-flex min-h-[32px] shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full bg-[var(--palate-ink)] px-2.5 text-xs font-semibold text-[var(--palate-bg)]"
             >
-              <ShoppingBag className="h-3 w-3 text-[var(--palate-accent)]" />
+              <ShoppingBag className="h-3 w-3 shrink-0 text-[var(--palate-accent)]" />
               Shortlist · {shortlistCount} {shortlistCount === 1 ? 'item' : 'items'}
               {shortlistTotalDisplay ? ` (${shortlistTotalDisplay})` : ''}
             </button>

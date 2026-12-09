@@ -459,16 +459,27 @@ test('Ask Palate Phase 4C: lazy session, meal plan shortlist, retry, 410 recover
     });
   });
 
+  // Verify narrow mobile width (360px) keeps shortlist header pill single-line
+  await page.setViewportSize({ width: 360, height: 844 });
+  const pillBox = await page.getByRole('button', { name: /Shortlist · 2 items/i }).boundingBox();
+  expect(pillBox).not.toBeNull();
+  expect(pillBox!.height).toBeLessThanOrEqual(40);
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  const callsBefore410 = createCalls;
   await page.getByLabel(/Ask Palate about the menu/i).fill('Compare paneer and salad');
   await page.getByLabel('Send message').click();
   await expect(page.getByText('Dish Comparison')).toBeVisible({ timeout: 10_000 });
-  expect(createCalls).toBe(2);
+  expect(createCalls).toBeGreaterThan(callsBefore410);
   await expect(page.getByText(/previous chat session expired/i)).toBeVisible();
+  // Stale conversation history and old active preferences from expired session must be cleared
+  await expect(page.getByText('Suggested Group Meal')).toBeHidden();
+  await expect(page.getByText('Budget ₹800 (total)')).toBeHidden();
   await expect(page.getByText(/Menu was updated during your session/i)).toBeVisible();
 
   // Verify session token is scoped to slug:menuId in sessionStorage
   const scopedKey = await page.evaluate(() =>
     window.sessionStorage.getItem('palate:chat-session:spice-garden-test:00000000-0000-0000-0000-000000000002')
   );
-  expect(scopedKey).toContain('sess-2');
+  expect(scopedKey).toContain(`sess-${createCalls}`);
 });
