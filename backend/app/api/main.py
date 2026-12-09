@@ -62,14 +62,14 @@ def create_app(
     app.state.dev_auth_manager = None
     if token_verifier is not None:
         app.state.token_verifier = token_verifier
-    elif cfg.supabase_url:
-        app.state.token_verifier = SupabaseJWKSValidator(
-            supabase_url=cfg.supabase_url, audience=cfg.supabase_jwt_audience
-        )
     elif cfg.palate_env == "local" and cfg.palate_enable_dev_auth:
         dev_mgr = DevAuthManager()
         app.state.dev_auth_manager = dev_mgr
         app.state.token_verifier = dev_mgr
+    elif cfg.supabase_url:
+        app.state.token_verifier = SupabaseJWKSValidator(
+            supabase_url=cfg.supabase_url, audience=cfg.supabase_jwt_audience
+        )
     else:
         app.state.token_verifier = None
 

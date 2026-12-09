@@ -1,7 +1,8 @@
 """Application configuration for Palate ingestion pipeline."""
 
 from pathlib import Path
-from pydantic import Field
+import re
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -27,6 +28,7 @@ class Settings(BaseSettings):
     database_max_overflow: int = Field(default=10, alias="DATABASE_MAX_OVERFLOW")
 
     # Supabase Auth & Storage
+    supabase_project_ref: str = Field(default="", alias="SUPABASE_PROJECT_REF")
     supabase_url: str = Field(default="", alias="SUPABASE_URL")
     supabase_anon_key: str = Field(default="", alias="SUPABASE_ANON_KEY")
     supabase_service_role_key: str = Field(default="", alias="SUPABASE_SERVICE_ROLE_KEY")
@@ -50,6 +52,29 @@ class Settings(BaseSettings):
     palate_max_spreadsheet_rows: int = Field(default=5000, alias="PALATE_MAX_SPREADSHEET_ROWS")
     palate_pdf_min_text_chars: int = Field(default=40, alias="PALATE_PDF_MIN_TEXT_CHARS")
     palate_max_retries: int = Field(default=3, alias="PALATE_MAX_RETRIES")
+
+    @model_validator(mode="after")
+    def _validate_supabase_project_identity(self) -> "Settings":
+        """Prevent mismatched Supabase URL, project ref, and hosted DB connections."""
+        ref = self.supabase_project_ref.strip()
+        if ref and self.supabase_url:
+            expected_prefix = f"https://{ref}.supabase.co"
+            if not self.supabase_url.rstrip("/").startswith(expected_prefix):
+                raise ValueError(
+                    f"SUPABASE_URL ({self.supabase_url}) does not match SUPABASE_PROJECT_REF ({ref})."
+                )
+        if ref and self.database_url and ("supabase.co" in self.database_url or "supabase.com" in self.database_url):
+            if ref not in self.database_url:
+                raise ValueError(
+                    f"DATABASE_URL points to a Supabase host that does not match SUPABASE_PROJECT_REF ({ref})."
+                )
+        if self.supabase_url and self.database_url and ("supabase.co" in self.database_url or "supabase.com" in self.database_url):
+            m = re.match(r"https://([a-z0-9]+)\.supabase\.co", self.supabase_url.strip())
+            if m and m.group(1) not in self.database_url:
+                raise ValueError(
+                    "SUPABASE_URL project ref does not match Supabase DATABASE_URL project ref."
+                )
+        return self
 
 
 def get_settings() -> Settings:

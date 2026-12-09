@@ -3,9 +3,10 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { SkeletonText } from '@carbon/react';
+import { PortalProviders } from '@/components/PortalProviders';
 import { useAuth } from '@/context/AuthContext';
 
-export default function HomePage() {
+function HomeRedirect() {
   const router = useRouter();
   const { ready, user } = useAuth();
 
@@ -18,5 +19,13 @@ export default function HomePage() {
     <div style={{ padding: '4rem 2rem' }}>
       <SkeletonText paragraph lineCount={3} />
     </div>
+  );
+}
+
+export default function HomePage() {
+  return (
+    <PortalProviders>
+      <HomeRedirect />
+    </PortalProviders>
   );
 }

@@ -1,4 +1,4 @@
-.PHONY: setup db-start db-stop db-check migrate api worker frontend-setup frontend frontend-build frontend-lint frontend-test dev mobile-preview test test-api test-integration check evaluate auth-check storage-check status supabase-check supabase-setup cloud-migrate cloud-test cloud-status
+.PHONY: setup db-start db-stop db-check migrate api worker frontend-setup frontend frontend-build frontend-lint frontend-test dev mobile-preview pwa-https-preview test test-api test-integration check evaluate auth-check storage-check status supabase-check supabase-setup cloud-migrate cloud-test cloud-status
 
 PYTHON := .venv/bin/python
 PYTEST := .venv/bin/pytest
@@ -71,6 +71,18 @@ mobile-preview: db-check migrate
 		$(UVICORN) backend.app.api.main:app --host 0.0.0.0 --port 8000 & \
 	$(PYTHON) -m backend.app.workers.ingestion_worker & \
 	(cd frontend && PALATE_LAN_IP="$$LAN_IP" NEXT_PUBLIC_API_BASE_URL="http://$$LAN_IP:8000" npx next dev --hostname 0.0.0.0 --port 3000) & \
+	wait
+
+pwa-https-preview: db-check migrate frontend-build
+	@echo "Starting production PWA preview (PALATE_ENABLE_DEV_AUTH=false, Serwist /sw.js active)."
+	@echo "To expose over HTTPS for iOS Add-to-Home-Screen testing, run in another terminal:"
+	@echo "  cloudflared tunnel --url http://127.0.0.1:3000"
+	@trap 'kill 0' EXIT; \
+	PALATE_ENV=production \
+	PALATE_ENABLE_DEV_AUTH=false \
+	PALATE_STORAGE_BACKEND=local \
+		$(UVICORN) backend.app.api.main:app --host 127.0.0.1 --port 8000 & \
+	(cd frontend && npm run start -- --port 3000) & \
 	wait
 
 test:

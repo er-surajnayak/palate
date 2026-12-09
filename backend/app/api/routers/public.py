@@ -16,7 +16,7 @@ from backend.app.api.schemas import (
     PublicSubcategoryResponse,
 )
 from backend.app.auth.dependencies import get_db_session
-from backend.app.db.models import Menu, MenuRevision, Restaurant
+from backend.app.db.models import AuditLog, Menu, MenuRevision, Restaurant
 from backend.app.schemas.menu import DietaryType, MenuItem, RestaurantMenu
 
 router = APIRouter(prefix="/public/restaurants", tags=["public"])
@@ -120,6 +120,17 @@ def get_public_published_menu(
                 )
             )
 
+    published_at = session.scalar(
+        select(AuditLog.created_at)
+        .where(
+            AuditLog.menu_id == menu.id,
+            AuditLog.revision_id == rev.id,
+            AuditLog.action.in_(["revision_published", "availability_published"]),
+        )
+        .order_by(AuditLog.created_at.desc())
+        .limit(1)
+    ) or menu.updated_at or rev.created_at
+
     return PublicMenuResponse(
         restaurant=PublicRestaurantResponse(
             name=restaurant.name,
@@ -132,7 +143,7 @@ def get_public_published_menu(
         menu_name=menu.name,
         currency=snapshot.currency,
         revision_number=rev.revision_number,
-        published_at=rev.created_at,
+        published_at=published_at,
         categories=categories,
     )
 

@@ -6,6 +6,42 @@ This log tracks the engineering progress, architecture decisions, dependencies, 
 
 ---
 
+## Phase 3: Customer Experience and Mobile-First PWA
+
+- **Date:** 2026-12-09
+- **Status:** **Complete.** Built the customer-facing mobile-first PWA at `/m/[slug]`, separated Tailwind/shadcn/Framer Motion customer layouts from the IBM Carbon dashboard, configured Serwist PWA + Web App Manifest, hardened public caching and Supabase security, and verified against both synthetic Playwright E2E and the 273-item Cafe Stories dataset.
+
+### Features Implemented
+
+1. **Isolated Customer Architecture:**
+   - Moved `@carbon/styles` and `AuthProvider` out of [layout.tsx](file:///Users/surajnayak/palate/frontend/src/app/layout.tsx) into [PortalProviders.tsx](file:///Users/surajnayak/palate/frontend/src/components/PortalProviders.tsx) (`dashboard/`, `login/`, `page.tsx`), leaving `/m/[slug]` ([m/layout.tsx](file:///Users/surajnayak/palate/frontend/src/app/m/layout.tsx) + [customer.css](file:///Users/surajnayak/palate/frontend/src/styles/customer.css)) purely on Tailwind CSS v4, Framer Motion, and Lucide icons.
+2. **QR Entry, Menu Discovery & Meal Shortlist (`/m/[slug]`):**
+   - Extended [schemas.py](file:///Users/surajnayak/palate/backend/app/api/schemas.py) and [public.py](file:///Users/surajnayak/palate/backend/app/api/routers/public.py) with `revision_number`, `published_at` (from `AuditLog` `revision_published`/`availability_published`), and `?menu_id=` filtering.
+   - Built [page.tsx](file:///Users/surajnayak/palate/frontend/src/app/m/[slug]/page.tsx), [DishDetailSheet.tsx](file:///Users/surajnayak/palate/frontend/src/components/customer/DishDetailSheet.tsx), and [ShortlistSheet.tsx](file:///Users/surajnayak/palate/frontend/src/components/customer/ShortlistSheet.tsx) supporting `?menu=` and `?table=`, sticky category chips, search, dietary/budget/available-only filters, variant/add-on/combo selection, integer-minor-unit pricing ([pricing.ts](file:///Users/surajnayak/palate/frontend/src/lib/customer/pricing.ts)), localStorage shortlist persistence scoped to `${slug}:${menuId}`, live price/availability reconciliation, and light/dark themes.
+3. **Ask Palate UI Foundation (Phase 4 Contracts):**
+   - Built [AskPalateView.tsx](file:///Users/surajnayak/palate/frontend/src/components/customer/AskPalateView.tsx) and [ask-palate-contracts.ts](file:///Users/surajnayak/palate/frontend/src/lib/customer/ask-palate-contracts.ts) with suggested prompts, chat composer, and explicit Phase 4 under-development notice (zero fake AI responses).
+4. **Serwist PWA & Security Hardening:**
+   - Configured [manifest.ts](file:///Users/surajnayak/palate/frontend/src/app/manifest.ts), [sw.ts](file:///Users/surajnayak/palate/frontend/src/app/sw.ts) (explicit `NetworkOnly` for auth/dashboard/private APIs, bounded 24h `NetworkFirst` for `/api/v1/public/restaurants/**` and `/m/**`, `CacheFirst` for static assets — no broad `defaultCache`), `public/icons/*.png`, offline fallback + reconnect auto-refresh, and `next build --webpack` in [package.json](file:///Users/surajnayak/palate/frontend/package.json).
+   - Added `validate_supabase_project_identity` in [config.py](file:///Users/surajnayak/palate/backend/app/core/config.py), project identity guards in [Makefile](file:///Users/surajnayak/palate/Makefile), `pwa-https-preview` target (with `PALATE_ENABLE_DEV_AUTH=false`), and PostgREST RLS + post-logout refresh-token rejection tests in [test_supabase_live.py](file:///Users/surajnayak/palate/tests/test_supabase_live.py).
+
+### Actual Test, Evaluation & Performance Results
+
+- **Backend Integration (`make test-integration`):** **53 passed, 4 skipped** (includes [test_phase3_public_and_security.py](file:///Users/surajnayak/palate/tests/test_phase3_public_and_security.py)).
+- **Live Supabase Cloud (`make cloud-test`):** **4 passed in 10.49s** (including anonymous & cross-tenant PostgREST RLS rejection and post-logout refresh-token rejection).
+- **Frontend Lint & Production Build:** `npm run lint` (`0 errors`, 1 pre-existing QR `<img>` warning), `npm run build` (`next build --webpack` + Serwist `/sw.js`, 14/14 routes).
+- **Playwright Full-Stack E2E (`npx playwright test`):** **4 passed (29.5s)** ([customer-pwa.spec.ts](file:///Users/surajnayak/palate/frontend/tests/customer-pwa.spec.ts), [auth-and-onboarding.spec.ts](file:///Users/surajnayak/palate/frontend/tests/auth-and-onboarding.spec.ts), [ingestion-and-review.spec.ts](file:///Users/surajnayak/palate/frontend/tests/ingestion-and-review.spec.ts), [menu-editor-and-publish.spec.ts](file:///Users/surajnayak/palate/frontend/tests/menu-editor-and-publish.spec.ts)).
+- **Cafe Stories 273-Item Evaluation (iPhone 15 `390x844`):**
+  - Report: `datasets/processed/cafe-stories/phase3_evaluation_report.json`
+  - Screenshots: `datasets/processed/cafe-stories/screenshots/phase3-01..05-*.png`
+  - Metrics: `35` categories, `273` items, public API latency `166 ms` (`120,246` bytes), `DOMContentLoaded` `85 ms`, `Load` `193 ms`, interactive menu render `842 ms`, total transferred `877,446` bytes (`722,347` bytes JS, single Tailwind CSS bundle, zero Carbon CSS).
+
+### Remaining Limitations & Phase 4 Readiness
+
+- Serwist service worker registration and iOS Add-to-Home-Screen require HTTPS (available via `make pwa-https-preview` + `cloudflared tunnel`); plain HTTP LAN previews (`make mobile-preview`) fall back to `localStorage` menu caching for offline resilience.
+- Ask Palate AI orchestration, RAG, and semantic recommendations are intentionally deferred to Phase 4; typed UI contracts are ready in [ask-palate-contracts.ts](file:///Users/surajnayak/palate/frontend/src/lib/customer/ask-palate-contracts.ts).
+
+---
+
 ## Phase 2D: Restaurant Experience Completion and Integration Hardening
 
 - **Date:** 2026-12-08

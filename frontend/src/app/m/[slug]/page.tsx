@@ -1,88 +1,643 @@
 'use client';
 
-import React, { Suspense } from 'react';
-import { useParams } from 'next/navigation';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import { useParams, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { InlineNotification, SkeletonText, Stack, Tag, Tile } from '@carbon/react';
-import { apiFetch, type PublicMenuResponse } from '@/lib/api-client';
+import {
+  AlertTriangle,
+  Moon,
+  RefreshCw,
+  Search,
+  ShoppingBag,
+  Sparkles,
+  Sun,
+  WifiOff,
+  X,
+} from 'lucide-react';
+import { apiFetch } from '@/lib/api-client';
+import {
+  formatMinorUnits,
+  getItemDisplayMinPriceMinor,
+  reconcileShortlistWithMenu,
+  type PublicMenuItem,
+  type PublicMenuResponse,
+  type ShortlistEntry,
+} from '@/lib/customer/pricing';
+import { Badge, Button } from '@/components/customer/ui';
+import { DietaryPill, DishDetailSheet } from '@/components/customer/DishDetailSheet';
+import { ShortlistSheet } from '@/components/customer/ShortlistSheet';
+import { AskPalateView } from '@/components/customer/AskPalateView';
+
+interface CachedMenuEnvelope {
+  menu: PublicMenuResponse;
+  cachedAt: string;
+}
+
+const BUDGET_CAPS_MINOR = [
+  { label: 'Any Budget', maxMinor: null },
+  { label: '≤ ₹150', maxMinor: 15000 },
+  { label: '≤ ₹300', maxMinor: 30000 },
+  { label: '≤ ₹500', maxMinor: 50000 },
+];
+
+const DIETARY_FILTERS = [
+  { value: 'all', label: 'All' },
+  { value: 'veg', label: 'Veg' },
+  { value: 'non_veg', label: 'Non-Veg' },
+  { value: 'egg', label: 'Egg' },
+  { value: 'vegan', label: 'Vegan' },
+  { value: 'unknown', label: 'Unspecified' },
+];
+
+function DishCard({
+  item,
+  currency,
+  onSelect,
+}: {
+  item: PublicMenuItem;
+  currency: string;
+  onSelect: (item: PublicMenuItem) => void;
+}) {
+  const minMinor = getItemDisplayMinPriceMinor(item);
+  const hasVariants = (item.price_variants ?? []).length > 0;
+  const isUnavailable = item.availability === 'unavailable';
+
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(item)}
+      className={`w-full rounded-2xl border border-[var(--palate-border)] bg-[var(--palate-surface)] p-4 text-left transition hover:border-[var(--palate-accent)]/60 active:scale-[0.99] ${
+        isUnavailable ? 'opacity-65' : ''
+      }`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <DietaryPill dietaryType={item.dietary_type} />
+            {item.is_combo && (
+              <Badge className="bg-[var(--palate-accent)]/10 text-[var(--palate-accent)]">Combo</Badge>
+            )}
+            {isUnavailable && (
+              <Badge className="bg-red-500/15 text-[var(--palate-nonveg)]">Unavailable</Badge>
+            )}
+          </div>
+          <h3 className="text-base font-semibold leading-snug text-[var(--palate-ink)]">
+            {item.name}
+          </h3>
+          {item.description && (
+            <p className="line-clamp-2 text-xs leading-relaxed text-[var(--palate-ink-muted)]">
+              {item.description}
+            </p>
+          )}
+          <p className="text-[11px] text-[var(--palate-ink-muted)]">
+            Allergens:{' '}
+            {item.allergen_info.status === 'stated'
+              ? (item.allergen_info.declared_allergens ?? []).join(', ')
+              : item.allergen_info.status === 'none_declared'
+              ? 'None declared'
+              : 'Unknown (Ask staff)'}
+          </p>
+        </div>
+
+        <div className="shrink-0 text-right">
+          <div className="text-sm font-bold text-[var(--palate-ink)]">
+            {minMinor !== null
+              ? `${hasVariants ? 'From ' : ''}${formatMinorUnits(minMinor, currency)}`
+              : 'Price varies'}
+          </div>
+          {hasVariants && (
+            <div className="mt-0.5 text-[11px] text-[var(--palate-ink-muted)]">
+              {item.price_variants!.length} options
+            </div>
+          )}
+        </div>
+      </div>
+    </button>
+  );
+}
 
 function PublicMenuContent() {
   const params = useParams<{ slug: string }>();
+  const searchParams = useSearchParams();
   const slug = params?.slug ?? '';
+  const requestedMenuId = searchParams.get('menu');
+  const tableNumber = searchParams.get('table');
 
-  const menuQuery = useQuery({
-    queryKey: ['public-menu', slug],
-    enabled: Boolean(slug),
-    queryFn: ({ signal }) =>
-      apiFetch<PublicMenuResponse>(`/api/v1/public/restaurants/${slug}/menu`, {
-        skipAuth: true,
-        signal,
-      }),
+  const menuCacheKey = `palate:menu-cache:${slug}:${requestedMenuId ?? 'default'}`;
+
+  const [viewMode, setViewMode] = useState<'menu' | 'ask'>('menu');
+  const [darkMode, setDarkMode] = useState(false);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true,
+  );
+  const [cachedEnvelope, setCachedEnvelope] = useState<CachedMenuEnvelope | null>(() => {
+    if (typeof window === 'undefined' || !slug) return null;
+    try {
+      const raw = localStorage.getItem(menuCacheKey);
+      return raw ? (JSON.parse(raw) as CachedMenuEnvelope) : null;
+    } catch {
+      return null;
+    }
   });
 
-  return (
-    <div style={{ maxWidth: '48rem', margin: '2rem auto', padding: '0 1rem' }}>
-      {menuQuery.isLoading ? (
-        <SkeletonText paragraph lineCount={6} />
-      ) : menuQuery.error ? (
-        <InlineNotification
-          kind="error"
-          lowContrast
-          hideCloseButton
-          title="Menu Unavailable"
-          subtitle={(menuQuery.error as Error).message}
-        />
-      ) : menuQuery.data ? (
-        <Stack gap={5}>
-          <Tile>
-            <h1 className="cds--type-productive-heading-04">{menuQuery.data.restaurant.name}</h1>
-            <p className="cds--type-body-compact-01" style={{ color: 'var(--cds-text-secondary)' }}>
-              {menuQuery.data.menu_name} · Currency: {menuQuery.data.currency}
-            </p>
-          </Tile>
+  const [search, setSearch] = useState('');
+  const [dietaryFilter, setDietaryFilter] = useState('all');
+  const [maxBudgetMinor, setMaxBudgetMinor] = useState<number | null>(null);
+  const [availableOnly, setAvailableOnly] = useState(false);
+  const [activeCategoryId, setActiveCategoryId] = useState<string>('all');
 
-          {(menuQuery.data.categories ?? []).map((cat) => (
-            <Tile key={cat.category_id}>
-              <h2 className="cds--type-productive-heading-03" style={{ marginBottom: '1rem' }}>
-                {cat.name}
-              </h2>
-              <Stack gap={3}>
-                {(cat.items ?? []).map((item) => (
-                  <div
-                    key={item.item_id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      borderBottom: '1px solid var(--cds-border-subtle)',
-                      paddingBottom: '0.5rem',
-                    }}
-                  >
-                    <div>
-                      <strong>{item.name}</strong>{' '}
-                      {item.availability === 'unavailable' && (
-                        <Tag size="sm" type="red">
-                          Currently Unavailable
-                        </Tag>
-                      )}
-                      <div className="cds--type-caption-01" style={{ color: 'var(--cds-text-secondary)' }}>
-                        Allergens:{' '}
-                        {item.allergen_info.status === 'stated'
-                          ? (item.allergen_info.declared_allergens ?? []).join(', ')
-                          : 'Unknown (Ask staff)'}
+  const [selectedItem, setSelectedItem] = useState<PublicMenuItem | null>(null);
+  const [shortlistOpen, setShortlistOpen] = useState(false);
+  const [rawShortlist, setRawShortlist] = useState<ShortlistEntry[] | null>(null);
+
+  // Register Serwist service worker in production
+  useEffect(() => {
+    if (typeof window !== 'undefined' && process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+  }, []);
+
+  // Toggle dark class on root element
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.classList.toggle('dark', darkMode);
+    return () => {
+      document.documentElement.classList.remove('dark');
+    };
+  }, [darkMode]);
+
+  const queryPath = requestedMenuId
+    ? `/api/v1/public/restaurants/${slug}/menu?menu_id=${encodeURIComponent(requestedMenuId)}`
+    : `/api/v1/public/restaurants/${slug}/menu`;
+
+  const menuQuery = useQuery({
+    queryKey: ['public-menu', slug, requestedMenuId ?? 'default'],
+    enabled: Boolean(slug),
+    retry: 1,
+    queryFn: async ({ signal }) => {
+      const fresh = await apiFetch<PublicMenuResponse>(queryPath, { skipAuth: true, signal });
+      if (typeof window !== 'undefined') {
+        const envelope: CachedMenuEnvelope = { menu: fresh, cachedAt: new Date().toISOString() };
+        try {
+          localStorage.setItem(menuCacheKey, JSON.stringify(envelope));
+          setCachedEnvelope(envelope);
+        } catch {
+          // ignore quota errors
+        }
+      }
+      return fresh;
+    },
+  });
+
+  // Online/offline listeners + auto-refresh on reconnect
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onOnline = () => {
+      setIsOnline(true);
+      menuQuery.refetch();
+    };
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [menuQuery]);
+
+  const activeMenu = menuQuery.data ?? cachedEnvelope?.menu ?? null;
+  const usingCachedFallback = !menuQuery.data && Boolean(cachedEnvelope?.menu);
+
+  // Scoped shortlist persistence (slug + menu_id)
+  const shortlistKey = activeMenu ? `palate:shortlist:${slug}:${activeMenu.menu_id}` : null;
+
+  const { shortlist, shortlistNotices } = useMemo(() => {
+    if (!activeMenu) return { shortlist: [] as ShortlistEntry[], shortlistNotices: [] as string[] };
+    let base: ShortlistEntry[] = rawShortlist ?? [];
+    if (rawShortlist === null && shortlistKey && typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem(shortlistKey);
+        base = raw ? (JSON.parse(raw) as ShortlistEntry[]) : [];
+      } catch {
+        base = [];
+      }
+    }
+    const { reconciled, notices } = reconcileShortlistWithMenu(base, activeMenu);
+    return { shortlist: reconciled, shortlistNotices: notices };
+  }, [activeMenu, rawShortlist, shortlistKey]);
+
+  const saveShortlist = (next: ShortlistEntry[]) => {
+    setRawShortlist(next);
+    if (shortlistKey && typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(shortlistKey, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const handleAddToShortlist = (entry: ShortlistEntry) => {
+    const existing = shortlist.find((x) => x.key === entry.key);
+    if (existing) {
+      saveShortlist(
+        shortlist.map((x) =>
+          x.key === entry.key ? { ...x, quantity: x.quantity + entry.quantity } : x,
+        ),
+      );
+    } else {
+      saveShortlist([...shortlist, entry]);
+    }
+  };
+
+  const handleUpdateQuantity = (key: string, delta: number) => {
+    saveShortlist(
+      shortlist
+        .map((x) => (x.key === key ? { ...x, quantity: x.quantity + delta } : x))
+        .filter((x) => x.quantity > 0),
+    );
+  };
+
+  const filteredCategories = useMemo(() => {
+    if (!activeMenu) return [];
+    const q = search.trim().toLowerCase();
+
+    const matchesItem = (it: PublicMenuItem) => {
+      if (availableOnly && it.availability === 'unavailable') return false;
+      if (dietaryFilter !== 'all' && it.dietary_type !== dietaryFilter) return false;
+      if (maxBudgetMinor !== null) {
+        const minPrice = getItemDisplayMinPriceMinor(it);
+        if (minPrice === null || minPrice > maxBudgetMinor) return false;
+      }
+      if (q) {
+        const hay = `${it.name} ${it.description ?? ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    };
+
+    return (activeMenu.categories ?? [])
+      .filter((cat) => activeCategoryId === 'all' || cat.category_id === activeCategoryId)
+      .map((cat) => {
+        const catMatchesQuery = q && cat.name.toLowerCase().includes(q);
+        const items = (cat.items ?? []).filter((it) => (catMatchesQuery ? matchesItem({ ...it, name: `${it.name} ${cat.name}` }) || matchesItem(it) : matchesItem(it)));
+        const subcategories = (cat.subcategories ?? [])
+          .map((sub) => ({
+            ...sub,
+            items: (sub.items ?? []).filter(matchesItem),
+          }))
+          .filter((sub) => sub.items.length > 0);
+        return { ...cat, items, subcategories };
+      })
+      .filter((cat) => cat.items.length > 0 || cat.subcategories.length > 0);
+  }, [activeMenu, search, dietaryFilter, maxBudgetMinor, availableOnly, activeCategoryId]);
+
+  const shortlistCount = shortlist.reduce((s, x) => s + x.quantity, 0);
+  const shortlistTotalMinor = shortlist.reduce((s, x) => s + x.unitMinor * x.quantity, 0);
+
+  if (menuQuery.isLoading && !activeMenu) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-4 px-4 py-8">
+        <div className="h-24 animate-pulse rounded-3xl bg-[var(--palate-surface-muted)]" />
+        <div className="h-11 animate-pulse rounded-xl bg-[var(--palate-surface-muted)]" />
+        <div className="space-y-3">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-24 animate-pulse rounded-2xl bg-[var(--palate-surface-muted)]" />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (!activeMenu) {
+    return (
+      <div className="mx-auto flex min-h-[70dvh] max-w-md flex-col items-center justify-center px-6 text-center">
+        <div className="rounded-3xl border border-[var(--palate-border)] bg-[var(--palate-surface)] p-6 space-y-4">
+          <AlertTriangle className="mx-auto h-8 w-8 text-[var(--palate-egg)]" />
+          <h1 className="text-lg font-semibold">Menu Currently Unavailable</h1>
+          <p className="text-sm text-[var(--palate-ink-muted)]">
+            {(menuQuery.error as Error | undefined)?.message ||
+              'We could not load a published menu for this QR code.'}
+          </p>
+          <Button type="button" onClick={() => menuQuery.refetch()} className="w-full">
+            <RefreshCw className="h-4 w-4" /> Try Again
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const publishedDate = activeMenu.published_at
+    ? new Date(activeMenu.published_at).toLocaleString([], {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : null;
+
+  return (
+    <div className="min-h-dvh pb-28">
+      {/* Top Restaurant Header */}
+      <header className="safe-pt sticky top-0 z-30 border-b border-[var(--palate-border)] bg-[var(--palate-bg)]/95 backdrop-blur-md">
+        <div className="mx-auto max-w-2xl px-4 py-3 space-y-2.5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="truncate text-xl font-bold tracking-tight text-[var(--palate-ink)]">
+                  {activeMenu.restaurant.name}
+                </h1>
+                {tableNumber && (
+                  <Badge className="bg-[var(--palate-accent)]/12 text-[var(--palate-accent)]">
+                    Table {tableNumber}
+                  </Badge>
+                )}
+              </div>
+              <p className="text-xs text-[var(--palate-ink-muted)]">
+                {activeMenu.menu_name} · Rev {activeMenu.revision_number ?? 1}
+                {publishedDate ? ` · Updated ${publishedDate}` : ''}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-label="Toggle theme"
+                onClick={() => setDarkMode((d) => !d)}
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--palate-border)] bg-[var(--palate-surface)] text-[var(--palate-ink)]"
+              >
+                {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </button>
+            </div>
+          </div>
+
+          {/* Offline / Cached fallback banner */}
+          {(!isOnline || usingCachedFallback) && (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs">
+              <span className="flex items-center gap-1.5 text-[var(--palate-ink)]">
+                <WifiOff className="h-3.5 w-3.5 shrink-0 text-[var(--palate-egg)]" />
+                {!isOnline
+                  ? 'Offline mode — showing last saved menu.'
+                  : 'Showing cached menu snapshot; live refresh failed.'}
+              </span>
+              {isOnline && (
+                <button
+                  type="button"
+                  onClick={() => menuQuery.refetch()}
+                  className="font-semibold text-[var(--palate-accent)]"
+                >
+                  Retry
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Mode Switcher: Menu vs Ask Palate */}
+          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[var(--palate-surface-muted)] p-1">
+            <button
+              type="button"
+              onClick={() => setViewMode('menu')}
+              className={`rounded-lg py-1.5 text-xs font-semibold transition ${
+                viewMode === 'menu'
+                  ? 'bg-[var(--palate-surface)] text-[var(--palate-ink)] shadow-sm'
+                  : 'text-[var(--palate-ink-muted)]'
+              }`}
+            >
+              Browse Menu
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('ask')}
+              className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition ${
+                viewMode === 'ask'
+                  ? 'bg-[var(--palate-surface)] text-[var(--palate-ink)] shadow-sm'
+                  : 'text-[var(--palate-ink-muted)]'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5 text-[var(--palate-accent)]" /> Ask Palate
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {viewMode === 'ask' ? (
+        <AskPalateView
+          context={{
+            restaurantSlug: slug,
+            restaurantName: activeMenu.restaurant.name,
+            menuId: activeMenu.menu_id,
+            currency: activeMenu.currency,
+            tableNumber,
+          }}
+          onBackToMenu={() => setViewMode('menu')}
+        />
+      ) : (
+        <main className="mx-auto max-w-2xl px-4 pt-4 space-y-4">
+          {/* Search & Filters */}
+          <div className="space-y-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--palate-ink-muted)]" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search dishes or categories..."
+                aria-label="Search dishes"
+                className="h-11 w-full rounded-xl border border-[var(--palate-border)] bg-[var(--palate-surface)] pl-10 pr-9 text-sm text-[var(--palate-ink)] placeholder:text-[var(--palate-ink-muted)] focus:border-[var(--palate-accent)] focus:outline-none"
+              />
+              {search && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setSearch('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--palate-ink-muted)]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            {/* Sticky-style Category Chips */}
+            <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
+              <button
+                type="button"
+                onClick={() => setActiveCategoryId('all')}
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                  activeCategoryId === 'all'
+                    ? 'bg-[var(--palate-ink)] text-[var(--palate-bg)]'
+                    : 'border border-[var(--palate-border)] bg-[var(--palate-surface)] text-[var(--palate-ink-muted)]'
+                }`}
+              >
+                All Categories
+              </button>
+              {(activeMenu.categories ?? []).map((cat) => (
+                <button
+                  key={cat.category_id}
+                  type="button"
+                  onClick={() => setActiveCategoryId(cat.category_id)}
+                  className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                    activeCategoryId === cat.category_id
+                      ? 'bg-[var(--palate-ink)] text-[var(--palate-bg)]'
+                      : 'border border-[var(--palate-border)] bg-[var(--palate-surface)] text-[var(--palate-ink-muted)]'
+                  }`}
+                >
+                  {cat.name}
+                </button>
+              ))}
+            </div>
+
+            {/* Dietary, Budget & Availability Filter Row */}
+            <div className="no-scrollbar flex flex-wrap items-center gap-1.5">
+              {DIETARY_FILTERS.map((df) => (
+                <button
+                  key={df.value}
+                  type="button"
+                  onClick={() => setDietaryFilter(df.value)}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                    dietaryFilter === df.value
+                      ? 'bg-[var(--palate-accent)] text-[var(--palate-accent-ink)]'
+                      : 'bg-[var(--palate-surface-muted)] text-[var(--palate-ink-muted)]'
+                  }`}
+                >
+                  {df.label}
+                </button>
+              ))}
+              {BUDGET_CAPS_MINOR.slice(1).map((b) => (
+                <button
+                  key={b.label}
+                  type="button"
+                  onClick={() => setMaxBudgetMinor((prev) => (prev === b.maxMinor ? null : b.maxMinor))}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                    maxBudgetMinor === b.maxMinor
+                      ? 'bg-[var(--palate-accent)] text-[var(--palate-accent-ink)]'
+                      : 'bg-[var(--palate-surface-muted)] text-[var(--palate-ink-muted)]'
+                  }`}
+                >
+                  {b.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setAvailableOnly((a) => !a)}
+                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                  availableOnly
+                    ? 'bg-[var(--palate-veg)] text-white'
+                    : 'bg-[var(--palate-surface-muted)] text-[var(--palate-ink-muted)]'
+                }`}
+              >
+                Available Only
+              </button>
+            </div>
+          </div>
+
+          {/* Menu Sections */}
+          {filteredCategories.length === 0 ? (
+            <div className="rounded-3xl border border-[var(--palate-border)] bg-[var(--palate-surface)] p-8 text-center space-y-2">
+              <p className="text-sm font-medium">No dishes match your current filters</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setSearch('');
+                  setDietaryFilter('all');
+                  setMaxBudgetMinor(null);
+                  setAvailableOnly(false);
+                  setActiveCategoryId('all');
+                }}
+              >
+                Reset Filters
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-6">
+              {filteredCategories.map((cat) => (
+                <section key={cat.category_id} className="space-y-3">
+                  <div className="flex items-baseline justify-between">
+                    <h2 className="text-lg font-bold tracking-tight text-[var(--palate-ink)]">
+                      {cat.name}
+                    </h2>
+                    <span className="text-xs text-[var(--palate-ink-muted)]">
+                      {cat.items.length + cat.subcategories.reduce((s, sc) => s + sc.items.length, 0)} items
+                    </span>
+                  </div>
+
+                  {cat.items.length > 0 && (
+                    <div className="space-y-2.5">
+                      {cat.items.map((item) => (
+                        <DishCard
+                          key={item.item_id}
+                          item={item}
+                          currency={activeMenu.currency}
+                          onSelect={setSelectedItem}
+                        />
+                      ))}
+                    </div>
+                  )}
+
+                  {cat.subcategories.map((sub) => (
+                    <div key={sub.subcategory_id} className="space-y-2 pt-2">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--palate-ink-muted)]">
+                        {sub.name}
+                      </h3>
+                      <div className="space-y-2.5">
+                        {sub.items.map((item) => (
+                          <DishCard
+                            key={item.item_id}
+                            item={item}
+                            currency={activeMenu.currency}
+                            onSelect={setSelectedItem}
+                          />
+                        ))}
                       </div>
                     </div>
-                    <div>
-                      {item.base_price != null
-                        ? `${menuQuery.data.currency} ${item.base_price}`
-                        : `${(item.price_variants ?? []).length} variants`}
-                    </div>
-                  </div>
-                ))}
-              </Stack>
-            </Tile>
-          ))}
-        </Stack>
-      ) : null}
+                  ))}
+                </section>
+              ))}
+            </div>
+          )}
+        </main>
+      )}
+
+      {/* Floating Shortlist Bar */}
+      {shortlistCount > 0 && viewMode === 'menu' && (
+        <div className="safe-pb fixed inset-x-0 bottom-0 z-40 px-4">
+          <div className="mx-auto max-w-2xl">
+            <button
+              type="button"
+              onClick={() => setShortlistOpen(true)}
+              className="flex w-full items-center justify-between rounded-2xl bg-[var(--palate-ink)] px-5 py-3.5 text-[var(--palate-bg)] shadow-xl transition active:scale-[0.99]"
+            >
+              <span className="flex items-center gap-2.5 text-sm font-semibold">
+                <ShoppingBag className="h-4 w-4 text-[var(--palate-accent)]" />
+                Shortlist · {shortlistCount} {shortlistCount === 1 ? 'item' : 'items'}
+              </span>
+              <span className="text-sm font-bold">
+                {formatMinorUnits(shortlistTotalMinor, activeMenu.currency)} →
+              </span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      <DishDetailSheet
+        item={selectedItem}
+        currency={activeMenu.currency}
+        onClose={() => setSelectedItem(null)}
+        onAddToShortlist={handleAddToShortlist}
+      />
+
+      <ShortlistSheet
+        open={shortlistOpen}
+        onClose={() => setShortlistOpen(false)}
+        entries={shortlist}
+        notices={shortlistNotices}
+        currency={activeMenu.currency}
+        tableNumber={tableNumber}
+        onUpdateQuantity={handleUpdateQuantity}
+        onRemove={(key) => saveShortlist(shortlist.filter((x) => x.key !== key))}
+        onClear={() => saveShortlist([])}
+      />
     </div>
   );
 }
@@ -91,8 +646,8 @@ export default function PublicMenuPreviewPage() {
   return (
     <Suspense
       fallback={
-        <div style={{ maxWidth: '48rem', margin: '2rem auto', padding: '0 1rem' }}>
-          <SkeletonText paragraph lineCount={6} />
+        <div className="mx-auto max-w-2xl space-y-4 px-4 py-8">
+          <div className="h-24 animate-pulse rounded-3xl bg-[var(--palate-surface-muted)]" />
         </div>
       }
     >

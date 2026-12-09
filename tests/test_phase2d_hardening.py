@@ -123,6 +123,7 @@ def _create_client(pg_factory, rsa_keys, tmp_path, *, palate_env: str = "local",
         DATABASE_URL=TEST_DB_URL,
         PALATE_ENV=palate_env,
         PALATE_ENABLE_DEV_AUTH=enable_dev_auth,
+        SUPABASE_PROJECT_REF="",
         SUPABASE_URL="https://test.supabase.co",
         LOCAL_STORAGE_DIR=str(tmp_path / "storage"),
     )

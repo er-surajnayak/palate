@@ -2,12 +2,14 @@
 
 **Palate** is an AI-powered conversational restaurant menu platform delivered as a mobile-first PWA.
 
-## Current Status (Phase 2C Complete)
+## Current Status (Phase 3 Complete)
 
 - **Universal Multimodal Ingestion:** Supports images (`.jpg`, `.jpeg`, `.png`, `.webp` via Gemini), text/scanned/mixed PDFs (`pymupdf`), CSV, Excel (`.xlsx` via `openpyxl`), JSON, and typed manual operations.
 - **Intelligent Update Engine:** Stable persistent item IDs, non-destructive nested updates, conflict/ambiguity resolution, atomic & idempotent change-set application.
 - **PostgreSQL Persistence & FastAPI v1:** Multi-tenant SQLAlchemy 2.0 + Psycopg 3 + Alembic schema, JWT/JWKS auth + RBAC, PostgreSQL-backed async ingestion worker, private storage, and public customer API.
 - **Restaurant Dashboard (Next.js + IBM Carbon):** App Router + TypeScript strict mode + `@carbon/react` + TanStack Query + React Hook Form + Zod + QR code export + Playwright E2E.
+- **Customer Mobile PWA (`/m/[slug]`):** Tailwind CSS + Framer Motion + Serwist offline PWA, QR entry (`?menu=` & `?table=`), search/dietary/budget filters, dish detail bottom sheets, deterministic meal shortlist, and Ask Palate UI foundation.
+- **Live Supabase Cloud Integration:** Dedicated free-tier Mumbai project with hosted PostgreSQL, RLS across all public tables, GoTrue Auth/JWKS, and private Storage.
 
 ## Quickstart (CLI-First)
 
@@ -26,18 +28,19 @@ make api
 make worker
 make frontend
 
-# 4. Run backend & frontend tests
-make test
-make test-api
+# 4. Run unified quality gate & tests
+make check
 make test-integration
-make frontend-build
-make frontend-lint
+make cloud-test
 make frontend-test
 
-# 5. Run Phase 2A / 2B evaluations & diagnostics
-make evaluate
-make auth-check
-make storage-check
+# 5. Local Wi-Fi iPhone preview & production HTTPS PWA preview
+make mobile-preview
+make pwa-https-preview
+
+# 6. Cloud & local diagnostics
+make supabase-check
+make cloud-status
 make status
 ```
 

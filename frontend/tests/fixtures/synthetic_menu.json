@@ -44,7 +44,7 @@
                   "addon_id": "opt_mint",
                   "original_name": "Fresh Mint",
                   "normalised_name": "fresh mint",
-                  "price": "15.00"
+                  "price_delta": "15.00"
                 }
               ]
             }
