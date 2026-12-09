@@ -2378,6 +2378,23 @@
               "type": "string",
               "title": "Slug"
             }
+          },
+          {
+            "name": "menu_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Menu Id"
+            }
           }
         ],
         "responses": {
@@ -2419,6 +2436,23 @@
             "schema": {
               "type": "string",
               "title": "Slug"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Menu Id"
             }
           },
           {
@@ -5083,6 +5117,23 @@
           "currency": {
             "type": "string",
             "title": "Currency"
+          },
+          "revision_number": {
+            "type": "integer",
+            "title": "Revision Number",
+            "default": 1
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
           },
           "categories": {
             "items": {

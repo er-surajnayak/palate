@@ -109,14 +109,16 @@ supabase-check:
 	@$(PYTHON) -c "from dotenv import dotenv_values; c=dotenv_values('.env'); print('SUPABASE_PROJECT_REF:', c.get('SUPABASE_PROJECT_REF','<unset>'), '| SUPABASE_URL:', c.get('SUPABASE_URL','<unset>'), '| HOSTED_DB_SET:', bool(c.get('HOSTED_DATABASE_URL')))"
 
 supabase-setup:
+	@bash -c 'set -a && source .env && set +a && test "$$SUPABASE_PROJECT_REF" = "sshcnvnhtcmxeyxuwnru" && echo "$$HOSTED_DATABASE_URL" | grep -q "sshcnvnhtcmxeyxuwnru" || { echo "ERROR: Project identity guard failed (expected Palate ref sshcnvnhtcmxeyxuwnru)."; exit 1; }'
 	@$(PYTHON) scripts/configure_supabase_rls.py
 	@$(PYTHON) -c "import httpx; from dotenv import dotenv_values; c=dotenv_values('.env'); u=c['SUPABASE_URL']; k=c['SUPABASE_SERVICE_ROLE_KEY']; h={'Authorization':f'Bearer {k}','apikey':k,'Content-Type':'application/json'}; r=httpx.get(f'{u}/storage/v1/bucket/menu-uploads',headers=h,timeout=15); print('Bucket menu-uploads:', 'OK' if r.status_code==200 else httpx.post(f'{u}/storage/v1/bucket',headers=h,json={'id':'menu-uploads','name':'menu-uploads','public':False,'file_size_limit':20971520},timeout=15).status_code)"
 
 cloud-migrate:
-	@bash -c 'set -a && source .env && set +a && test -n "$$HOSTED_DATABASE_URL" && DATABASE_URL="$$HOSTED_DATABASE_URL" $(ALEMBIC) upgrade head && DATABASE_URL="$$HOSTED_DATABASE_URL" $(ALEMBIC) current'
+	@bash -c 'set -a && source .env && set +a && test "$$SUPABASE_PROJECT_REF" = "sshcnvnhtcmxeyxuwnru" && echo "$$HOSTED_DATABASE_URL" | grep -q "sshcnvnhtcmxeyxuwnru" || { echo "ERROR: Project identity guard failed."; exit 1; } && DATABASE_URL="$$HOSTED_DATABASE_URL" $(ALEMBIC) upgrade head && DATABASE_URL="$$HOSTED_DATABASE_URL" $(ALEMBIC) current'
 	@$(PYTHON) scripts/configure_supabase_rls.py
 
 cloud-test:
+	@bash -c 'set -a && source .env && set +a && test "$$SUPABASE_PROJECT_REF" = "sshcnvnhtcmxeyxuwnru" && echo "$$HOSTED_DATABASE_URL" | grep -q "sshcnvnhtcmxeyxuwnru" || { echo "ERROR: Project identity guard failed."; exit 1; }'
 	@RUN_CLOUD_TESTS=1 $(PYTEST) -v tests/test_supabase_live.py
 
 cloud-status:

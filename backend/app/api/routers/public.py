@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -39,24 +41,24 @@ def _to_public_item(item: MenuItem) -> PublicMenuItemResponse:
 
 
 def _get_published_restaurant_and_menu(
-    slug: str, session: Session
-) -> tuple[Restaurant, Menu, RestaurantMenu]:
+    slug: str,
+    session: Session,
+    menu_id: uuid.UUID | None = None,
+) -> tuple[Restaurant, Menu, MenuRevision, RestaurantMenu]:
     restaurant = session.scalar(
         select(Restaurant).where(Restaurant.slug == slug, Restaurant.status == "active")
     )
     if restaurant is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restaurant not found.")
 
-    menu = session.scalar(
-        select(Menu)
-        .where(
-            Menu.restaurant_id == restaurant.id,
-            Menu.current_published_revision_id.is_not(None),
-            Menu.status == "active",
-        )
-        .order_by(Menu.created_at.asc())
-        .limit(1)
+    stmt = select(Menu).where(
+        Menu.restaurant_id == restaurant.id,
+        Menu.current_published_revision_id.is_not(None),
+        Menu.status == "active",
     )
+    if menu_id is not None:
+        stmt = stmt.where(Menu.id == menu_id)
+    menu = session.scalar(stmt.order_by(Menu.created_at.asc()).limit(1))
     if menu is None or menu.current_published_revision_id is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -67,7 +69,7 @@ def _get_published_restaurant_and_menu(
     if rev is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Published revision not found.")
 
-    return restaurant, menu, RestaurantMenu.model_validate(rev.snapshot)
+    return restaurant, menu, rev, RestaurantMenu.model_validate(rev.snapshot)
 
 
 @router.get("/{slug}", response_model=PublicRestaurantResponse)
@@ -87,8 +89,12 @@ def get_public_restaurant(slug: str, session: Session = Depends(get_db_session))
 
 
 @router.get("/{slug}/menu", response_model=PublicMenuResponse)
-def get_public_published_menu(slug: str, session: Session = Depends(get_db_session)):
-    restaurant, menu, snapshot = _get_published_restaurant_and_menu(slug, session)
+def get_public_published_menu(
+    slug: str,
+    menu_id: uuid.UUID | None = Query(default=None),
+    session: Session = Depends(get_db_session),
+):
+    restaurant, menu, rev, snapshot = _get_published_restaurant_and_menu(slug, session, menu_id=menu_id)
 
     categories: list[PublicCategoryResponse] = []
     for cat in snapshot.categories:
@@ -125,6 +131,8 @@ def get_public_published_menu(slug: str, session: Session = Depends(get_db_sessi
         menu_id=menu.id,
         menu_name=menu.name,
         currency=snapshot.currency,
+        revision_number=rev.revision_number,
+        published_at=rev.created_at,
         categories=categories,
     )
 
@@ -132,6 +140,7 @@ def get_public_published_menu(slug: str, session: Session = Depends(get_db_sessi
 @router.get("/{slug}/menu/items", response_model=list[PublicMenuItemResponse])
 def search_public_items(
     slug: str,
+    menu_id: uuid.UUID | None = Query(default=None),
     q: str | None = Query(default=None, min_length=1, max_length=100),
     dietary_type: DietaryType | None = Query(default=None),
     category: str | None = Query(default=None, min_length=1, max_length=100),
@@ -139,7 +148,7 @@ def search_public_items(
     offset: int = Query(default=0, ge=0),
     session: Session = Depends(get_db_session),
 ):
-    _, _, snapshot = _get_published_restaurant_and_menu(slug, session)
+    _, _, _, snapshot = _get_published_restaurant_and_menu(slug, session, menu_id=menu_id)
     results: list[PublicMenuItemResponse] = []
     q_lower = q.strip().lower() if q else None
     cat_lower = category.strip().lower() if category else None

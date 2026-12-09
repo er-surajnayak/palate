@@ -1682,6 +1682,13 @@ export interface components {
             menu_name: string;
             /** Currency */
             currency: string;
+            /**
+             * Revision Number
+             * @default 1
+             */
+            revision_number: number;
+            /** Published At */
+            published_at?: string | null;
             /** Categories */
             categories?: components["schemas"]["PublicCategoryResponse"][];
         };
@@ -3383,7 +3390,9 @@ export interface operations {
     };
     get_public_published_menu_api_v1_public_restaurants__slug__menu_get: {
         parameters: {
-            query?: never;
+            query?: {
+                menu_id?: string | null;
+            };
             header?: never;
             path: {
                 slug: string;
@@ -3415,6 +3424,7 @@ export interface operations {
     search_public_items_api_v1_public_restaurants__slug__menu_items_get: {
         parameters: {
             query?: {
+                menu_id?: string | null;
                 q?: string | null;
                 dietary_type?: components["schemas"]["DietaryType"] | null;
                 category?: string | null;

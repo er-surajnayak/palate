@@ -115,6 +115,11 @@ def test_live_supabase_auth_refresh_logout_and_jwks():
         assert str(refreshed_claims.user_id) == user_id
 
         auth_client.sign_out(new_access_token)
+
+        # Refresh token must be rejected after logout
+        from backend.app.auth.supabase_auth_client import AuthClientError
+        with pytest.raises(AuthClientError):
+            auth_client.refresh_session(refresh_token)
     finally:
         _delete_temp_user(user_id)
 
@@ -212,6 +217,21 @@ def test_live_end_to_end_onboarding_ingestion_isolation_and_public_menu():
 
         # Tenant isolation: User B cannot view User A's restaurant
         assert client.get(f"/api/v1/restaurants/{created_restaurant_id}", headers=headers_b).status_code in (403, 404)
+
+        # Direct Supabase PostgREST anonymous & authenticated cross-tenant access must be blocked by RLS
+        anon_rest = httpx.get(
+            f"{base}/rest/v1/restaurants?id=eq.{created_restaurant_id}",
+            headers={"apikey": SUPABASE_ANON_KEY, "Authorization": f"Bearer {SUPABASE_ANON_KEY}"},
+            timeout=15.0,
+        )
+        assert anon_rest.status_code in (401, 403) or anon_rest.json() == []
+
+        auth_b_rest = httpx.get(
+            f"{base}/rest/v1/restaurants?id=eq.{created_restaurant_id}",
+            headers={"apikey": SUPABASE_ANON_KEY, "Authorization": f"Bearer {tok_b}"},
+            timeout=15.0,
+        )
+        assert auth_b_rest.status_code in (401, 403) or auth_b_rest.json() == []
 
         m_resp = client.post(
             f"/api/v1/restaurants/{created_restaurant_id}/menus",

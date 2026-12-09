@@ -262,4 +262,6 @@ class PublicMenuResponse(BaseModel):
     menu_id: uuid.UUID
     menu_name: str
     currency: str
+    revision_number: int = 1
+    published_at: datetime | None = None
     categories: list[PublicCategoryResponse] = Field(default_factory=list)

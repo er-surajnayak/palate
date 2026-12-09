@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint"
   },
@@ -12,18 +12,25 @@
     "@carbon/icons-react": "^11.93.0",
     "@carbon/react": "^1.122.1",
     "@hookform/resolvers": "^7.0.12",
+    "@serwist/next": "^9.6.0",
     "@supabase/supabase-js": "^2.120.0",
     "@tanstack/react-query": "^5.108.7",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "framer-motion": "^15.0.2",
+    "lucide-react": "^1.89.0",
     "next": "16.5.1",
     "qrcode": "^1.5.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-hook-form": "^7.93.0",
     "sass": "^1.108.2",
+    "tailwind-merge": "^3.7.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^20",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
@@ -31,6 +38,8 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "openapi-typescript": "^7.13.0",
+    "serwist": "^9.6.0",
+    "tailwindcss": "^4.3.5",
     "typescript": "^5"
   }
 }

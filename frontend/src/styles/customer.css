@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+:root {
+  --palate-bg: #FAF7F2;
+  --palate-surface: #FFFFFF;
+  --palate-surface-muted: #F2ECE2;
+  --palate-ink: #1B1917;
+  --palate-ink-muted: #665E57;
+  --palate-accent: #B85424;
+  --palate-accent-ink: #FFFFFF;
+  --palate-border: #E5DDD0;
+  --palate-veg: #1E7A46;
+  --palate-nonveg: #B8332A;
+  --palate-egg: #B87414;
+}
+
+.dark {
+  --palate-bg: #141210;
+  --palate-surface: #1E1B18;
+  --palate-surface-muted: #282420;
+  --palate-ink: #F5F0E8;
+  --palate-ink-muted: #A99F96;
+  --palate-accent: #E07A47;
+  --palate-accent-ink: #141210;
+  --palate-border: #332D27;
+  --palate-veg: #48BB78;
+  --palate-nonveg: #F56565;
+  --palate-egg: #ECC94B;
+}
+
+html,
+body {
+  background-color: var(--palate-bg);
+  color: var(--palate-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+.safe-pb {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+.safe-pt {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

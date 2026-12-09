@@ -1,18 +1,35 @@
-import type { Metadata } from 'next';
-import '@carbon/styles/css/styles.css';
-import '@/styles/globals.scss';
-import { Providers } from '@/components/Providers';
+import type { Metadata, Viewport } from 'next';
+import { QueryProvider } from '@/components/QueryProvider';
 
 export const metadata: Metadata = {
-  title: 'Palate — Restaurant Management Dashboard',
-  description: 'Palate by NayakLabs — AI-powered menu ingestion & management platform',
+  title: 'Palate — Digital Dining Platform',
+  description: 'Palate by NayakLabs — AI-powered menu ingestion, management, and mobile dining experience',
+  manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'Palate',
+  },
+  icons: {
+    apple: '/icons/apple-touch-icon.png',
+  },
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#FAF7F2' },
+    { media: '(prefers-color-scheme: dark)', color: '#141210' },
+  ],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <body>
-        <Providers>{children}</Providers>
+        <QueryProvider>{children}</QueryProvider>
       </body>
     </html>
   );
