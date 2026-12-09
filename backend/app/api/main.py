@@ -123,6 +123,10 @@ def create_app(
         request.state.request_id = req_id
         response = await call_next(request)
         response.headers["X-Request-ID"] = req_id
+        path = request.url.path
+        if path.startswith("/api/v1/public/restaurants/") and "/conversations" in path:
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["Referrer-Policy"] = "no-referrer"
         return response
 
     @app.exception_handler(HTTPException)

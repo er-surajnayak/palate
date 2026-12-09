@@ -67,14 +67,15 @@ def _get_provider(request: Request) -> IntelligenceProvider:
         ) from exc
 
 
-def _enforce_chat_rate_limit(request: Request, session_token: str) -> None:
+def _enforce_chat_rate_limit(request: Request, session_token: str | None = None) -> None:
     limiter = getattr(request.app.state, "chat_rate_limiter", None)
     if limiter is None:
         return
     client_ip = request.client.host if request.client else "unknown"
     try:
         limiter.check(f"chat:ip:{client_ip}")
-        limiter.check(f"chat:sess:{session_token}")
+        if session_token is not None:
+            limiter.check(f"chat:sess:{session_token}")
     except HTTPException:
         raise
     except Exception as exc:
@@ -84,9 +85,11 @@ def _enforce_chat_rate_limit(request: Request, session_token: str) -> None:
 @router.post("/{slug}/conversations", response_model=ConversationSessionResponse, status_code=status.HTTP_201_CREATED)
 def create_conversation_session(
     slug: str,
+    request: Request,
     body: CreateConversationRequest | None = None,
     session: Session = Depends(get_db_session),
 ):
+    _enforce_chat_rate_limit(request)
     svc = ConversationalIntelligenceService(session)
     req = body or CreateConversationRequest()
     try:
@@ -111,8 +114,10 @@ def create_conversation_session(
 def get_conversation_session(
     slug: str,
     session_token: str,
+    request: Request,
     session: Session = Depends(get_db_session),
 ):
+    _enforce_chat_rate_limit(request, session_token)
     svc = ConversationalIntelligenceService(session)
     try:
         conv = svc.get_session(slug=slug, session_token=session_token)
@@ -195,9 +200,11 @@ def stream_conversation_message(
 def reset_or_end_conversation(
     slug: str,
     session_token: str,
+    request: Request,
     end: bool = Query(default=False),
     session: Session = Depends(get_db_session),
 ):
+    _enforce_chat_rate_limit(request, session_token)
     svc = ConversationalIntelligenceService(session)
     try:
         conv = svc.reset_or_end_session(slug=slug, session_token=session_token, end=end)
