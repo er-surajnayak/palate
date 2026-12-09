@@ -62,7 +62,7 @@ export function RecommendationCardItem({
             )}
           </div>
           <h4 className="text-sm font-semibold text-[var(--palate-ink)] leading-snug">
-            {card.quantity > 1 ? `${card.quantity}× ` : ''}
+            {(card.quantity ?? 1) > 1 ? `${card.quantity}× ` : ''}
             {card.name}
           </h4>
           <p className="text-[11px] text-[var(--palate-ink-muted)]">
@@ -170,7 +170,7 @@ export function DishComparisonCardView({
               <button
                 type="button"
                 onClick={() => onOpenDish(item.item_id)}
-                className="flex-1 rounded-lg border border-[var(--palate-border)] py-1.5 text-xs font-medium text-[var(--palate-ink)] hover:border-[var(--palate-accent)]"
+                className="flex-1 min-h-[34px] rounded-lg border border-[var(--palate-border)] py-1.5 text-xs font-medium text-[var(--palate-ink)] hover:border-[var(--palate-accent)]"
               >
                 Inspect
               </button>
@@ -178,7 +178,7 @@ export function DishComparisonCardView({
                 type="button"
                 disabled={item.availability === 'unavailable'}
                 onClick={() => onAddRecommendation(item)}
-                className="flex-1 rounded-lg bg-[var(--palate-accent)] py-1.5 text-xs font-semibold text-[var(--palate-accent-ink)] disabled:opacity-45"
+                className="flex-1 min-h-[34px] rounded-lg bg-[var(--palate-accent)] py-1.5 text-xs font-semibold text-[var(--palate-accent-ink)] disabled:opacity-45"
               >
                 + Shortlist
               </button>
@@ -226,11 +226,11 @@ export function MealCombinationCardView({
             key={`${it.item_id}:${idx}`}
             type="button"
             onClick={() => onOpenDish(it.item_id)}
-            className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-[var(--palate-surface-muted)]/60"
+            className="flex w-full min-h-[40px] items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-[var(--palate-surface-muted)]/60"
           >
             <span className="min-w-0 flex-1 truncate">
               <span className="font-medium text-[var(--palate-ink)]">
-                {it.quantity > 1 ? `${it.quantity}× ` : ''}
+                {(it.quantity ?? 1) > 1 ? `${it.quantity}× ` : ''}
                 {it.name}
               </span>
               {it.assigned_diner && (
@@ -294,15 +294,16 @@ export function ActivePreferencesBar({
   if (!preferences) return null;
 
   const chips: Array<{ label: string; clearPrompt?: string }> = [];
-  if (preferences.group_size > 1) {
+  const groupSize = preferences.group_size ?? 1;
+  if (groupSize > 1) {
     const vegCount = (preferences.diners ?? []).filter((d) =>
       (d.dietary_types ?? []).includes('veg')
     ).length;
     chips.push({
       label:
         vegCount > 0
-          ? `${preferences.group_size} diners · ${vegCount} veg`
-          : `${preferences.group_size} diners`,
+          ? `${groupSize} diners · ${vegCount} veg`
+          : `${groupSize} diners`,
       clearPrompt: 'Just for 1 person instead',
     });
   } else if ((preferences.diners ?? []).length > 0 && (preferences.diners![0].dietary_types?.length ?? 0) > 0) {
