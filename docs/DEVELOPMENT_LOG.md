@@ -569,3 +569,53 @@ Executed `.venv/bin/pytest -v` (with mocked Gemini extractor responses):
 1. Run live Phase 1 extraction on Cafe Stories and refine extraction prompts/schema edge cases if any real-world formatting quirks appear.
 2. Begin Phase 2: PostgreSQL + JSONB persistence layer and FastAPI endpoints for menu retrieval and review workflows.
 3. Begin Phase 3: Next.js, TypeScript, Tailwind CSS, shadcn/ui, and Serwist mobile-first PWA frontend.
+
+---
+
+## Phase 4B — Production Conversational AI Backend (2026-12-09)
+
+### Implemented Features & Modules
+
+- **Production Intelligence Engine (`backend/app/services/intelligence/`):**
+  - Promoted Phase 4A.1 **Architecture D (`adaptive_hybrid`)** into production with zero dependency on `experiments/`, retaining `hybrid` as a configurable alternative via `PALATE_AI_ARCHITECTURE`.
+  - `schemas.py`: Production typed contracts (`DinerProfile`, `DiningPreferences`, `ExtractedTurnIntent`, `LLMSelectionProposal`, `LLMRecommendationDraft`, `RecommendationCard`, `DishComparisonCard`, `MealCombinationCard`, `BudgetSummaryCard`, `IntelligenceTelemetry`, `ConversationalTurnResponse`).
+  - `provider.py`: `IntelligenceProvider` protocol + `GeminiIntelligenceProvider` (`gemini-2.5-flash` and `gemini-embedding-001`, bounded retries, SHA-256 disk caching in `.cache/intelligence`).
+  - `context.py`: Multi-turn `merge_turn_preferences()` retaining group size, individual diner profiles, budget, exclusions, and allergens across turns plus `replace_item` handling.
+  - `retrieval.py`: `compute_semantic_fingerprint()` (excluding price and availability), incremental PostgreSQL `sync_menu_embeddings()`, `filter_eligible_items()`, lexical scoring, and `retrieve_candidates()` with graceful lexical fallback when embeddings are unavailable or rate-limited.
+  - `optimizer.py`: Bounded deterministic `optimize_group_meal()` assigning dishes to individual diners with dietary coverage, meal composition preferences, and explicit partial-match notes.
+  - `validator.py`: Authoritative deterministic safety & pricing validation enforcing published IDs, variants, add-on/combo bounds and duplicates, component-level dietary and allergen checks, individual diner dietary matching (allowing unrestricted/veg items for non-veg diners), explicit exclusions, strict-budget unknown-price rejection, availability warnings, and independent final audit.
+  - `composer.py`: Grounded waiter-style reply generation (`compose_grounded_reply`) with factual lines derived from validated menu records and unsafe allergen-claim sanitization on LLM `waiter_note`.
+  - `service.py`: `ConversationalIntelligenceService` with anonymous session lifecycle, prompt-injection prechecks, compact menu context (`addon_groups`, `combo_components`, `ingredients`, `description`, allergen status), and active published revision recheck before returning responses.
+- **Database Persistence & RLS (`alembic/versions/0003_phase4b_conversations_and_embeddings.py`):**
+  - Added `conversation_sessions` and `menu_item_embeddings` tables (`0003_phase4b_ai`).
+  - Applied migration to local `palate_dev`, local `palate_test`, and hosted Supabase PostgreSQL (`make cloud-migrate`), with Row-Level Security (`RLS: True`) verified on all 12 public tables.
+- **Public Conversational API (`backend/app/api/routers/conversations.py`, wired in `backend/app/api/main.py`):**
+  - `POST /api/v1/public/restaurants/{slug}/conversations`
+  - `GET /api/v1/public/restaurants/{slug}/conversations/{session_token}`
+  - `POST /api/v1/public/restaurants/{slug}/conversations/{session_token}/messages`
+  - `POST /api/v1/public/restaurants/{slug}/conversations/{session_token}/messages/stream` (SSE emitting `event: validated_response` and `event: done` only after deterministic validation)
+  - `DELETE /api/v1/public/restaurants/{slug}/conversations/{session_token}`
+  - IP + session sliding-window rate limiting (`PALATE_RATE_LIMIT_CHAT_PER_MIN=30`).
+- **OpenAPI & TypeScript Contracts:**
+  - Regenerated `frontend/openapi.json` and `frontend/src/lib/api-types.ts`; verified `npm run lint` (0 errors, 1 pre-existing `<img>` warning in `qr/page.tsx`) and `npm run build`. Customer frontend UI remains disconnected pending Phase 4C.
+- **CLI Automation (`Makefile`, `experiments/phase4b_live_eval.py`):**
+  - Added `make ai-backend-test`, `make ai-sync-embeddings`, `make ai-chat-smoke`, `make ai-eval-resume`, and `make ai-e2e-eval`.
+- **Architecture Documentation:**
+  - Added `docs/phase4b-ai-architecture.md`.
+
+### Actual Test & Evaluation Results
+
+- **Full Local + PostgreSQL Integration Suite (`make test-integration`):**
+  - **62 passed, 4 skipped** (`test_supabase_live.py` skipped without `RUN_CLOUD_TESTS=1`), including all 5 new integration tests in `tests/test_phase4b_conversations.py`.
+- **Live Hosted Supabase Suite (`make cloud-test`):**
+  - **4 passed** (`test_hosted_postgres_migrations_and_rls` verifying `0003_phase4b_ai` + RLS on >= 12 tables, `test_live_supabase_auth_refresh_logout_and_jwks`, `test_live_supabase_private_storage_roundtrip`, `test_live_end_to_end_onboarding_ingestion_isolation_and_public_menu`).
+- **Live Gemini 2.5 Flash Cafe Stories Evaluation (`make ai-chat-smoke`, `cafe-stories-dev`, 273 items):**
+  - Report saved at `datasets/processed/cafe-stories/phase4b_evaluation_report.json`.
+  - **4/4 turns completed**, **0 final violations**, **SSE stream verified**.
+  - Cold-cache turn latencies: `2459.42 ms`, `2466.13 ms`, `2566.51 ms`, `2319.5 ms`.
+  - Warm-cache repeat latency: `78.12 ms` (`cache_hits=2`, `llm_attempts=0`).
+
+### Known Limitations & Next Steps
+
+- **Gemini Free-Tier Embedding Quota:** `make ai-sync-embeddings` hit the `gemini-embedding-001` free-tier daily quota (`1000` embed requests/day, `429 RESOURCE_EXHAUSTED`). `ConversationalIntelligenceService` gracefully fell back to lexical retrieval during `make ai-chat-smoke` without error; re-run `make ai-sync-embeddings` once daily embedding quota resets to populate `menu_item_embeddings` for `cafe-stories-dev`.
+- **Next Phase (Phase 4C):** Connect the customer-facing `/m/[slug]` Ask Palate UI to the Phase 4B public conversational API and SSE endpoint.

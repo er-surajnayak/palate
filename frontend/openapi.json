@@ -2558,6 +2558,296 @@
           }
         }
       }
+    },
+    "/api/v1/public/restaurants/{slug}/conversations": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "summary": "Create Conversation Session",
+        "operationId": "create_conversation_session_api_v1_public_restaurants__slug__conversations_post",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CreateConversationRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationSessionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/public/restaurants/{slug}/conversations/{session_token}": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "summary": "Get Conversation Session",
+        "operationId": "get_conversation_session_api_v1_public_restaurants__slug__conversations__session_token__get",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationSessionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "conversations"
+        ],
+        "summary": "Reset Or End Conversation",
+        "operationId": "reset_or_end_conversation_api_v1_public_restaurants__slug__conversations__session_token__delete",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Token"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationSessionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/public/restaurants/{slug}/conversations/{session_token}/messages": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "summary": "Send Conversation Message",
+        "operationId": "send_conversation_message_api_v1_public_restaurants__slug__conversations__session_token__messages_post",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendConversationMessageRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationalTurnResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/public/restaurants/{slug}/conversations/{session_token}/messages/stream": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "summary": "Stream Conversation Message",
+        "description": "SSE stream emitting ONLY deterministically validated recommendations (never raw LLM tokens).",
+        "operationId": "stream_conversation_message_api_v1_public_restaurants__slug__conversations__session_token__messages_stream_post",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendConversationMessageRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3035,6 +3325,63 @@
         ],
         "title": "Body_create_ingestion_job_api_v1_restaurants__restaurant_id__menus__menu_id__ingestion_jobs_post"
       },
+      "BudgetSummaryCard": {
+        "properties": {
+          "budget_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Minor"
+          },
+          "budget_display": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Display"
+          },
+          "estimated_total_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Total Minor"
+          },
+          "estimated_total_display": {
+            "type": "string",
+            "title": "Estimated Total Display"
+          },
+          "within_budget": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Within Budget"
+          }
+        },
+        "type": "object",
+        "required": [
+          "estimated_total_display"
+        ],
+        "title": "BudgetSummaryCard"
+      },
       "ChangeApplicationResult": {
         "properties": {
           "success": {
@@ -3432,6 +3779,248 @@
         "title": "ComboOption",
         "description": "A selectable choice inside a combo component group (e.g., Rice vs Noodles, Milkshake flavour)."
       },
+      "ComboSelectionKV": {
+        "properties": {
+          "group_id": {
+            "type": "string",
+            "title": "Group Id"
+          },
+          "option_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Option Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "group_id"
+        ],
+        "title": "ComboSelectionKV"
+      },
+      "ConversationSessionResponse": {
+        "properties": {
+          "session_token": {
+            "type": "string",
+            "title": "Session Token"
+          },
+          "restaurant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Restaurant Id"
+          },
+          "menu_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Id"
+          },
+          "published_revision_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Revision Number"
+          },
+          "table_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Table Number"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/DiningPreferences"
+          },
+          "messages": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Messages"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_token",
+          "restaurant_id",
+          "menu_id",
+          "status",
+          "preferences",
+          "created_at",
+          "expires_at"
+        ],
+        "title": "ConversationSessionResponse"
+      },
+      "ConversationalTurnResponse": {
+        "properties": {
+          "session_token": {
+            "type": "string",
+            "title": "Session Token"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "clarification",
+              "refusal"
+            ],
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "recommendations": {
+            "items": {
+              "$ref": "#/components/schemas/RecommendationCard"
+            },
+            "type": "array",
+            "title": "Recommendations"
+          },
+          "comparison": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DishComparisonCard"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "meal_combination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MealCombinationCard"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "budget_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetSummaryCard"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "clarification_options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Clarification Options"
+          },
+          "safety_warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Safety Warnings"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/DiningPreferences"
+          },
+          "menu_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Id"
+          },
+          "revision_number": {
+            "type": "integer",
+            "title": "Revision Number"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "telemetry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntelligenceTelemetry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_token",
+          "status",
+          "message",
+          "preferences",
+          "menu_id",
+          "revision_number"
+        ],
+        "title": "ConversationalTurnResponse"
+      },
+      "CreateConversationRequest": {
+        "properties": {
+          "menu_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Menu Id"
+          },
+          "table_number": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Table Number"
+          }
+        },
+        "type": "object",
+        "title": "CreateConversationRequest"
+      },
       "CreateItemOp": {
         "properties": {
           "op_type": {
@@ -3502,6 +4091,142 @@
           "unknown"
         ],
         "title": "DietaryType"
+      },
+      "DinerProfile": {
+        "properties": {
+          "diner_label": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Diner Label",
+            "default": "Diner 1"
+          },
+          "dietary_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Dietary Types"
+          },
+          "allergens_to_avoid": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Allergens To Avoid"
+          },
+          "exclusions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Exclusions"
+          }
+        },
+        "type": "object",
+        "title": "DinerProfile",
+        "description": "Dietary and allergy restrictions assigned to an individual diner."
+      },
+      "DiningPreferences": {
+        "properties": {
+          "group_size": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Group Size",
+            "default": 1
+          },
+          "diners": {
+            "items": {
+              "$ref": "#/components/schemas/DinerProfile"
+            },
+            "type": "array",
+            "title": "Diners"
+          },
+          "budget_minor": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Minor"
+          },
+          "budget_scope": {
+            "type": "string",
+            "enum": [
+              "total",
+              "per_person"
+            ],
+            "title": "Budget Scope",
+            "default": "total"
+          },
+          "exclusions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Exclusions"
+          },
+          "allergens_to_avoid": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Allergens To Avoid"
+          },
+          "taste_preferences": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Taste Preferences"
+          },
+          "preferred_categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Preferred Categories"
+          },
+          "meal_composition": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Meal Composition"
+          },
+          "require_confirmed_available": {
+            "type": "boolean",
+            "title": "Require Confirmed Available",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "DiningPreferences",
+        "description": "Persistent structured dining constraints retained across conversation turns."
+      },
+      "DishComparisonCard": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RecommendationCard"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "title": "DishComparisonCard"
       },
       "DuplicateCandidate": {
         "properties": {
@@ -3931,6 +4656,73 @@
         ],
         "title": "IngestionMode"
       },
+      "IntelligenceTelemetry": {
+        "properties": {
+          "architecture": {
+            "type": "string",
+            "title": "Architecture"
+          },
+          "strategy_used": {
+            "type": "string",
+            "title": "Strategy Used"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "title": "Input Tokens",
+            "default": 0
+          },
+          "output_tokens": {
+            "type": "integer",
+            "title": "Output Tokens",
+            "default": 0
+          },
+          "latency_ms": {
+            "type": "number",
+            "title": "Latency Ms",
+            "default": 0.0
+          },
+          "retrieval_latency_ms": {
+            "type": "number",
+            "title": "Retrieval Latency Ms",
+            "default": 0.0
+          },
+          "embedding_calls": {
+            "type": "integer",
+            "title": "Embedding Calls",
+            "default": 0
+          },
+          "cache_hits": {
+            "type": "integer",
+            "title": "Cache Hits",
+            "default": 0
+          },
+          "llm_attempts": {
+            "type": "integer",
+            "title": "Llm Attempts",
+            "default": 0
+          },
+          "raw_violations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Raw Violations"
+          },
+          "final_violations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Final Violations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "architecture",
+          "strategy_used"
+        ],
+        "title": "IntelligenceTelemetry"
+      },
       "LoginRequest": {
         "properties": {
           "email": {
@@ -4026,6 +4818,58 @@
           "operations"
         ],
         "title": "ManualUpdateRequest"
+      },
+      "MealCombinationCard": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RecommendationCard"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Minor"
+          },
+          "total_display": {
+            "type": "string",
+            "title": "Total Display"
+          },
+          "is_partial_match": {
+            "type": "boolean",
+            "title": "Is Partial Match",
+            "default": false
+          },
+          "partial_match_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partial Match Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "total_display"
+        ],
+        "title": "MealCombinationCard"
       },
       "MembershipResponse": {
         "properties": {
@@ -5210,6 +6054,149 @@
         ],
         "title": "PublicSubcategoryResponse"
       },
+      "RecommendationCard": {
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "title": "Item Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "subcategory": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subcategory"
+          },
+          "variant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Id"
+          },
+          "variant_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Label"
+          },
+          "addon_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Addon Ids"
+          },
+          "addon_labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Addon Labels"
+          },
+          "combo_selections": {
+            "items": {
+              "$ref": "#/components/schemas/ComboSelectionKV"
+            },
+            "type": "array",
+            "title": "Combo Selections"
+          },
+          "combo_labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Combo Labels"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity",
+            "default": 1
+          },
+          "unit_price_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price Minor"
+          },
+          "price_display": {
+            "type": "string",
+            "title": "Price Display"
+          },
+          "dietary_type": {
+            "type": "string",
+            "title": "Dietary Type"
+          },
+          "availability": {
+            "type": "string",
+            "title": "Availability"
+          },
+          "allergen_status": {
+            "type": "string",
+            "title": "Allergen Status"
+          },
+          "declared_allergens": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Declared Allergens"
+          },
+          "assigned_diner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned Diner"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "name",
+          "category",
+          "price_display",
+          "dietary_type",
+          "availability",
+          "allergen_status"
+        ],
+        "title": "RecommendationCard"
+      },
       "RecoverPasswordRequest": {
         "properties": {
           "email": {
@@ -5795,6 +6782,21 @@
           "updates"
         ],
         "title": "ScopedAvailabilityPublishRequest"
+      },
+      "SendConversationMessageRequest": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "maxLength": 600,
+            "minLength": 1,
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "SendConversationMessageRequest"
       },
       "SignUpRequest": {
         "properties": {

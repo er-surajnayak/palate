@@ -13,7 +13,15 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from backend.app.api.rate_limit import SlidingWindowRateLimiter
-from backend.app.api.routers import auth, changesets, ingestion, menus, public, restaurants
+from backend.app.api.routers import (
+    auth,
+    changesets,
+    conversations,
+    ingestion,
+    menus,
+    public,
+    restaurants,
+)
 from backend.app.api.schemas import ErrorResponse, HealthResponse
 from backend.app.auth.dev_auth import DevAuthManager
 from backend.app.auth.jwt_verifier import SupabaseJWKSValidator, TokenVerifier
@@ -33,6 +41,7 @@ def create_app(
     auth_client: AuthProviderClient | None = None,
     object_storage: ObjectStorage | None = None,
     session_factory=None,
+    intelligence_provider=None,
 ) -> FastAPI:
     cfg = settings or get_settings()
 
@@ -58,6 +67,10 @@ def create_app(
     app.state.ingest_rate_limiter = SlidingWindowRateLimiter(
         max_requests=cfg.palate_rate_limit_ingest_per_min, window_seconds=60
     )
+    app.state.chat_rate_limiter = SlidingWindowRateLimiter(
+        max_requests=cfg.palate_rate_limit_chat_per_min, window_seconds=60
+    )
+    app.state.intelligence_provider = intelligence_provider
 
     app.state.dev_auth_manager = None
     if token_verifier is not None:
@@ -227,6 +240,7 @@ def create_app(
     app.include_router(ingestion.router, prefix=api_v1_prefix)
     app.include_router(changesets.router, prefix=api_v1_prefix)
     app.include_router(public.router, prefix=api_v1_prefix)
+    app.include_router(conversations.router, prefix=api_v1_prefix)
 
     return app
 

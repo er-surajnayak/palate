@@ -1,4 +1,4 @@
-.PHONY: setup db-start db-stop db-check migrate api worker frontend-setup frontend frontend-build frontend-lint frontend-test dev mobile-preview pwa-https-preview test test-api test-integration check evaluate auth-check storage-check status supabase-check supabase-setup cloud-migrate cloud-test cloud-status ai-eval-setup ai-eval-smoke ai-eval-full-context ai-eval-structured ai-eval-hybrid ai-eval-adaptive ai-eval-all ai-eval-report
+.PHONY: setup db-start db-stop db-check migrate api worker frontend-setup frontend frontend-build frontend-lint frontend-test dev mobile-preview pwa-https-preview test test-api test-integration check evaluate auth-check storage-check status supabase-check supabase-setup cloud-migrate cloud-test cloud-status ai-eval-setup ai-eval-smoke ai-eval-full-context ai-eval-structured ai-eval-hybrid ai-eval-adaptive ai-eval-all ai-eval-report ai-backend-test ai-chat-smoke ai-sync-embeddings ai-eval-resume ai-e2e-eval
 
 PYTHON := .venv/bin/python
 PYTEST := .venv/bin/pytest
@@ -161,3 +161,17 @@ ai-eval-all:
 
 ai-eval-report:
 	@$(PYTHON) -m experiments.phase4a.runner --report
+
+ai-backend-test:
+	@$(PYTEST) -v tests/test_phase4b_conversations.py
+
+ai-sync-embeddings:
+	@$(PYTHON) -m experiments.phase4b_live_eval --slug cafe-stories-dev --sync-embeddings
+
+ai-chat-smoke:
+	@$(PYTHON) -m experiments.phase4b_live_eval --slug cafe-stories-dev --live-chat
+
+ai-eval-resume:
+	@$(PYTHON) -m experiments.phase4a.runner --arch adaptive_hybrid --limit 10
+
+ai-e2e-eval: ai-backend-test ai-sync-embeddings ai-chat-smoke

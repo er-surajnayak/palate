@@ -1,0 +1,219 @@
+"""Unauthenticated public conversational AI endpoints for anonymous customer sessions."""
+
+from __future__ import annotations
+
+from datetime import datetime
+import json
+from typing import Iterator
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from backend.app.auth.dependencies import get_db_session
+from backend.app.services.intelligence.provider import GeminiIntelligenceProvider, IntelligenceProvider, ProviderUnavailableError
+from backend.app.services.intelligence.schemas import ConversationalTurnResponse, DiningPreferences
+from backend.app.services.intelligence.service import (
+    ConversationalIntelligenceService,
+    SessionExpiredError,
+    SessionNotFoundError,
+)
+
+router = APIRouter(prefix="/public/restaurants", tags=["conversations"])
+
+
+class CreateConversationRequest(BaseModel):
+    menu_id: uuid.UUID | None = None
+    table_number: str | None = Field(default=None, max_length=32)
+
+
+class ConversationSessionResponse(BaseModel):
+    session_token: str
+    restaurant_id: uuid.UUID
+    menu_id: uuid.UUID
+    published_revision_number: int | None = None
+    table_number: str | None = None
+    status: str
+    preferences: DiningPreferences
+    messages: list[dict] = Field(default_factory=list)
+    created_at: datetime
+    expires_at: datetime
+
+
+class SendConversationMessageRequest(BaseModel):
+    message: str = Field(..., min_length=1, max_length=600)
+
+
+def _get_provider(request: Request) -> IntelligenceProvider:
+    injected = getattr(request.app.state, "intelligence_provider", None)
+    if injected is not None:
+        return injected
+    cfg = request.app.state.settings
+    try:
+        provider = GeminiIntelligenceProvider(
+            api_key=cfg.gemini_api_key,
+            model_name=cfg.gemini_model,
+            cache_dir=cfg.palate_cache_dir / "intelligence",
+            max_retries=min(cfg.palate_max_retries, 3),
+        )
+        request.app.state.intelligence_provider = provider
+        return provider
+    except ProviderUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Conversational AI service is temporarily unavailable.",
+        ) from exc
+
+
+def _enforce_chat_rate_limit(request: Request, session_token: str) -> None:
+    limiter = getattr(request.app.state, "chat_rate_limiter", None)
+    if limiter is None:
+        return
+    client_ip = request.client.host if request.client else "unknown"
+    try:
+        limiter.check(f"chat:ip:{client_ip}")
+        limiter.check(f"chat:sess:{session_token}")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
+
+
+@router.post("/{slug}/conversations", response_model=ConversationSessionResponse, status_code=status.HTTP_201_CREATED)
+def create_conversation_session(
+    slug: str,
+    body: CreateConversationRequest | None = None,
+    session: Session = Depends(get_db_session),
+):
+    svc = ConversationalIntelligenceService(session)
+    req = body or CreateConversationRequest()
+    try:
+        conv = svc.create_session(slug=slug, menu_id=req.menu_id, table_number=req.table_number)
+    except SessionNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return ConversationSessionResponse(
+        session_token=conv.session_token,
+        restaurant_id=conv.restaurant_id,
+        menu_id=conv.menu_id,
+        published_revision_number=conv.published_revision_number,
+        table_number=conv.table_number,
+        status=conv.status,
+        preferences=DiningPreferences.model_validate(conv.preferences or {}),
+        messages=list(conv.messages or []),
+        created_at=conv.created_at,
+        expires_at=conv.expires_at,
+    )
+
+
+@router.get("/{slug}/conversations/{session_token}", response_model=ConversationSessionResponse)
+def get_conversation_session(
+    slug: str,
+    session_token: str,
+    session: Session = Depends(get_db_session),
+):
+    svc = ConversationalIntelligenceService(session)
+    try:
+        conv = svc.get_session(slug=slug, session_token=session_token)
+    except SessionNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except SessionExpiredError as exc:
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail=str(exc)) from exc
+    return ConversationSessionResponse(
+        session_token=conv.session_token,
+        restaurant_id=conv.restaurant_id,
+        menu_id=conv.menu_id,
+        published_revision_number=conv.published_revision_number,
+        table_number=conv.table_number,
+        status=conv.status,
+        preferences=DiningPreferences.model_validate(conv.preferences or {}),
+        messages=list(conv.messages or []),
+        created_at=conv.created_at,
+        expires_at=conv.expires_at,
+    )
+
+
+@router.post("/{slug}/conversations/{session_token}/messages", response_model=ConversationalTurnResponse)
+def send_conversation_message(
+    slug: str,
+    session_token: str,
+    body: SendConversationMessageRequest,
+    request: Request,
+    session: Session = Depends(get_db_session),
+):
+    _enforce_chat_rate_limit(request, session_token)
+    provider = _get_provider(request)
+    svc = ConversationalIntelligenceService(session, provider=provider)
+    arch = request.app.state.settings.palate_ai_architecture
+    try:
+        return svc.send_message(slug=slug, session_token=session_token, message_text=body.message, architecture=arch)
+    except SessionNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except SessionExpiredError as exc:
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail=str(exc)) from exc
+    except ProviderUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Conversational AI provider is temporarily unavailable. Please browse the menu directly.",
+        ) from exc
+
+
+@router.post("/{slug}/conversations/{session_token}/messages/stream")
+def stream_conversation_message(
+    slug: str,
+    session_token: str,
+    body: SendConversationMessageRequest,
+    request: Request,
+    session: Session = Depends(get_db_session),
+):
+    """SSE stream emitting ONLY deterministically validated recommendations (never raw LLM tokens)."""
+    _enforce_chat_rate_limit(request, session_token)
+    provider = _get_provider(request)
+    svc = ConversationalIntelligenceService(session, provider=provider)
+    arch = request.app.state.settings.palate_ai_architecture
+    try:
+        result = svc.send_message(slug=slug, session_token=session_token, message_text=body.message, architecture=arch)
+    except SessionNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except SessionExpiredError as exc:
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail=str(exc)) from exc
+    except ProviderUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Conversational AI provider is temporarily unavailable.",
+        ) from exc
+
+    def _event_stream() -> Iterator[str]:
+        yield f"event: validated_response\ndata: {result.model_dump_json()}\n\n"
+        yield f"event: done\ndata: {json.dumps({'status': result.status})}\n\n"
+
+    return StreamingResponse(_event_stream(), media_type="text/event-stream")
+
+
+@router.delete("/{slug}/conversations/{session_token}", response_model=ConversationSessionResponse)
+def reset_or_end_conversation(
+    slug: str,
+    session_token: str,
+    end: bool = Query(default=False),
+    session: Session = Depends(get_db_session),
+):
+    svc = ConversationalIntelligenceService(session)
+    try:
+        conv = svc.reset_or_end_session(slug=slug, session_token=session_token, end=end)
+    except SessionNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except SessionExpiredError as exc:
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail=str(exc)) from exc
+    return ConversationSessionResponse(
+        session_token=conv.session_token,
+        restaurant_id=conv.restaurant_id,
+        menu_id=conv.menu_id,
+        published_revision_number=conv.published_revision_number,
+        table_number=conv.table_number,
+        status=conv.status,
+        preferences=DiningPreferences.model_validate(conv.preferences or {}),
+        messages=list(conv.messages or []),
+        created_at=conv.created_at,
+        expires_at=conv.expires_at,
+    )

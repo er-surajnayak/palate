@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     )
     palate_max_upload_files: int = Field(default=20, alias="PALATE_MAX_UPLOAD_FILES")
     palate_rate_limit_ingest_per_min: int = Field(default=10, alias="PALATE_RATE_LIMIT_INGEST_PER_MIN")
+    palate_rate_limit_chat_per_min: int = Field(default=30, alias="PALATE_RATE_LIMIT_CHAT_PER_MIN")
+    palate_ai_architecture: str = Field(default="adaptive_hybrid", alias="PALATE_AI_ARCHITECTURE")
 
     palate_cache_dir: Path = Field(default=Path(".cache/ingestion"), alias="PALATE_CACHE_DIR")
     palate_max_image_size_mb: int = Field(default=20, alias="PALATE_MAX_IMAGE_SIZE_MB")

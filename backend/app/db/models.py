@@ -273,3 +273,59 @@ class RestaurantMembership(Base):
     )
     role: Mapped[str] = mapped_column(String(32), nullable=False, default="staff")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
+class ConversationSession(Base):
+    """Anonymous customer conversation session scoped to a restaurant and menu."""
+
+    __tablename__ = "conversation_sessions"
+    __table_args__ = (
+        Index("ix_conv_sessions_rest_menu", "restaurant_id", "menu_id"),
+        Index("ix_conv_sessions_expires", "expires_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    session_token: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False
+    )
+    menu_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("menus.id", ondelete="CASCADE"), nullable=False
+    )
+    published_revision_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    published_revision_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    table_number: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    messages: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    preferences: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    last_recommendations: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class MenuItemEmbedding(Base):
+    """Cached dish-level semantic embedding keyed by semantic content fingerprint."""
+
+    __tablename__ = "menu_item_embeddings"
+    __table_args__ = (
+        UniqueConstraint("menu_id", "item_id", "embedding_model", name="uq_item_embedding_model"),
+        Index("ix_item_embeddings_rest_menu", "restaurant_id", "menu_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False
+    )
+    menu_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("menus.id", ondelete="CASCADE"), nullable=False
+    )
+    item_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    content_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    embedding_model: Mapped[str] = mapped_column(String(64), nullable=False)
+    vector: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )

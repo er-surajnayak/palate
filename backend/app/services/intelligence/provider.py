@@ -1,0 +1,166 @@
+"""Provider abstraction and resilient Gemini Flash implementation for conversational AI."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import hashlib
+import json
+from pathlib import Path
+import time
+from typing import Any, Protocol, Type, TypeVar
+
+from google import genai
+from google.genai import types
+from pydantic import BaseModel
+
+T = TypeVar("T", bound=BaseModel)
+
+
+class ProviderUnavailableError(RuntimeError):
+    """Raised when the AI provider is unconfigured, timed out, or exhausted retries."""
+
+
+@dataclass
+class ProviderCallResult:
+    parsed: Any
+    input_tokens: int
+    output_tokens: int
+    latency_ms: float
+    cache_hit: bool
+    attempts: int
+
+
+class IntelligenceProvider(Protocol):
+    model_name: str
+    embedding_model: str
+
+    def generate_structured(
+        self,
+        *,
+        system_instruction: str,
+        prompt: str,
+        schema: Type[T],
+        cache_namespace: str,
+        max_output_tokens: int = 1024,
+    ) -> ProviderCallResult: ...
+
+    def embed_texts(self, texts: list[str]) -> tuple[list[list[float]], float]: ...
+
+
+class GeminiIntelligenceProvider:
+    """Production Gemini provider with bounded retries, disk cache, and quota/error handling."""
+
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        model_name: str = "gemini-2.5-flash",
+        embedding_model: str = "gemini-embedding-001",
+        cache_dir: Path = Path(".cache/intelligence"),
+        max_retries: int = 2,
+        prompt_version: str = "4b-v1",
+    ) -> None:
+        if not api_key:
+            raise ProviderUnavailableError("GEMINI_API_KEY is not configured.")
+        self.model_name = model_name
+        self.embedding_model = embedding_model
+        self.cache_dir = cache_dir
+        self.max_retries = max(1, max_retries)
+        self.prompt_version = prompt_version
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self._client = genai.Client(api_key=api_key)
+
+    def _cache_file(self, namespace: str, key_text: str) -> Path:
+        digest = hashlib.sha256(f"{self.model_name}:{self.prompt_version}:{key_text}".encode("utf-8")).hexdigest()
+        return self.cache_dir / f"{namespace}_{digest}.json"
+
+    def generate_structured(
+        self,
+        *,
+        system_instruction: str,
+        prompt: str,
+        schema: Type[T],
+        cache_namespace: str,
+        max_output_tokens: int = 1024,
+    ) -> ProviderCallResult:
+        cfile = self._cache_file(cache_namespace, f"{system_instruction}\n---\n{prompt}\n---{schema.__name__}")
+        if cfile.exists():
+            cached = json.loads(cfile.read_text(encoding="utf-8"))
+            return ProviderCallResult(
+                parsed=schema.model_validate(cached["parsed"]),
+                input_tokens=cached.get("input_tokens", 0),
+                output_tokens=cached.get("output_tokens", 0),
+                latency_ms=cached.get("latency_ms", 0.0),
+                cache_hit=True,
+                attempts=0,
+            )
+
+        last_err: Exception | None = None
+        for attempt in range(1, self.max_retries + 1):
+            t0 = time.perf_counter()
+            try:
+                resp = self._client.models.generate_content(
+                    model=self.model_name,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system_instruction,
+                        response_mime_type="application/json",
+                        response_schema=schema,
+                        temperature=0.1,
+                        max_output_tokens=max_output_tokens,
+                    ),
+                )
+                latency_ms = (time.perf_counter() - t0) * 1000.0
+                if resp.parsed is not None and isinstance(resp.parsed, schema):
+                    parsed = resp.parsed
+                elif resp.text:
+                    parsed = schema.model_validate_json(resp.text)
+                else:
+                    raise ProviderUnavailableError("Empty structured response from Gemini.")
+
+                usage = getattr(resp, "usage_metadata", None)
+                in_tok = int(getattr(usage, "prompt_token_count", 0) or 0)
+                out_tok = int(getattr(usage, "candidates_token_count", 0) or 0)
+                cfile.write_text(
+                    json.dumps(
+                        {
+                            "parsed": parsed.model_dump(mode="json"),
+                            "input_tokens": in_tok,
+                            "output_tokens": out_tok,
+                            "latency_ms": round(latency_ms, 2),
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                return ProviderCallResult(
+                    parsed=parsed,
+                    input_tokens=in_tok,
+                    output_tokens=out_tok,
+                    latency_ms=latency_ms,
+                    cache_hit=False,
+                    attempts=attempt,
+                )
+            except Exception as exc:
+                last_err = exc
+                msg = str(exc).lower()
+                transient = any(k in msg for k in ("429", "rate", "quota", "503", "500", "unavailable", "timeout"))
+                if not transient or attempt == self.max_retries:
+                    raise ProviderUnavailableError(f"AI provider error: {exc}") from exc
+                time.sleep(min(1.5 ** attempt, 4.0))
+
+        raise ProviderUnavailableError(f"AI provider failed: {last_err}")
+
+    def embed_texts(self, texts: list[str]) -> tuple[list[list[float]], float]:
+        if not texts:
+            return [], 0.0
+        t0 = time.perf_counter()
+        vectors: list[list[float]] = []
+        try:
+            for start in range(0, len(texts), 50):
+                batch = texts[start : start + 50]
+                resp = self._client.models.embed_content(model=self.embedding_model, contents=batch)
+                for emb in resp.embeddings or []:
+                    vectors.append(list(emb.values or []))
+        except Exception as exc:
+            raise ProviderUnavailableError(f"Embedding provider error: {exc}") from exc
+        return vectors, (time.perf_counter() - t0) * 1000.0

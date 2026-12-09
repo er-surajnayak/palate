@@ -700,6 +700,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/restaurants/{slug}/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Conversation Session */
+        post: operations["create_conversation_session_api_v1_public_restaurants__slug__conversations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/restaurants/{slug}/conversations/{session_token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Conversation Session */
+        get: operations["get_conversation_session_api_v1_public_restaurants__slug__conversations__session_token__get"];
+        put?: never;
+        post?: never;
+        /** Reset Or End Conversation */
+        delete: operations["reset_or_end_conversation_api_v1_public_restaurants__slug__conversations__session_token__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/restaurants/{slug}/conversations/{session_token}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send Conversation Message */
+        post: operations["send_conversation_message_api_v1_public_restaurants__slug__conversations__session_token__messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/restaurants/{slug}/conversations/{session_token}/messages/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stream Conversation Message
+         * @description SSE stream emitting ONLY deterministically validated recommendations (never raw LLM tokens).
+         */
+        post: operations["stream_conversation_message_api_v1_public_restaurants__slug__conversations__session_token__messages_stream_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -902,6 +974,19 @@ export interface components {
             /** @default create_new */
             mode: components["schemas"]["IngestionMode"];
         };
+        /** BudgetSummaryCard */
+        BudgetSummaryCard: {
+            /** Budget Minor */
+            budget_minor?: number | null;
+            /** Budget Display */
+            budget_display?: string | null;
+            /** Estimated Total Minor */
+            estimated_total_minor?: number | null;
+            /** Estimated Total Display */
+            estimated_total_display: string;
+            /** Within Budget */
+            within_budget?: boolean | null;
+        };
         /**
          * ChangeApplicationResult
          * @description Result of previewing or applying a MenuChangeSet.
@@ -1080,6 +1165,88 @@ export interface components {
             /** Preparation */
             preparation?: string | null;
         };
+        /** ComboSelectionKV */
+        ComboSelectionKV: {
+            /** Group Id */
+            group_id: string;
+            /** Option Ids */
+            option_ids?: string[];
+        };
+        /** ConversationSessionResponse */
+        ConversationSessionResponse: {
+            /** Session Token */
+            session_token: string;
+            /**
+             * Restaurant Id
+             * Format: uuid
+             */
+            restaurant_id: string;
+            /**
+             * Menu Id
+             * Format: uuid
+             */
+            menu_id: string;
+            /** Published Revision Number */
+            published_revision_number?: number | null;
+            /** Table Number */
+            table_number?: string | null;
+            /** Status */
+            status: string;
+            preferences: components["schemas"]["DiningPreferences"];
+            /** Messages */
+            messages?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /** ConversationalTurnResponse */
+        ConversationalTurnResponse: {
+            /** Session Token */
+            session_token: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "clarification" | "refusal";
+            /** Message */
+            message: string;
+            /** Recommendations */
+            recommendations?: components["schemas"]["RecommendationCard"][];
+            comparison?: components["schemas"]["DishComparisonCard"] | null;
+            meal_combination?: components["schemas"]["MealCombinationCard"] | null;
+            budget_summary?: components["schemas"]["BudgetSummaryCard"] | null;
+            /** Clarification Options */
+            clarification_options?: string[];
+            /** Safety Warnings */
+            safety_warnings?: string[];
+            preferences: components["schemas"]["DiningPreferences"];
+            /**
+             * Menu Id
+             * Format: uuid
+             */
+            menu_id: string;
+            /** Revision Number */
+            revision_number: number;
+            /** Published At */
+            published_at?: string | null;
+            telemetry?: components["schemas"]["IntelligenceTelemetry"] | null;
+        };
+        /** CreateConversationRequest */
+        CreateConversationRequest: {
+            /** Menu Id */
+            menu_id?: string | null;
+            /** Table Number */
+            table_number?: string | null;
+        };
         /** CreateItemOp */
         CreateItemOp: {
             /**
@@ -1105,6 +1272,66 @@ export interface components {
          * @enum {string}
          */
         DietaryType: "veg" | "non_veg" | "egg" | "vegan" | "jain" | "unknown";
+        /**
+         * DinerProfile
+         * @description Dietary and allergy restrictions assigned to an individual diner.
+         */
+        DinerProfile: {
+            /**
+             * Diner Label
+             * @default Diner 1
+             */
+            diner_label: string;
+            /** Dietary Types */
+            dietary_types?: string[];
+            /** Allergens To Avoid */
+            allergens_to_avoid?: string[];
+            /** Exclusions */
+            exclusions?: string[];
+        };
+        /**
+         * DiningPreferences
+         * @description Persistent structured dining constraints retained across conversation turns.
+         */
+        DiningPreferences: {
+            /**
+             * Group Size
+             * @default 1
+             */
+            group_size: number;
+            /** Diners */
+            diners?: components["schemas"]["DinerProfile"][];
+            /** Budget Minor */
+            budget_minor?: number | null;
+            /**
+             * Budget Scope
+             * @default total
+             * @enum {string}
+             */
+            budget_scope: "total" | "per_person";
+            /** Exclusions */
+            exclusions?: string[];
+            /** Allergens To Avoid */
+            allergens_to_avoid?: string[];
+            /** Taste Preferences */
+            taste_preferences?: string[];
+            /** Preferred Categories */
+            preferred_categories?: string[];
+            /** Meal Composition */
+            meal_composition?: string[];
+            /**
+             * Require Confirmed Available
+             * @default false
+             */
+            require_confirmed_available: boolean;
+        };
+        /** DishComparisonCard */
+        DishComparisonCard: {
+            /** Title */
+            title: string;
+            /** Items */
+            items?: components["schemas"]["RecommendationCard"][];
+        };
         /**
          * DuplicateCandidate
          * @description Records potential duplicate items across pages without auto-merging them.
@@ -1280,6 +1507,52 @@ export interface components {
          * @enum {string}
          */
         IngestionMode: "create_new" | "merge_update" | "full_replacement";
+        /** IntelligenceTelemetry */
+        IntelligenceTelemetry: {
+            /** Architecture */
+            architecture: string;
+            /** Strategy Used */
+            strategy_used: string;
+            /**
+             * Input Tokens
+             * @default 0
+             */
+            input_tokens: number;
+            /**
+             * Output Tokens
+             * @default 0
+             */
+            output_tokens: number;
+            /**
+             * Latency Ms
+             * @default 0
+             */
+            latency_ms: number;
+            /**
+             * Retrieval Latency Ms
+             * @default 0
+             */
+            retrieval_latency_ms: number;
+            /**
+             * Embedding Calls
+             * @default 0
+             */
+            embedding_calls: number;
+            /**
+             * Cache Hits
+             * @default 0
+             */
+            cache_hits: number;
+            /**
+             * Llm Attempts
+             * @default 0
+             */
+            llm_attempts: number;
+            /** Raw Violations */
+            raw_violations?: string[];
+            /** Final Violations */
+            final_violations?: string[];
+        };
         /** LoginRequest */
         LoginRequest: {
             /** Email */
@@ -1298,6 +1571,24 @@ export interface components {
              * @default Manual update
              */
             change_reason: string;
+        };
+        /** MealCombinationCard */
+        MealCombinationCard: {
+            /** Title */
+            title: string;
+            /** Items */
+            items?: components["schemas"]["RecommendationCard"][];
+            /** Total Minor */
+            total_minor?: number | null;
+            /** Total Display */
+            total_display: string;
+            /**
+             * Is Partial Match
+             * @default false
+             */
+            is_partial_match: boolean;
+            /** Partial Match Note */
+            partial_match_note?: string | null;
         };
         /** MembershipResponse */
         MembershipResponse: {
@@ -1716,6 +2007,53 @@ export interface components {
             /** Items */
             items?: components["schemas"]["PublicMenuItemResponse"][];
         };
+        /** RecommendationCard */
+        RecommendationCard: {
+            /** Item Id */
+            item_id: string;
+            /** Name */
+            name: string;
+            /** Category */
+            category: string;
+            /** Subcategory */
+            subcategory?: string | null;
+            /** Variant Id */
+            variant_id?: string | null;
+            /** Variant Label */
+            variant_label?: string | null;
+            /** Addon Ids */
+            addon_ids?: string[];
+            /** Addon Labels */
+            addon_labels?: string[];
+            /** Combo Selections */
+            combo_selections?: components["schemas"]["ComboSelectionKV"][];
+            /** Combo Labels */
+            combo_labels?: string[];
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number;
+            /** Unit Price Minor */
+            unit_price_minor?: number | null;
+            /** Price Display */
+            price_display: string;
+            /** Dietary Type */
+            dietary_type: string;
+            /** Availability */
+            availability: string;
+            /** Allergen Status */
+            allergen_status: string;
+            /** Declared Allergens */
+            declared_allergens?: string[];
+            /** Assigned Diner */
+            assigned_diner?: string | null;
+            /**
+             * Explanation
+             * @default
+             */
+            explanation: string;
+        };
         /** RecoverPasswordRequest */
         RecoverPasswordRequest: {
             /** Email */
@@ -1952,6 +2290,11 @@ export interface components {
         ScopedAvailabilityPublishRequest: {
             /** Updates */
             updates: components["schemas"]["AvailabilityUpdateItem"][];
+        };
+        /** SendConversationMessageRequest */
+        SendConversationMessageRequest: {
+            /** Message */
+            message: string;
         };
         /** SignUpRequest */
         SignUpRequest: {
@@ -3446,6 +3789,179 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicMenuItemResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_conversation_session_api_v1_public_restaurants__slug__conversations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CreateConversationRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationSessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_conversation_session_api_v1_public_restaurants__slug__conversations__session_token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                session_token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationSessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_or_end_conversation_api_v1_public_restaurants__slug__conversations__session_token__delete: {
+        parameters: {
+            query?: {
+                end?: boolean;
+            };
+            header?: never;
+            path: {
+                slug: string;
+                session_token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationSessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_conversation_message_api_v1_public_restaurants__slug__conversations__session_token__messages_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                session_token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendConversationMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationalTurnResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stream_conversation_message_api_v1_public_restaurants__slug__conversations__session_token__messages_stream_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                session_token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendConversationMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
