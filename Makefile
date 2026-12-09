@@ -70,7 +70,7 @@ mobile-preview: db-check migrate
 	PALATE_CORS_ORIGINS="http://localhost:3000,http://127.0.0.1:3000,http://$$LAN_IP:3000" \
 		$(UVICORN) backend.app.api.main:app --host 0.0.0.0 --port 8000 & \
 	$(PYTHON) -m backend.app.workers.ingestion_worker & \
-	(cd frontend && PALATE_LAN_IP="$$LAN_IP" NEXT_PUBLIC_API_BASE_URL="http://$$LAN_IP:8000" npx next dev --hostname 0.0.0.0 --port 3000) & \
+	(cd frontend && PALATE_LAN_IP="$$LAN_IP" NEXT_PUBLIC_API_BASE_URL="http://$$LAN_IP:8000" npx next dev --webpack --hostname 0.0.0.0 --port 3000) & \
 	wait
 
 pwa-https-preview: db-check migrate frontend-build
