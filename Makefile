@@ -1,4 +1,4 @@
-.PHONY: setup db-start db-stop db-check migrate api worker frontend-setup frontend frontend-build frontend-lint frontend-test dev mobile-preview pwa-https-preview test test-api test-integration check evaluate auth-check storage-check status supabase-check supabase-setup cloud-migrate cloud-test cloud-status ai-eval-setup ai-eval-smoke ai-eval-full-context ai-eval-structured ai-eval-hybrid ai-eval-all ai-eval-report
+.PHONY: setup db-start db-stop db-check migrate api worker frontend-setup frontend frontend-build frontend-lint frontend-test dev mobile-preview pwa-https-preview test test-api test-integration check evaluate auth-check storage-check status supabase-check supabase-setup cloud-migrate cloud-test cloud-status ai-eval-setup ai-eval-smoke ai-eval-full-context ai-eval-structured ai-eval-hybrid ai-eval-adaptive ai-eval-all ai-eval-report
 
 PYTHON := .venv/bin/python
 PYTEST := .venv/bin/pytest
@@ -151,6 +151,9 @@ ai-eval-structured:
 
 ai-eval-hybrid:
 	@$(PYTHON) -m experiments.phase4a.runner --arch hybrid
+
+ai-eval-adaptive:
+	@$(PYTHON) -m experiments.phase4a.runner --arch adaptive_hybrid
 
 ai-eval-all:
 	@$(PYTHON) -m experiments.phase4a.runner --arch all

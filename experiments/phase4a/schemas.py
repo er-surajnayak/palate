@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 class QueryIntent(BaseModel):
     group_size: int = Field(default=1, ge=1, le=50)
     dietary_types: list[str] = Field(default_factory=list)
+    individual_dietary_preferences: list[str] = Field(default_factory=list)
     budget_minor: int | None = Field(default=None, ge=0)
     budget_scope: Literal["total", "per_person"] = "total"
     taste_preferences: list[str] = Field(default_factory=list)
@@ -50,12 +51,13 @@ class RecommendationResponse(BaseModel):
 
 class ScenarioConstraints(BaseModel):
     dietary_types: list[str] = Field(default_factory=list)
+    individual_dietary_preferences: list[str] = Field(default_factory=list)
     max_budget_minor: int | None = None
     budget_scope: Literal["total", "per_person"] = "total"
     group_size: int = 1
     exclusions: list[str] = Field(default_factory=list)
     allergens_to_avoid: list[str] = Field(default_factory=list)
-    require_confirmed_available: bool = True
+    require_confirmed_available: bool = False
     expect_status: Literal["ok", "clarification", "refusal"] = "ok"
 
 

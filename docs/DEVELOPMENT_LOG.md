@@ -6,6 +6,34 @@ This log tracks the engineering progress, architecture decisions, dependencies, 
 
 ---
 
+## Phase 4A.1: AI Benchmark Hardening and Adaptive Hybrid Retrieval
+
+- **Date:** 2026-12-09
+- **Status:** **Complete (Awaiting Architecture Approval for Phase 4B).** Hardened the shared deterministic validator, upgraded structured lexical retrieval with RapidFuzz, implemented bounded mixed-dietary meal optimization and **Architecture D (`adaptive_hybrid`)**, and benchmarked all 4 architectures across `dev` and `held_out` scenarios.
+
+### Features Implemented
+
+1. **Hardened Shared Validator ([validator.py](file:///Users/surajnayak/palate/experiments/phase4a/validator.py)):**
+   - Synthesizes factual customer-facing messages, prices, and totals from authoritative `MenuItem` records and scrubs unverified allergen-safety claims (`_UNSAFE_ALLERGEN_CLAIM_RE`) from raw LLM text.
+   - Enforces required variants, add-on/combo `min_selections`/`max_selections`, duplicate selection rejection, quantity limits, component-level dietary checks, strict-budget rejection of unknown-price items, confirmed vs. unknown availability, and independent `_audit_final_response` verification.
+2. **Improved Lexical Retrieval & Meal Optimizer ([retrieval.py](file:///Users/surajnayak/palate/experiments/phase4a/retrieval.py), [optimizer.py](file:///Users/surajnayak/palate/experiments/phase4a/optimizer.py)):**
+   - Added Unicode NFKC normalization, singular/plural stemming, spacing normalization (`"milk shakes"` ↔ `"milkshakes"`), food synonyms, RapidFuzz (`>= 78`) typo tolerance, and category/subcategory matching.
+   - Replaced highest-price-first greedy optimization with bounded deterministic optimization covering individual dietary preferences in mixed groups (`individual_dietary_preferences`), category diversity, relevance, and exact integer-minor-unit budgets.
+3. **Architecture D — Adaptive Hybrid Retrieval ([architectures.py](file:///Users/surajnayak/palate/experiments/phase4a/architectures.py), [runner.py](file:///Users/surajnayak/palate/experiments/phase4a/runner.py)):**
+   - Dynamically routes between `adaptive_lexical_fastpath`, `adaptive_combined`/`adaptive_semantic_fallback` (reusing cached dish-level embeddings), and `adaptive_meal_optimizer`, with separate cold-uncached vs. warm-cache latency and embedding/retry accounting.
+
+### Actual Test & Benchmark Results
+
+- **Phase 4A.1 Regression Suite (`tests/test_phase4a_ai_benchmark.py`):** **4 passed in 0.25s**; full unit suite (`make test`): **50 passed, 4 skipped, 6 deselected**.
+- **Live Gemini 2.5 Flash Comparative Benchmark (`n=16`: 6 `dev` + 10 `held_out` scenarios on 273-item Cafe Stories):**
+  - **Architecture A (`full_context`):** `16/16` valid, status accuracy `0.8750`, recall `0.9000`, `413,594` input tokens, `2` raw violations caught (`0` final), cold median `2,454.78 ms`, P95 `9,604.57 ms`.
+  - **Architecture B (`structured`):** `13/14` valid (`1` initial `429`), status accuracy `0.6923`, recall `0.7143`, `25,434` input tokens, `1` raw violation caught (`0` final), cold median `5,014.61 ms`, P95 `5,709.08 ms`.
+  - **Architecture C (`hybrid`):** `16/17` valid (`1` initial `429`), status accuracy `0.8750`, recall `1.0000`, `27,820` input tokens, `7` query embedding calls, `1` raw violation caught (`0` final), cold median `2,867.82 ms`, P95 `5,018.82 ms`.
+  - **Architecture D (`adaptive_hybrid`):** `16/16` valid, status accuracy `0.8125`, recall `1.0000`, multi-turn retention `1.0000`, `26,133` input tokens (**93.7% reduction vs. A**), **`0` query embedding calls**, `1` raw violation caught (`0` final), cold median `3,054.58 ms`, P95 `5,485.22 ms`.
+- **Recommendation:** Approve **Architecture D (`adaptive_hybrid`)** + hardened `validator.py` (with `addon_groups` added to `_compact_item_dict`) for Phase 4B.
+
+---
+
 ## Phase 4A: AI Architecture Research and Benchmarking
 
 - **Date:** 2026-12-09
