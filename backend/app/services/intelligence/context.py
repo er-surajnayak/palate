@@ -2,11 +2,30 @@
 
 from __future__ import annotations
 
+from decimal import Decimal, InvalidOperation
+import re
+
 from backend.app.services.intelligence.schemas import (
     DinerProfile,
     DiningPreferences,
     ExtractedTurnIntent,
 )
+
+
+def normalize_explicit_inr_budget(message: str, intent: ExtractedTurnIntent, currency: str) -> ExtractedTurnIntent:
+    """Use an unambiguous explicit rupee amount, independent of model unit conversion."""
+    if currency.upper() != "INR" or intent.budget_minor is None:
+        return intent
+    amounts = re.findall(r"(?:₹|\b(?:inr|rs\.?)\s*)(\d[\d,]*(?:\.\d{1,2})?)", message, re.IGNORECASE)
+    if len(amounts) != 1:
+        return intent
+    try:
+        minor = Decimal(amounts[0].replace(",", "")) * 100
+    except InvalidOperation:
+        return intent
+    if minor != minor.to_integral_value():
+        return intent
+    return intent.model_copy(update={"budget_minor": int(minor)})
 
 
 def merge_turn_preferences(
