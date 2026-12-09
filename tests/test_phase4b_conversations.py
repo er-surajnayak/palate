@@ -601,14 +601,27 @@ def test_revision_change_mid_conversation_injection_rate_limit_provider_503_and_
     assert body["recommendations"][0]["unit_price_minor"] == 24500
     assert any("updated" in w.lower() for w in body["safety_warnings"])
 
-    # SSE stream emits only validated final response
+    # SSE stream emits only validated final response + no-store headers
     sse = client.post(
         f"/api/v1/public/restaurants/{slug}/conversations/{token}/messages/stream",
-        json={"message": "Recommend paneer"},
+        json={"message": "Recommend paneer", "client_request_id": "req-idem-1"},
     )
     assert sse.status_code == 200
+    assert "no-store" in sse.headers.get("cache-control", "")
+    assert sse.headers.get("referrer-policy") == "no-referrer"
+    assert "event: status" in sse.text
     assert "event: validated_response" in sse.text
     assert "event: done" in sse.text
+
+    # Idempotent retry with same client_request_id does not invoke LLM again
+    calls_before = len(provider.llm_calls)
+    idem_res = client.post(
+        f"/api/v1/public/restaurants/{slug}/conversations/{token}/messages",
+        json={"message": "Recommend paneer", "client_request_id": "req-idem-1"},
+    )
+    assert idem_res.status_code == 200
+    assert len(provider.llm_calls) == calls_before
+    assert idem_res.json()["recommendations"][0]["item_id"] == "item_paneer"
 
     # Provider failure -> 503
     provider.fail_llm = True

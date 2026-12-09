@@ -7,7 +7,7 @@ import json
 from typing import Iterator
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -44,6 +44,19 @@ class ConversationSessionResponse(BaseModel):
 
 class SendConversationMessageRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=600)
+    client_request_id: str | None = Field(default=None, max_length=64)
+
+
+_NO_STORE_HEADERS = {
+    "Cache-Control": "no-store, no-cache, must-revalidate",
+    "Pragma": "no-cache",
+    "Referrer-Policy": "no-referrer",
+}
+
+
+def _apply_no_store_headers(response: Response) -> None:
+    for key, value in _NO_STORE_HEADERS.items():
+        response.headers[key] = value
 
 
 def _get_provider(request: Request) -> IntelligenceProvider:
@@ -67,14 +80,15 @@ def _get_provider(request: Request) -> IntelligenceProvider:
         ) from exc
 
 
-def _enforce_chat_rate_limit(request: Request, session_token: str) -> None:
+def _enforce_chat_rate_limit(request: Request, session_token: str | None = None) -> None:
     limiter = getattr(request.app.state, "chat_rate_limiter", None)
     if limiter is None:
         return
     client_ip = request.client.host if request.client else "unknown"
     try:
         limiter.check(f"chat:ip:{client_ip}")
-        limiter.check(f"chat:sess:{session_token}")
+        if session_token:
+            limiter.check(f"chat:sess:{session_token}")
     except HTTPException:
         raise
     except Exception as exc:
@@ -84,9 +98,13 @@ def _enforce_chat_rate_limit(request: Request, session_token: str) -> None:
 @router.post("/{slug}/conversations", response_model=ConversationSessionResponse, status_code=status.HTTP_201_CREATED)
 def create_conversation_session(
     slug: str,
+    request: Request,
+    response: Response,
     body: CreateConversationRequest | None = None,
     session: Session = Depends(get_db_session),
 ):
+    _enforce_chat_rate_limit(request)
+    _apply_no_store_headers(response)
     svc = ConversationalIntelligenceService(session)
     req = body or CreateConversationRequest()
     try:
@@ -111,8 +129,12 @@ def create_conversation_session(
 def get_conversation_session(
     slug: str,
     session_token: str,
+    request: Request,
+    response: Response,
     session: Session = Depends(get_db_session),
 ):
+    _enforce_chat_rate_limit(request, session_token)
+    _apply_no_store_headers(response)
     svc = ConversationalIntelligenceService(session)
     try:
         conv = svc.get_session(slug=slug, session_token=session_token)
@@ -140,14 +162,22 @@ def send_conversation_message(
     session_token: str,
     body: SendConversationMessageRequest,
     request: Request,
+    response: Response,
     session: Session = Depends(get_db_session),
 ):
     _enforce_chat_rate_limit(request, session_token)
+    _apply_no_store_headers(response)
     provider = _get_provider(request)
     svc = ConversationalIntelligenceService(session, provider=provider)
     arch = request.app.state.settings.palate_ai_architecture
     try:
-        return svc.send_message(slug=slug, session_token=session_token, message_text=body.message, architecture=arch)
+        return svc.send_message(
+            slug=slug,
+            session_token=session_token,
+            message_text=body.message,
+            architecture=arch,
+            client_request_id=body.client_request_id,
+        )
     except SessionNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except SessionExpiredError as exc:
@@ -173,7 +203,13 @@ def stream_conversation_message(
     svc = ConversationalIntelligenceService(session, provider=provider)
     arch = request.app.state.settings.palate_ai_architecture
     try:
-        result = svc.send_message(slug=slug, session_token=session_token, message_text=body.message, architecture=arch)
+        result = svc.send_message(
+            slug=slug,
+            session_token=session_token,
+            message_text=body.message,
+            architecture=arch,
+            client_request_id=body.client_request_id,
+        )
     except SessionNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except SessionExpiredError as exc:
@@ -185,19 +221,24 @@ def stream_conversation_message(
         ) from exc
 
     def _event_stream() -> Iterator[str]:
+        yield f"event: status\ndata: {json.dumps({'stage': 'validated'})}\n\n"
         yield f"event: validated_response\ndata: {result.model_dump_json()}\n\n"
         yield f"event: done\ndata: {json.dumps({'status': result.status})}\n\n"
 
-    return StreamingResponse(_event_stream(), media_type="text/event-stream")
+    return StreamingResponse(_event_stream(), media_type="text/event-stream", headers=_NO_STORE_HEADERS)
 
 
 @router.delete("/{slug}/conversations/{session_token}", response_model=ConversationSessionResponse)
 def reset_or_end_conversation(
     slug: str,
     session_token: str,
+    request: Request,
+    response: Response,
     end: bool = Query(default=False),
     session: Session = Depends(get_db_session),
 ):
+    _enforce_chat_rate_limit(request, session_token)
+    _apply_no_store_headers(response)
     svc = ConversationalIntelligenceService(session)
     try:
         conv = svc.reset_or_end_session(slug=slug, session_token=session_token, end=end)

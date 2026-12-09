@@ -8,7 +8,7 @@ import secrets
 import time
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from backend.app.db.models import AuditLog, ConversationSession, Menu, MenuRevision, Restaurant
@@ -168,6 +168,13 @@ class ConversationalIntelligenceService:
     ) -> ConversationSession:
         restaurant, menu, rev, _, _ = self._resolve_published(slug, menu_id)
         now = datetime.now(timezone.utc)
+        # Bounded cleanup of sessions expired for >24h to prevent unbounded table growth
+        self.db.execute(
+            delete(ConversationSession).where(
+                ConversationSession.restaurant_id == restaurant.id,
+                ConversationSession.expires_at < now - timedelta(hours=24),
+            )
+        )
         conv = ConversationSession(
             session_token=secrets.token_urlsafe(32),
             restaurant_id=restaurant.id,
@@ -185,19 +192,20 @@ class ConversationalIntelligenceService:
         self.db.flush()
         return conv
 
-    def get_session(self, *, slug: str, session_token: str) -> ConversationSession:
+    def get_session(self, *, slug: str, session_token: str, for_update: bool = False) -> ConversationSession:
         restaurant = self.db.scalar(
             select(Restaurant).where(Restaurant.slug == slug, Restaurant.status == "active")
         )
         if restaurant is None:
             raise SessionNotFoundError("Restaurant not found.")
 
-        conv = self.db.scalar(
-            select(ConversationSession).where(
-                ConversationSession.session_token == session_token,
-                ConversationSession.restaurant_id == restaurant.id,
-            )
+        stmt = select(ConversationSession).where(
+            ConversationSession.session_token == session_token,
+            ConversationSession.restaurant_id == restaurant.id,
         )
+        if for_update:
+            stmt = stmt.with_for_update()
+        conv = self.db.scalar(stmt)
         if conv is None:
             raise SessionNotFoundError("Conversation session not found.")
 
@@ -208,7 +216,7 @@ class ConversationalIntelligenceService:
         return conv
 
     def reset_or_end_session(self, *, slug: str, session_token: str, end: bool = False) -> ConversationSession:
-        conv = self.get_session(slug=slug, session_token=session_token)
+        conv = self.get_session(slug=slug, session_token=session_token, for_update=True)
         if end:
             conv.status = "ended"
         else:
@@ -225,9 +233,19 @@ class ConversationalIntelligenceService:
         session_token: str,
         message_text: str,
         architecture: str = "adaptive_hybrid",
+        client_request_id: str | None = None,
     ) -> ConversationalTurnResponse:
         t0 = time.perf_counter()
-        conv = self.get_session(slug=slug, session_token=session_token)
+        conv = self.get_session(slug=slug, session_token=session_token, for_update=True)
+        if client_request_id:
+            for existing in reversed(conv.messages or []):
+                if (
+                    isinstance(existing, dict)
+                    and existing.get("role") == "assistant"
+                    and existing.get("client_request_id") == client_request_id
+                    and isinstance(existing.get("turn_response"), dict)
+                ):
+                    return ConversationalTurnResponse.model_validate(existing["turn_response"])
         restaurant, menu, rev, snapshot, pub_at = self._resolve_published(slug, conv.menu_id)
         prefs = DiningPreferences.model_validate(conv.preferences or {})
 
@@ -375,23 +393,7 @@ class ConversationalIntelligenceService:
             partial_match_note=partial_match_note,
         )
 
-        # 6. Persist bounded conversation history, preferences, and last recommendations
-        now_iso = datetime.now(timezone.utc).isoformat()
-        msgs = list(conv.messages or [])
-        msgs.append({"role": "user", "text": message_text, "created_at": now_iso})
-        msgs.append({"role": "assistant", "text": msg, "status": final_status, "created_at": now_iso})
-        conv.messages = msgs[-MAX_SESSION_MESSAGES:]
-        conv.preferences = updated_prefs.model_dump(mode="json")
-        if cards:
-            conv.last_recommendations = [
-                {"item_id": c.item_id, "name": c.name, "unit_price_minor": c.unit_price_minor}
-                for c in cards
-            ]
-        conv.published_revision_id = latest_rev.id
-        conv.published_revision_number = latest_rev.revision_number
-        self.db.flush()
-
-        return ConversationalTurnResponse(
+        response_obj = ConversationalTurnResponse(
             session_token=conv.session_token,
             status=final_status,
             message=msg,
@@ -419,3 +421,30 @@ class ConversationalIntelligenceService:
                 final_violations=final_v,
             ),
         )
+
+        # 6. Persist bounded conversation history, preferences, and last recommendations
+        now_iso = datetime.now(timezone.utc).isoformat()
+        msgs = list(conv.messages or [])
+        msgs.append({"role": "user", "text": message_text, "created_at": now_iso})
+        assistant_entry: dict = {
+            "role": "assistant",
+            "text": msg,
+            "status": final_status,
+            "created_at": now_iso,
+            "turn_response": response_obj.model_dump(mode="json"),
+        }
+        if client_request_id:
+            assistant_entry["client_request_id"] = client_request_id
+        msgs.append(assistant_entry)
+        conv.messages = msgs[-MAX_SESSION_MESSAGES:]
+        conv.preferences = updated_prefs.model_dump(mode="json")
+        if cards:
+            conv.last_recommendations = [
+                {"item_id": c.item_id, "name": c.name, "unit_price_minor": c.unit_price_minor}
+                for c in cards
+            ]
+        conv.published_revision_id = latest_rev.id
+        conv.published_revision_number = latest_rev.revision_number
+        self.db.flush()
+
+        return response_obj

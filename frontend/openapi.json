@@ -6790,6 +6790,18 @@
             "maxLength": 600,
             "minLength": 1,
             "title": "Message"
+          },
+          "client_request_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Request Id"
           }
         },
         "type": "object",

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { AlertCircle, Minus, Plus, Trash2 } from 'lucide-react';
+import { AlertCircle, Minus, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { formatMinorUnits, type ShortlistEntry } from '@/lib/customer/pricing';
 import { Badge, BottomSheet, Button } from './ui';
 
@@ -15,6 +15,7 @@ export function ShortlistSheet({
   onUpdateQuantity,
   onRemove,
   onClear,
+  onAskAboutShortlist,
 }: {
   open: boolean;
   onClose: () => void;
@@ -25,6 +26,7 @@ export function ShortlistSheet({
   onUpdateQuantity: (key: string, delta: number) => void;
   onRemove: (key: string) => void;
   onClear: () => void;
+  onAskAboutShortlist?: () => void;
 }) {
   const totalMinor = entries.reduce((sum, e) => sum + e.unitMinor * e.quantity, 0);
   const hasUnknown = entries.some((e) => e.hasUnknownAddonPrice);
@@ -122,6 +124,17 @@ export function ShortlistSheet({
                 Decision shortlist only — share your selections with your server to place an order.
               </p>
             </div>
+
+            {onAskAboutShortlist && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={onAskAboutShortlist}
+                className="w-full"
+              >
+                <Sparkles className="h-4 w-4 text-[var(--palate-accent)]" /> Ask Palate about Shortlist
+              </Button>
+            )}
 
             <div className="flex gap-2">
               <Button type="button" variant="outline" onClick={onClear} className="flex-1">

@@ -2295,6 +2295,8 @@ export interface components {
         SendConversationMessageRequest: {
             /** Message */
             message: string;
+            /** Client Request Id */
+            client_request_id?: string | null;
         };
         /** SignUpRequest */
         SignUpRequest: {
