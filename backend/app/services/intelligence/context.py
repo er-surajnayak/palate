@@ -13,19 +13,49 @@ from backend.app.services.intelligence.schemas import (
 
 
 def normalize_explicit_inr_budget(message: str, intent: ExtractedTurnIntent, currency: str) -> ExtractedTurnIntent:
-    """Use an unambiguous explicit rupee amount, independent of model unit conversion."""
-    if currency.upper() != "INR" or intent.budget_minor is None:
+    """Resolve unambiguous INR spending limits from the customer's words."""
+    if currency.upper() != "INR":
         return intent
-    amounts = re.findall(r"(?:₹|\b(?:inr|rs\.?)\s*)(\d[\d,]*(?:\.\d{1,2})?)", message, re.IGNORECASE)
-    if len(amounts) != 1:
+    text = message.lower()
+    if not re.search(r"\b(?:budget|spend|spending|under|below|within|maximum|at most|up to|no more than)\b", text):
         return intent
+    number = r"(?:\d[\d,]*(?:\.\d{1,2})?)"
+    pattern = rf"(?:₹\s*|\b(?:inr|rs\.?|rupees?)\s*)?({number})(?:\s*(?:rupees?|rs\.?))?"
+    amounts = list(re.finditer(pattern, text, re.IGNORECASE))
+    # Do not mistake group size for an amount; require a currency marker or
+    # adjacency to a spending cue. Ranges intentionally use their upper bound.
+    candidates = []
+    for match in amounts:
+        before, after = text[max(0, match.start() - 24):match.start()], text[match.end():match.end() + 12]
+        marked = bool(re.search(r"₹|\b(?:inr|rs|rupees?)\b", match.group(), re.I))
+        near_cue = bool(re.search(r"(?:budget(?:\s+is|\s+of)?|under|below|within|at most|up to|spend|to|and)\s*$", before))
+        if marked or near_cue or re.match(r"\s*rupees?\b", after):
+            candidates.append(match.group(1))
+    if not candidates:
+        return intent
+    if len(candidates) > 1 and not re.search(r"\b(?:between|from)\b.*\b(?:and|to)\b|\d\s*[-–]\s*(?:₹\s*)?\d", text):
+        return intent.model_copy(update={"budget_minor": None, "needs_clarification": True, "clarification_reason": "What is your spending limit?"})
     try:
-        minor = Decimal(amounts[0].replace(",", "")) * 100
+        minor = Decimal(candidates[-1].replace(",", "")) * 100
     except InvalidOperation:
         return intent
     if minor != minor.to_integral_value():
         return intent
-    return intent.model_copy(update={"budget_minor": int(minor)})
+    scope = "per_person" if re.search(r"\b(?:per person|each|per head)\b", text) else "total"
+    return intent.model_copy(update={"budget_minor": int(minor), "budget_scope": scope})
+
+
+def apply_explicit_removals(message: str, prefs: DiningPreferences) -> DiningPreferences:
+    """Apply narrowly scoped UI removal prompts without relaxing safety restrictions."""
+    result = prefs.model_copy(deep=True)
+    text = message.strip().casefold()
+    if re.search(r"\b(?:remove|clear|no|without)\b.{0,24}\bbudget\b", text):
+        result.budget_minor = None
+    for field in ("taste_preferences", "meal_composition", "preferred_categories"):
+        values = getattr(result, field)
+        if re.search(r"\b(?:remove|skip|no need for|without)\b", text):
+            setattr(result, field, [value for value in values if not re.search(r"(?<!\w)" + re.escape(value.casefold()) + r"(?!\w)", text)])
+    return result
 
 
 def merge_turn_preferences(
@@ -37,7 +67,14 @@ def merge_turn_preferences(
 
     Returns (updated_preferences, turn_specific_exclusions).
     """
-    prefs = DiningPreferences() if intent.reset_preferences else previous.model_copy(deep=True)
+    prefs = previous.model_copy(deep=True)
+    if intent.reset_preferences:
+        # A topic change must not silently remove dietary or allergy safeguards.
+        prefs.budget_minor = None
+        prefs.budget_scope = "total"
+        prefs.taste_preferences = []
+        prefs.preferred_categories = []
+        prefs.meal_composition = []
 
     if intent.group_size is not None:
         prefs.group_size = intent.group_size

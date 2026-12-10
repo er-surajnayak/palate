@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from backend.app.db.models import AuditLog, ConversationSession, Menu, MenuRevision, Restaurant
 from backend.app.schemas.menu import MenuItem, RestaurantMenu
 from backend.app.services.intelligence.composer import compose_grounded_reply
-from backend.app.services.intelligence.context import merge_turn_preferences, normalize_explicit_inr_budget
+from backend.app.services.intelligence.context import apply_explicit_removals, merge_turn_preferences, normalize_explicit_inr_budget
 from backend.app.services.intelligence.optimizer import optimize_group_meal
 from backend.app.services.intelligence.provider import IntelligenceProvider, ProviderUnavailableError
 from backend.app.services.intelligence.retrieval import filter_eligible_items, get_item_min_price_minor, retrieve_candidates
@@ -284,7 +284,7 @@ class ConversationalIntelligenceService:
             cache_namespace="4b_intent",
             max_output_tokens=512,
         )
-        intent: ExtractedTurnIntent = normalize_explicit_inr_budget(intent_res.parsed, message_text, snapshot.currency)
+        intent: ExtractedTurnIntent = normalize_explicit_inr_budget(message_text, intent_res.parsed, snapshot.currency)
 
         if intent.is_prompt_injection:
             return ConversationalTurnResponse(
@@ -308,6 +308,7 @@ class ConversationalIntelligenceService:
 
         # 2. Merge multi-turn preferences
         updated_prefs, turn_exclusions = merge_turn_preferences(prefs, intent, conv.last_recommendations or [])
+        updated_prefs = apply_explicit_removals(message_text, updated_prefs)
 
         # 3. Hard-constraint filtering + Adaptive Retrieval / Meal Optimization
         t_ret = time.perf_counter()

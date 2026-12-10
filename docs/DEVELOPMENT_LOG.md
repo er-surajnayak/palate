@@ -673,3 +673,12 @@ Executed `.venv/bin/pytest -v` (with mocked Gemini extractor responses):
 - **Live 6-Scenario Cafe Stories Evaluation (`cafe-stories-dev`, 273 items, iPhone 15 `390x844`):**
   - 0 page/console errors; `firstHeadingVisibleMs: 469 ms`, `domContentLoadedMs: 51 ms`, `loadEventMs: 153 ms`, `754,918 B` JS across 12 chunks.
   - Identified backend `budget_minor` paise-vs-rupees extraction defect (`100` instead of `10000`, `800` instead of `80000`) and logged for Codex in `docs/PHASE4C_PARALLEL.md` and `docs/PHASE5B_HANDOFF.md`.
+
+## Phase 5A.1 — In progress (2026-12-10)
+
+- Fixed the explicit INR normalizer call order; extended limited numeric budget
+  parsing and added scoped preference removals and safety-preserving resets.
+- Local backend/PostgreSQL suite: 67 passed, 4 skipped before the final reset
+  change; hosted Supabase: 4 passed. Focused tests after that change: 6 passed.
+- Implementation and verification are incomplete; see `docs/PHASE5A_HANDOFF.md`
+  for outstanding monetary, context, idempotency, privacy and live-evaluation work.
