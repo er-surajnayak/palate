@@ -676,6 +676,22 @@ Executed `.venv/bin/pytest -v` (with mocked Gemini extractor responses):
 
 ## Phase 5A.1 — In progress (2026-12-10)
 
+- Added locally migrated durable replay records, duplicate payload and revision
+  checks, concurrency coverage, conversation log redaction and private-response
+  cache safeguards. Local PostgreSQL suite: 76 passed, 4 hosted tests skipped;
+  hosted existing-schema suite: 4 passed. New migration not deployed to hosted.
+- Six live scenarios attempted independently and continuously. Continuous card
+  counts 1/2/2/2/0/0; last two require product review. A synthetic embedding
+  request returned quota/rate limit, so semantic verification remains blocked.
+  See `docs/PHASE5A_HANDOFF.md` for scope and caveats.
+
+- Follow-up: added clarification response handling and comparison budget
+  scoping, and disabled disk caching of private conversation model outputs.
+  Backend/PostgreSQL suite: 68 passed, 4 hosted tests skipped. Existing live
+  four-turn Gemini smoke: four completed, card counts 1/2/2/2, reported final
+  violations 0; latency 16.03/16.50/3.88/7.59 seconds. This is not the required
+  six-scenario acceptance test; details and remaining work are in the handoff.
+
 - Fixed the explicit INR normalizer call order; extended limited numeric budget
   parsing and added scoped preference removals and safety-preserving resets.
 - Local backend/PostgreSQL suite: 67 passed, 4 skipped before the final reset

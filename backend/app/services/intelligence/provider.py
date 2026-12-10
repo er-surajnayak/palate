@@ -83,8 +83,11 @@ class GeminiIntelligenceProvider:
         cache_namespace: str,
         max_output_tokens: int = 1024,
     ) -> ProviderCallResult:
+        # Conversation outputs can contain private customer preferences and
+        # messages. Never read or write the disk cache for these namespaces.
+        private_turn = cache_namespace == "4b_intent" or cache_namespace.startswith("4b_waiter_")
         cfile = self._cache_file(cache_namespace, f"{system_instruction}\n---\n{prompt}\n---{schema.__name__}")
-        if cfile.exists():
+        if not private_turn and cfile.exists():
             cached = json.loads(cfile.read_text(encoding="utf-8"))
             return ProviderCallResult(
                 parsed=schema.model_validate(cached["parsed"]),
@@ -121,17 +124,18 @@ class GeminiIntelligenceProvider:
                 usage = getattr(resp, "usage_metadata", None)
                 in_tok = int(getattr(usage, "prompt_token_count", 0) or 0)
                 out_tok = int(getattr(usage, "candidates_token_count", 0) or 0)
-                cfile.write_text(
-                    json.dumps(
-                        {
-                            "parsed": parsed.model_dump(mode="json"),
-                            "input_tokens": in_tok,
-                            "output_tokens": out_tok,
-                            "latency_ms": round(latency_ms, 2),
-                        }
-                    ),
-                    encoding="utf-8",
-                )
+                if not private_turn:
+                    cfile.write_text(
+                        json.dumps(
+                            {
+                                "parsed": parsed.model_dump(mode="json"),
+                                "input_tokens": in_tok,
+                                "output_tokens": out_tok,
+                                "latency_ms": round(latency_ms, 2),
+                            }
+                        ),
+                        encoding="utf-8",
+                    )
                 return ProviderCallResult(
                     parsed=parsed,
                     input_tokens=in_tok,

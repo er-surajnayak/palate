@@ -12,31 +12,82 @@ from backend.app.services.intelligence.schemas import (
 )
 
 
+_SMALL_NUMBERS = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4,
+                  "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+                  "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
+                  "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17,
+                  "eighteen": 18, "nineteen": 19, "twenty": 20, "thirty": 30,
+                  "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70,
+                  "eighty": 80, "ninety": 90}
+
+
+def _word_amount(words: str) -> int | None:
+    total = current = 0
+    found = False
+    for word in words.replace("-", " ").split():
+        if word in _SMALL_NUMBERS:
+            current += _SMALL_NUMBERS[word]
+            found = True
+        elif word == "hundred" and current:
+            current *= 100
+        elif word == "thousand" and current:
+            total += current * 1000
+            current = 0
+        elif word != "and":
+            return None
+    return total + current if found else None
+
+
 def normalize_explicit_inr_budget(message: str, intent: ExtractedTurnIntent, currency: str) -> ExtractedTurnIntent:
-    """Resolve unambiguous INR spending limits from the customer's words."""
-    if currency.upper() != "INR":
-        return intent
+    """Resolve supported currency spending limits without estimating exchange rates."""
+    units = {"INR": (100, r"₹|\binr\b|\brs\.?\b|\brupees?\b"),
+             "USD": (100, r"\$|\busd\b|\bdollars?\b"),
+             "EUR": (100, r"€|\beur\b|\beuros?\b"),
+             "GBP": (100, r"£|\bgbp\b|\bpounds?\b"),
+             "JPY": (1, r"¥|\bjpy\b|\byen\b")}
+    currency = currency.upper()
     text = message.lower()
     if not re.search(r"\b(?:budget|spend|spending|under|below|within|maximum|at most|up to|no more than)\b", text):
-        return intent
+        # Do not let a model-inferred amount from history silently become a new
+        # constraint, or confuse a quoted dish price with a spending limit.
+        return intent.model_copy(update={"budget_minor": None, "budget_scope": None})
+    if currency not in units or any(re.search(pattern, text, re.I) for code, (_, pattern) in units.items() if code != currency):
+        return intent.model_copy(update={"budget_minor": None, "needs_clarification": True,
+                                         "clarification_reason": f"What is your budget in {currency}?"})
+    multiplier, marker = units[currency]
+    if re.search(r"\b(?:remove|clear|no|without)\b.{0,24}\bbudget\b", text):
+        return intent.model_copy(update={"budget_minor": None, "budget_scope": None})
+    if re.search(r"\d+\.\d{3,}", text):
+        return intent.model_copy(update={"budget_minor": None, "needs_clarification": True,
+                                         "clarification_reason": "What is your spending limit?"})
+    word_pattern = "|".join(sorted(_SMALL_NUMBERS, key=len, reverse=True))
+    phrase = re.search(rf"\b(?:budget(?:\s+is|\s+of)?|under|below|within|at most|up to|spend)\s+((?:(?:{word_pattern}|hundred|thousand|and)[ -]*)+)", text)
+    if phrase:
+        amount = _word_amount(phrase.group(1))
+        if amount is not None:
+            scope = "per_person" if re.search(r"\b(?:per person|each|per head)\b", text) else "total"
+            return intent.model_copy(update={"budget_minor": amount * multiplier, "budget_scope": scope})
     number = r"(?:\d[\d,]*(?:\.\d{1,2})?)"
-    pattern = rf"(?:₹\s*|\b(?:inr|rs\.?|rupees?)\s*)?({number})(?:\s*(?:rupees?|rs\.?))?"
+    pattern = rf"(?:(?:{marker})\s*)?({number})(?:\s*(?:{marker}))?"
     amounts = list(re.finditer(pattern, text, re.IGNORECASE))
     # Do not mistake group size for an amount; require a currency marker or
     # adjacency to a spending cue. Ranges intentionally use their upper bound.
     candidates = []
     for match in amounts:
         before, after = text[max(0, match.start() - 24):match.start()], text[match.end():match.end() + 12]
-        marked = bool(re.search(r"₹|\b(?:inr|rs|rupees?)\b", match.group(), re.I))
+        marked = bool(re.search(marker, match.group(), re.I))
         near_cue = bool(re.search(r"(?:budget(?:\s+is|\s+of)?|under|below|within|at most|up to|spend|to|and)\s*$", before))
         if marked or near_cue or re.match(r"\s*rupees?\b", after):
             candidates.append(match.group(1))
     if not candidates:
+        if intent.budget_minor is not None:
+            return intent.model_copy(update={"budget_minor": None, "needs_clarification": True,
+                                             "clarification_reason": "What is your spending limit?"})
         return intent
     if len(candidates) > 1 and not re.search(r"\b(?:between|from)\b.*\b(?:and|to)\b|\d\s*[-–]\s*(?:₹\s*)?\d", text):
         return intent.model_copy(update={"budget_minor": None, "needs_clarification": True, "clarification_reason": "What is your spending limit?"})
     try:
-        minor = Decimal(candidates[-1].replace(",", "")) * 100
+        minor = Decimal(candidates[-1].replace(",", "")) * multiplier
     except InvalidOperation:
         return intent
     if minor != minor.to_integral_value():
@@ -62,6 +113,7 @@ def merge_turn_preferences(
     previous: DiningPreferences,
     intent: ExtractedTurnIntent,
     last_recommendations: list[dict],
+    message: str = "",
 ) -> tuple[DiningPreferences, list[str]]:
     """Retain applicable constraints across turns while updating changed preferences.
 
@@ -98,12 +150,26 @@ def merge_turn_preferences(
 
     # Individual diner dietary assignment
     if intent.diners:
-        prefs.diners = intent.diners
+        incoming = [d.model_copy(deep=True) for d in intent.diners]
+        explicit_diet_change = bool(re.search(r"\b(?:no longer|not|remove|change|instead)\b.{0,32}\b(?:vegetarian|vegan|dietary|diet)\b", message, re.I))
+        explicit_allergy_change = bool(re.search(r"\b(?:no longer|not|remove|change)\b.{0,32}\b(?:allerg(?:y|ies|ic)|allergen)\b", message, re.I))
+        for index, diner in enumerate(incoming):
+            if index >= len(prefs.diners):
+                continue
+            prior = prefs.diners[index]
+            if not explicit_diet_change:
+                diner.dietary_types = list(dict.fromkeys(prior.dietary_types + diner.dietary_types))
+            if not explicit_allergy_change:
+                diner.allergens_to_avoid = list(dict.fromkeys(prior.allergens_to_avoid + diner.allergens_to_avoid))
+            diner.exclusions = list(dict.fromkeys(prior.exclusions + diner.exclusions))
+        prefs.diners = incoming
         if len(prefs.diners) > prefs.group_size:
             prefs.group_size = len(prefs.diners)
     elif intent.dietary_types:
         if prefs.group_size == 1:
-            prefs.diners = [DinerProfile(diner_label="Diner 1", dietary_types=list(dict.fromkeys(intent.dietary_types)))]
+            diner = prefs.diners[0].model_copy(deep=True) if prefs.diners else DinerProfile(diner_label="Diner 1")
+            diner.dietary_types = list(dict.fromkeys(intent.dietary_types))
+            prefs.diners = [diner]
         elif not prefs.diners:
             # Apply requested dietary types to Diner 1 if unspecified for others, or all if single dietary intent
             prefs.diners = [

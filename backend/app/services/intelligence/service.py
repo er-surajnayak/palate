@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import json
+import hashlib
 import secrets
 import time
 import uuid
@@ -11,7 +12,7 @@ import uuid
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from backend.app.db.models import AuditLog, ConversationSession, Menu, MenuRevision, Restaurant
+from backend.app.db.models import AuditLog, ConversationRequest, ConversationSession, Menu, MenuRevision, Restaurant
 from backend.app.schemas.menu import MenuItem, RestaurantMenu
 from backend.app.services.intelligence.composer import compose_grounded_reply
 from backend.app.services.intelligence.context import apply_explicit_removals, merge_turn_preferences, normalize_explicit_inr_budget
@@ -30,6 +31,7 @@ from backend.app.services.intelligence.validator import (
     detect_prompt_injection,
     validate_and_ground_recommendations,
 )
+from backend.app.services.persistence import ConcurrencyConflictError
 
 MAX_SESSION_MESSAGES = 40
 SESSION_TTL_HOURS = 24
@@ -218,6 +220,7 @@ class ConversationalIntelligenceService:
 
     def reset_or_end_session(self, *, slug: str, session_token: str, end: bool = False) -> ConversationSession:
         conv = self.get_session(slug=slug, session_token=session_token, for_update=True)
+        self.db.execute(delete(ConversationRequest).where(ConversationRequest.session_id == conv.id))
         if end:
             conv.status = "ended"
         else:
@@ -238,7 +241,19 @@ class ConversationalIntelligenceService:
     ) -> ConversationalTurnResponse:
         t0 = time.perf_counter()
         conv = self.get_session(slug=slug, session_token=session_token, for_update=True)
+        restaurant, menu, rev, snapshot, pub_at = self._resolve_published(slug, conv.menu_id)
+        payload_hash = hashlib.sha256(message_text.encode("utf-8")).hexdigest()
         if client_request_id:
+            record = self.db.scalar(select(ConversationRequest).where(
+                ConversationRequest.session_id == conv.id,
+                ConversationRequest.request_id == client_request_id,
+            ))
+            if record is not None:
+                if record.payload_hash != payload_hash:
+                    raise ConcurrencyConflictError("Request ID was already used for a different message.")
+                if record.revision_id != rev.id:
+                    raise ConcurrencyConflictError("Menu changed since this request; start a new request.")
+                return ConversationalTurnResponse.model_validate({**record.response, "session_token": conv.session_token})
             for existing in reversed(conv.messages or []):
                 if (
                     isinstance(existing, dict)
@@ -246,12 +261,20 @@ class ConversationalIntelligenceService:
                     and existing.get("client_request_id") == client_request_id
                     and isinstance(existing.get("turn_response"), dict)
                 ):
-                    return ConversationalTurnResponse.model_validate(existing["turn_response"])
-        restaurant, menu, rev, snapshot, pub_at = self._resolve_published(slug, conv.menu_id)
+                    raise ConcurrencyConflictError("This older request cannot be replayed safely; start a new request.")
         prefs = DiningPreferences.model_validate(conv.preferences or {})
 
+        def record_early(response: ConversationalTurnResponse) -> ConversationalTurnResponse:
+            if client_request_id:
+                self.db.add(ConversationRequest(
+                    session_id=conv.id, request_id=client_request_id, payload_hash=payload_hash,
+                    revision_id=rev.id, response=response.model_dump(mode="json", exclude={"session_token"}),
+                ))
+                self.db.flush()
+            return response
+
         if detect_prompt_injection(message_text):
-            return ConversationalTurnResponse(
+            return record_early(ConversationalTurnResponse(
                 session_token=conv.session_token,
                 status="refusal",
                 message="I can only help with published dishes, prices, and dining preferences at this restaurant.",
@@ -264,13 +287,19 @@ class ConversationalIntelligenceService:
                     strategy_used="security_precheck_refusal",
                     latency_ms=round((time.perf_counter() - t0) * 1000.0, 2),
                 ),
-            )
+            ))
 
         if self.provider is None:
             raise ProviderUnavailableError("AI provider is not configured.")
 
         # 1. Extract structured turn intent
-        recent_msgs = (conv.messages or [])[-6:]
+        # Only conversational text is sent to the provider. Persisted response
+        # objects may contain session credentials from older versions.
+        recent_msgs = [
+            {"role": entry.get("role"), "text": entry.get("text", "")}
+            for entry in (conv.messages or [])[-6:]
+            if isinstance(entry, dict)
+        ]
         intent_prompt = (
             f"Active preferences: {prefs.model_dump_json()}\n"
             f"Previous recommendations: {json.dumps(conv.last_recommendations or [], ensure_ascii=False)}\n"
@@ -287,7 +316,7 @@ class ConversationalIntelligenceService:
         intent: ExtractedTurnIntent = normalize_explicit_inr_budget(message_text, intent_res.parsed, snapshot.currency)
 
         if intent.is_prompt_injection:
-            return ConversationalTurnResponse(
+            return record_early(ConversationalTurnResponse(
                 session_token=conv.session_token,
                 status="refusal",
                 message="I can only answer questions about the published menu.",
@@ -304,21 +333,45 @@ class ConversationalIntelligenceService:
                     cache_hits=1 if intent_res.cache_hit else 0,
                     llm_attempts=intent_res.attempts,
                 ),
-            )
+            ))
+
+        if intent.needs_clarification and intent.clarification_reason:
+            return record_early(ConversationalTurnResponse(
+                session_token=conv.session_token,
+                status="clarification",
+                message=intent.clarification_reason,
+                preferences=prefs,
+                menu_id=menu.id,
+                revision_number=rev.revision_number,
+                published_at=pub_at,
+                telemetry=IntelligenceTelemetry(
+                    architecture=architecture,
+                    strategy_used="intent_clarification",
+                    input_tokens=intent_res.input_tokens,
+                    output_tokens=intent_res.output_tokens,
+                    latency_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+                ),
+            ))
 
         # 2. Merge multi-turn preferences
-        updated_prefs, turn_exclusions = merge_turn_preferences(prefs, intent, conv.last_recommendations or [])
+        updated_prefs, turn_exclusions = merge_turn_preferences(prefs, intent, conv.last_recommendations or [], message_text)
         updated_prefs = apply_explicit_removals(message_text, updated_prefs)
 
         # 3. Hard-constraint filtering + Adaptive Retrieval / Meal Optimization
         t_ret = time.perf_counter()
-        eligible = filter_eligible_items(snapshot, updated_prefs, turn_exclusions)
+        # A comparison is an inspection request, not a new meal purchase.
+        # Preserve stored preferences, but do not apply an earlier budget to
+        # this turn unless the customer supplied a new budget in this message.
+        turn_prefs = updated_prefs.model_copy(deep=True)
+        if intent.action == "compare" and intent.budget_minor is None:
+            turn_prefs.budget_minor = None
+        eligible = filter_eligible_items(snapshot, turn_prefs, turn_exclusions)
 
         is_partial_match = False
         partial_match_note: str | None = None
         emb_calls = 0
 
-        if intent.action == "meal_plan" or (updated_prefs.group_size > 1 and updated_prefs.budget_minor is not None):
+        if intent.action == "meal_plan" or (intent.action != "compare" and turn_prefs.group_size > 1 and turn_prefs.budget_minor is not None):
             opt_res = optimize_group_meal(
                 eligible, query=message_text, prefs=updated_prefs, intent=intent
             )
@@ -334,7 +387,7 @@ class ConversationalIntelligenceService:
                 menu_id=menu.id,
                 menu=snapshot,
                 query=message_text,
-                prefs=updated_prefs,
+                prefs=turn_prefs,
                 intent=intent,
                 eligible=eligible,
                 provider=self.provider,
@@ -348,7 +401,7 @@ class ConversationalIntelligenceService:
         # 4. Grounded LLM recommendation / waiter explanation
         rec_prompt = (
             f"Restaurant: {restaurant.name} (currency: {snapshot.currency})\n"
-            f"Active preferences: {updated_prefs.model_dump_json()}\n"
+            f"Constraints for this turn: {turn_prefs.model_dump_json()}\n"
             f"Diner assignments (if group): {json.dumps(diner_assignments)}\n"
             f"<customer_query>{message_text}</customer_query>\n"
             f"<menu_data>{json.dumps(compact_candidates, ensure_ascii=False)}</menu_data>"
@@ -372,7 +425,7 @@ class ConversationalIntelligenceService:
         cards, warnings, raw_v, final_v = validate_and_ground_recommendations(
             draft,
             menu=latest_snapshot,
-            prefs=updated_prefs,
+            prefs=turn_prefs,
             turn_exclusions=turn_exclusions,
         )
         if (
@@ -433,10 +486,13 @@ class ConversationalIntelligenceService:
             "text": msg,
             "status": final_status,
             "created_at": now_iso,
-            "turn_response": response_obj.model_dump(mode="json"),
+            "turn_response": response_obj.model_dump(mode="json", exclude={"session_token"}),
         }
         if client_request_id:
             assistant_entry["client_request_id"] = client_request_id
+            replay = response_obj.model_dump(mode="json", exclude={"session_token"})
+            self.db.add(ConversationRequest(session_id=conv.id, request_id=client_request_id,
+                                            payload_hash=payload_hash, revision_id=latest_rev.id, response=replay))
         msgs.append(assistant_entry)
         conv.messages = msgs[-MAX_SESSION_MESSAGES:]
         conv.preferences = updated_prefs.model_dump(mode="json")

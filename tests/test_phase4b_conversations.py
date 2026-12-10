@@ -7,6 +7,7 @@ from decimal import Decimal
 import json
 import os
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 from alembic import command
 from alembic.config import Config
@@ -623,6 +624,38 @@ def test_revision_change_mid_conversation_injection_rate_limit_provider_503_and_
     assert len(provider.llm_calls) == calls_before
     assert idem_res.json()["recommendations"][0]["item_id"] == "item_paneer"
 
+    # An ID cannot be reused for a different payload, even across endpoint forms.
+    conflict = client.post(
+        f"/api/v1/public/restaurants/{slug}/conversations/{token}/messages",
+        json={"message": "A different request", "client_request_id": "req-idem-1"},
+    )
+    assert conflict.status_code == 409
+    assert "no-store" in conflict.headers.get("cache-control", "")
+
+    # Replay survives history truncation, but must not replay after publication.
+    with session_scope(session_factory) as session:
+        saved = session.scalar(select(ConversationSession).where(ConversationSession.session_token == token))
+        saved.messages = []
+    replay = client.post(
+        f"/api/v1/public/restaurants/{slug}/conversations/{token}/messages",
+        json={"message": "Recommend paneer", "client_request_id": "req-idem-1"},
+    )
+    assert replay.status_code == 200
+    assert len(provider.llm_calls) == calls_before
+    with session_scope(session_factory) as session:
+        lifecycle = MenuLifecycleService(session)
+        revised = _build_test_menu(str(rest_id), "Updated Again")
+        draft = lifecycle.persist_draft_revision(restaurant_id=rest_id, menu_id=menu_id,
+                                                 menu_snapshot=revised, change_reason="next revision")
+        approved = lifecycle.review_and_approve_revision(restaurant_id=rest_id, menu_id=menu_id,
+                                                        revision_id=draft.id, reviewer="test-owner")
+        lifecycle.publish_revision(restaurant_id=rest_id, menu_id=menu_id, revision_id=approved.id)
+    stale = client.post(
+        f"/api/v1/public/restaurants/{slug}/conversations/{token}/messages",
+        json={"message": "Recommend paneer", "client_request_id": "req-idem-1"},
+    )
+    assert stale.status_code == 409
+
     # Provider failure -> 503
     provider.fail_llm = True
     fail_res = client.post(
@@ -638,3 +671,40 @@ def test_revision_change_mid_conversation_injection_rate_limit_provider_503_and_
     rl_client.post(f"/api/v1/public/restaurants/{slug}/conversations/{token}/messages", json={"message": "hi 2"})
     rl_res = rl_client.post(f"/api/v1/public/restaurants/{slug}/conversations/{token}/messages", json={"message": "hi 3"})
     assert rl_res.status_code == 429
+
+
+def test_concurrent_duplicate_requests_create_one_turn(session_factory):
+    _, _, slug = _seed_published_restaurant(session_factory, "concurrent")
+    provider = FakeIntelligenceProvider()
+    client = _make_client(session_factory, provider, chat_rpm=100)
+    token = client.post(f"/api/v1/public/restaurants/{slug}/conversations", json={}).json()["session_token"]
+    url = f"/api/v1/public/restaurants/{slug}/conversations/{token}/messages"
+    payload = {"message": "recommend a dish", "client_request_id": "same-concurrent-id"}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(lambda _: client.post(url, json=payload), range(2)))
+    assert [response.status_code for response in responses] == [200, 200]
+    assert responses[0].json() == responses[1].json()
+    assert len(provider.llm_calls) == 2
+    with session_scope(session_factory) as session:
+        conv = session.scalar(select(ConversationSession).where(ConversationSession.session_token == token))
+        assert len(conv.messages) == 2
+
+
+def test_comparison_ignores_old_budget_but_keeps_preference(session_factory):
+    _, _, slug = _seed_published_restaurant(session_factory, "compare")
+    provider = FakeIntelligenceProvider()
+    provider.intent_handler = lambda _: ExtractedTurnIntent(action="compare")
+    def draft_handler(prompt):
+        assert '"budget_minor":null' in prompt
+        return LLMRecommendationDraft(selections=[LLMSelectionProposal(item_id="item_paneer", quantity=1)])
+    provider.draft_handler = draft_handler
+    client = _make_client(session_factory, provider)
+    token = client.post(f"/api/v1/public/restaurants/{slug}/conversations", json={}).json()["session_token"]
+    with session_scope(session_factory) as session:
+        conv = session.scalar(select(ConversationSession).where(ConversationSession.session_token == token))
+        conv.preferences = {"budget_minor": 100, "group_size": 2}
+    response = client.post(f"/api/v1/public/restaurants/{slug}/conversations/{token}/messages",
+                           json={"message": "Compare paneer dishes"})
+    assert response.status_code == 200
+    assert response.json()["recommendations"][0]["item_id"] == "item_paneer"
+    assert response.json()["preferences"]["budget_minor"] == 100

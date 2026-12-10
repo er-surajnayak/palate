@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 import logging
+import re
 import uuid
 
 from fastapi import FastAPI, HTTPException, Request, status
@@ -34,6 +35,17 @@ from backend.app.storage import LocalObjectStorage, ObjectStorage, StorageSecuri
 logger = logging.getLogger(__name__)
 
 
+class ConversationAccessLogFilter(logging.Filter):
+    """Redact conversation bearer tokens from Uvicorn's standard access log."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) == 5 and isinstance(args[2], str):
+            path = re.sub(r"(/public/restaurants/[^/?]+/conversations/)[^/?]+", r"\1[redacted]", args[2])
+            record.args = (args[0], args[1], path, args[3], args[4])
+        return True
+
+
 def create_app(
     *,
     settings: Settings | None = None,
@@ -61,6 +73,10 @@ def create_app(
         description="Palate by NayakLabs — AI-powered restaurant menu ingestion & management API",
         lifespan=lifespan,
     )
+
+    access_logger = logging.getLogger("uvicorn.access")
+    if not any(isinstance(item, ConversationAccessLogFilter) for item in access_logger.filters):
+        access_logger.addFilter(ConversationAccessLogFilter())
 
     app.state.settings = cfg
     app.state.session_factory = session_factory
@@ -208,9 +224,17 @@ def create_app(
 
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception):
-        logger.exception("Unhandled error on request %s", getattr(request.state, "request_id", None))
+        is_conversation = request.url.path.startswith("/api/v1/public/restaurants/") and "/conversations" in request.url.path
+        if is_conversation:
+            # Exception strings and stack traces can contain token-bearing URLs.
+            logger.error("Unhandled conversation error on request %s", getattr(request.state, "request_id", None))
+        else:
+            logger.exception("Unhandled error on request %s", getattr(request.state, "request_id", None))
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+            if is_conversation
+            else None,
             content=ErrorResponse(
                 error="internal_server_error",
                 detail="An unexpected internal error occurred.",
