@@ -31,7 +31,11 @@ def main() -> None:
     ):
         raise SystemExit("Staging requires production auth, Supabase and a strong proxy token.")
     database = make_url(settings.database_url)
-    if database.query.get("sslmode") not in {"require", "verify-ca", "verify-full"}:
+    sslmode = database.query.get("sslmode")
+    has_root_cert = bool(database.query.get("sslrootcert") or os.getenv("PGSSLROOTCERT"))
+    if has_root_cert and sslmode != "verify-full":
+        raise SystemExit("Staging PostgreSQL must use sslmode=verify-full when sslrootcert is configured.")
+    if sslmode not in {"require", "verify-ca", "verify-full"}:
         raise SystemExit("Staging PostgreSQL must use sslmode=require, verify-ca, or verify-full.")
     engine = create_db_engine(settings)
     try:

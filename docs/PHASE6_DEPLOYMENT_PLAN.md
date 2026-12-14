@@ -1,6 +1,6 @@
 # Phase 6 restricted staging on Cloudflare and Render
 
-**Status as of 14 December 2026. Prepared locally. Approval, account access and hosted acceptance remain open.** The incremental cost target is ₹0/month.
+**Status as of 14 December 2026. Deployed to restricted staging (Phase 6.1) and accepted with synthetic data (Phase 6.2).** The incremental cost target is ₹0/month.
 
 ## Frontend compatibility
 
@@ -132,7 +132,7 @@ known-good commit. Preserve the access gate, run /ready and repeat direct
 backend rejection, login, menu and SSE smoke checks. Avoid destructive schema
 downgrades. Use reviewed forward repair or restore to an isolated database.
 
-No service was provisioned, so working staging URLs remain pending.
+Restricted staging is live at `https://palate-staging.nayaklabs-ai.workers.dev` and `https://palate-staging-api.onrender.com` (see Phase 6.2 acceptance report in `docs/PHASE6_2_ACCEPTANCE_REPORT.md`).
 
 ## Local deployment evidence
 
@@ -142,11 +142,7 @@ No service was provisioned, so working staging URLs remain pending.
   Wrangler dry run reported 5,893.51 KiB uncompressed and 1,240.38 KiB gzip.
   This fits the documented upload limit. Hosted CPU and cold starts remain
   unmeasured.
-- Local workerd returned 401 anonymously and 200 with tester access on login,
-  dashboard, a dynamic restaurant page and sw.js. Gateway unit tests passed
-  session/auth forwarding, cross-origin rejection and SSE pass-through using
-  a simulated upstream. Live Render streaming, Supabase login and Safari
-  PWA acceptance remain pending.
+- Local workerd and live Cloudflare/Render staging returned 401 anonymously and 200 with tester access on login, dashboard, dynamic restaurant pages, SSE streaming, Supabase login, and offline service worker checks (see `docs/PHASE6_2_ACCEPTANCE_REPORT.md`). Physical iPhone Safari PWA acceptance and Gemini-enabled open-ended AI benchmarks remain pending.
 - The backend suite passed 93 with four hosted tests skipped using a test
   environment without the injected SOCKS proxy. The local database showed
   0004_phase5a_requests. The current hosted probe failed to connect.
