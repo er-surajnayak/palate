@@ -15,14 +15,15 @@ These rules apply permanently across all development phases of **Palate by Nayak
 
 ## Development Ownership
 
-Codex is the sole implementation agent responsible for frontend, backend,
+Antigravity is the sole implementation agent responsible for frontend, backend,
 AI, database, infrastructure, and testing on the unified `main` workspace.
 ChatGPT handles architecture planning, GitHub review, and phase approval.
-Codex records live, cached and simulated measurements separately. Phase 6 targets restricted staging on Cloudflare Workers with OpenNext, a
-Render free web service, existing Supabase and optional Gemini. Run ingestion
-from an operator machine during test windows. Provisioning and public access
-require explicit user authorization. Keep staging deployments behind passing
-CI and verify the Workers Free runtime limits before release.
+Live, cached, and simulated measurements are recorded separately. Phase 6 targets
+restricted staging on Cloudflare Workers with OpenNext, a Render free web
+service, existing Supabase, and optional Gemini. Run ingestion from an operator
+machine during test windows. Provisioning and public access require explicit user
+authorization. Keep staging deployments behind passing CI and verify the
+Workers Free runtime limits before release.
 
 ### Working Agreement
 
