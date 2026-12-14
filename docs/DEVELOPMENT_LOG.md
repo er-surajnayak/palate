@@ -785,3 +785,31 @@ worked locally. The live probe stopped before HTTP at SOCKS transport
 initialization. No production schema change, dependency installation or
 provider fix. Connected diagnostics remain required. Staging NO-GO.
 See [release readiness](PHASE5D1_RELEASE_READINESS.md).
+
+## Phase 6 · restricted Cloudflare staging preparation
+
+Started from main 1517b4e, verified against GitHub. Added a free Render
+Blueprint and guarded Python entry point that verifies TLS configuration
+and the database migration head before serving. The API rejects direct
+staging requests without the proxy secret and reports a private database
+outage as 503 on readiness. Ingestion remains an operator-run service.
+
+Added Cloudflare Workers configuration, the OpenNext and Wrangler build
+dependencies, a tester gateway, gateway tests and a local workerd preview
+check. Retained the Next.js App Router and Serwist build. Disabled Cache
+Components and partial prefetching only for the Workers target after
+reproducing HTTP 500 in the preview. GitHub Actions gates the Cloudflare
+release on backend and browser checks, preview checks and bundle size.
+Render deploys after passing CI. No API schema changes.
+
+Local OpenNext build and Wrangler dry run passed. The uncompressed bundle
+was 5,893.51 KiB. Workerd returned 401 anonymously and 200 with tester
+credentials for login, dashboard, dynamic menu and sw.js. Two gateway
+tests passed with a simulated SSE upstream. Backend pytest reported
+93 passed and four hosted skips without the injected SOCKS proxy.
+Local Alembic head was 0004_phase5a_requests. Hosted DB access, Render
+CLI access and Gemini transport were blocked in Codex. Live auth, SSE,
+ingestion, mobile Safari and PWA checks are pending provisioning approval.
+No commit, push or cloud deployment was made.
+
+[Deployment plan and rollback](PHASE6_DEPLOYMENT_PLAN.md)

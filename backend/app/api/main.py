@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 import logging
+import hmac
+import os
 import re
 import uuid
 
@@ -12,6 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 from backend.app.api.rate_limit import SlidingWindowRateLimiter
 from backend.app.api.routers import (
@@ -141,6 +144,12 @@ def create_app(
 
     @app.middleware("http")
     async def request_id_middleware(request: Request, call_next):
+        staging_token = os.environ.get("PALATE_STAGING_PROXY_TOKEN")
+        if staging_token and request.url.path not in {"/health", "/ready"}:
+            supplied = request.headers.get("x-palate-staging-proxy-token", "")
+            if not hmac.compare_digest(supplied.encode(), staging_token.encode()):
+                return JSONResponse({"detail": "Tester access required."}, status_code=403,
+                                    headers={"Cache-Control": "no-store"})
         req_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
         if "/conversations" in request.url.path:
             req_id = uuid.uuid4().hex
@@ -271,6 +280,8 @@ def create_app(
         try:
             session.execute(text("SELECT 1"))
             return HealthResponse(status="ready", database="connected")
+        except SQLAlchemyError:
+            raise HTTPException(status_code=503, detail="Database is unavailable.") from None
         finally:
             session.close()
 

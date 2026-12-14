@@ -8,9 +8,11 @@ const withSerwist = withSerwistInit({
   disable: process.env.NODE_ENV === 'development',
 });
 
+const workersStaging = process.env.NEXT_PUBLIC_PALATE_STAGING === 'true';
+
 const nextConfig: NextConfig = {
-  cacheComponents: true,
-  partialPrefetching: true,
+  cacheComponents: !workersStaging,
+  partialPrefetching: !workersStaging,
   allowedDevOrigins: [
     'localhost',
     '127.0.0.1',

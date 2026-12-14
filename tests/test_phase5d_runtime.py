@@ -122,3 +122,35 @@ def test_complex_outage_offers_recovery_without_unsafe_cards(monkeypatch, suffix
     assert "browse the menu" in response.json()["detail"].lower()
     assert "recommendations" not in response.json()
     assert not session.messages
+
+
+def test_staging_api_denies_direct_requests_without_proxy_token(monkeypatch):
+    monkeypatch.setenv("PALATE_STAGING_PROXY_TOKEN", "test-token-for-restricted-staging")
+    app = create_app(settings=Settings(_env_file=None))
+
+    @app.get("/staging-test")
+    def staging_test():
+        return {"ok": True}
+
+    with TestClient(app) as client:
+        assert client.get("/health").status_code == 200
+        denied = client.get("/staging-test")
+        assert denied.status_code == 403
+        assert denied.headers["cache-control"] == "no-store"
+        assert client.get("/staging-test", headers={
+            "X-Palate-Staging-Proxy-Token": "test-token-for-restricted-staging",
+        }).json() == {"ok": True}
+
+
+def test_readiness_reports_database_outage_without_details():
+    from sqlalchemy.exc import OperationalError
+
+    def fail(_):
+        raise OperationalError("private statement", {}, RuntimeError("private connection detail"))
+
+    session = SimpleNamespace(execute=fail, close=lambda: None)
+    app = create_app(settings=Settings(_env_file=None), session_factory=lambda: session)
+    with TestClient(app) as client:
+        response = client.get("/ready")
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Database is unavailable."

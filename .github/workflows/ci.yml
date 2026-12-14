@@ -30,7 +30,7 @@ jobs:
       PALATE_ENV: local
       PALATE_ENABLE_DEV_AUTH: "true"
       PALATE_STORAGE_BACKEND: local
-      NEXT_PUBLIC_API_URL: http://127.0.0.1:8000
+      NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:8000
 
     steps:
       - uses: actions/checkout@v4
@@ -77,13 +77,69 @@ jobs:
           cd frontend
           npm run start -- --port 3000 &
           FE_PID=$!
+          trap 'kill "$FE_PID" "$WORKER_PID" "$API_PID" 2>/dev/null || true' EXIT
           for i in $(seq 1 30); do
-            if curl -sf http://127.0.0.1:8000/health >/dev/null && curl -sf http://127.0.0.1:3000/login >/dev/null; then
+            if curl -sf http://127.0.0.1:8000/ready >/dev/null && curl -sf http://127.0.0.1:3000/login >/dev/null; then
               break
             fi
             sleep 1
           done
+          curl -fsS http://127.0.0.1:8000/ready >/dev/null
+          curl -fsS http://127.0.0.1:3000/login >/dev/null
           npx playwright test
-          TEST_EXIT=$?
-          kill $FE_PID $WORKER_PID $API_PID || true
-          exit $TEST_EXIT
+
+  cloudflare-build:
+    needs: backend-and-frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NEXT_PUBLIC_PALATE_STAGING: "true"
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: node --test staging-gateway.test.mjs
+      - run: npx --no-install opennextjs-cloudflare build
+      - run: bash test-workers-preview.sh
+      - name: Check Workers Free bundle size
+        run: |
+          set -o pipefail
+          npx --no-install wrangler deploy --dry-run | tee /tmp/palate-worker-size.txt
+          awk '/Total Upload:/ && /gzip:/ { seen=1; if ($3 > 65536 || $4 != "KiB") exit 1 } END { if (!seen) exit 1 }' /tmp/palate-worker-size.txt
+
+  deploy-cloudflare-staging:
+    needs: cloudflare-build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PALATE_DEPLOY_CLOUDFLARE == 'true'
+    runs-on: ubuntu-latest
+    environment: cloudflare-staging
+    concurrency: palate-cloudflare-staging
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NEXT_PUBLIC_PALATE_STAGING: "true"
+      WRANGLER_SEND_METRICS: "false"
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Verify public Supabase build configuration
+        run: test -n "$NEXT_PUBLIC_SUPABASE_URL" && test -n "$NEXT_PUBLIC_SUPABASE_ANON_KEY"
+      - run: npm ci
+      - run: npx --no-install opennextjs-cloudflare build
+      - run: npx --no-install wrangler deploy --keep-vars
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

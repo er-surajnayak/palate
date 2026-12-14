@@ -18,7 +18,7 @@ export type MembershipResponse = ApiSchemas['MembershipResponse'];
 export type PublicMenuResponse = ApiSchemas['PublicMenuResponse'];
 export type UserProfileResponse = ApiSchemas['UserProfileResponse'];
 
-export const API_BASE_URL =
+export const API_BASE_URL = process.env.NEXT_PUBLIC_PALATE_STAGING === "true" ? "" :
   process.env.NEXT_PUBLIC_API_BASE_URL ||
   (typeof window !== 'undefined'
     ? `${window.location.protocol}//${window.location.hostname}:8000`

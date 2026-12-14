@@ -42,3 +42,8 @@ frontend/test-results/
 frontend/playwright-report/
 frontend/public/sw.js
 frontend/public/sw.js.map
+
+# Cloudflare build output and local Worker secrets
+frontend/.open-next/
+frontend/.wrangler/
+frontend/.dev.vars*

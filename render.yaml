@@ -1,0 +1,45 @@
+services:
+  - type: web
+    name: palate-staging-api
+    runtime: python
+    plan: free
+    branch: main
+    autoDeployTrigger: checksPass
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m scripts.start_staging
+    healthCheckPath: /ready
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.12
+      - key: PALATE_ENV
+        value: production
+      - key: PALATE_ENABLE_DEV_AUTH
+        value: "false"
+      - key: PALATE_STORAGE_BACKEND
+        value: supabase
+      - key: PALATE_LOCAL_STORAGE_DIR
+        value: /tmp/palate/uploads
+      - key: PALATE_CACHE_DIR
+        value: /tmp/palate/cache
+      - key: PALATE_MAX_FILE_SIZE_MB
+        value: "8"
+      - key: PALATE_DATABASE_POOL_SIZE
+        value: "2"
+      - key: PALATE_DATABASE_MAX_OVERFLOW
+        value: "1"
+      - key: PALATE_STAGING_PROXY_TOKEN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: PALATE_CORS_ORIGINS
+        sync: false
+      - key: SUPABASE_PROJECT_REF
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        sync: false
