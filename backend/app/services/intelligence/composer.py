@@ -39,7 +39,7 @@ def compose_grounded_reply(
         return msg, None, None, None
 
     all_priced = all(c.unit_price_minor is not None for c in cards)
-    total_minor = sum((c.unit_price_minor or 0) * c.quantity for c in cards) if all_priced else None
+    total_minor = sum((c.unit_price_minor or 0) * c.quantity for c in cards) if all_priced and action != "compare" else None
     total_display = format_minor_units(total_minor, currency) if total_minor is not None else "Varies (ask staff)"
 
     effective_budget = prefs.budget_minor
@@ -70,7 +70,7 @@ def compose_grounded_reply(
             is_partial_match=is_partial_match,
             partial_match_note=partial_match_note,
         )
-        if action == "meal_plan" or prefs.group_size > 1
+        if action == "meal_plan" or (action != "compare" and prefs.group_size > 1)
         else None
     )
 

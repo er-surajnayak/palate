@@ -717,6 +717,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/restaurants/{slug}/conversations/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Conversation Session By Header */
+        get: operations["get_conversation_session_by_header_api_v1_public_restaurants__slug__conversations_session_get"];
+        put?: never;
+        post?: never;
+        /** Reset Or End Conversation By Header */
+        delete: operations["reset_or_end_conversation_by_header_api_v1_public_restaurants__slug__conversations_session_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/restaurants/{slug}/conversations/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send Conversation Message By Header */
+        post: operations["send_conversation_message_by_header_api_v1_public_restaurants__slug__conversations_messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/restaurants/{slug}/conversations/messages/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stream Conversation Message By Header */
+        post: operations["stream_conversation_message_by_header_api_v1_public_restaurants__slug__conversations_messages_stream_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/restaurants/{slug}/conversations/{session_token}": {
         parameters: {
             query?: never;
@@ -3826,6 +3878,148 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConversationSessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_conversation_session_by_header_api_v1_public_restaurants__slug__conversations_session_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-palate-session-token"?: string | null;
+            };
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationSessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_or_end_conversation_by_header_api_v1_public_restaurants__slug__conversations_session_delete: {
+        parameters: {
+            query?: {
+                end?: boolean;
+            };
+            header?: {
+                "x-palate-session-token"?: string | null;
+            };
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationSessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_conversation_message_by_header_api_v1_public_restaurants__slug__conversations_messages_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-palate-session-token"?: string | null;
+            };
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendConversationMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationalTurnResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stream_conversation_message_by_header_api_v1_public_restaurants__slug__conversations_messages_stream_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-palate-session-token"?: string | null;
+            };
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendConversationMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

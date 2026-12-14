@@ -25,7 +25,7 @@ export interface ShortlistEntry {
 }
 
 /** Convert a decimal string or number (e.g. "120.50") into integer minor units (12050). */
-export function toMinorUnits(value: string | number | null | undefined): number {
+export function toMinorUnits(value: string | number | null | undefined, currency = "INR"): number {
   if (value === null || value === undefined || value === '') return 0;
   const str = String(value).trim();
   const neg = str.startsWith('-');
@@ -34,11 +34,12 @@ export function toMinorUnits(value: string | number | null | undefined): number 
   const whole = parseInt(wholePart.replace(/\D/g, '') || '0', 10);
   const fracPadded = (fracPart.replace(/\D/g, '') + '00').slice(0, 2);
   const frac = parseInt(fracPadded, 10);
-  const total = whole * 100 + frac;
+  const total = currency === "JPY" ? whole : whole * 100 + frac;
   return neg ? -total : total;
 }
 
 export function formatMinorUnits(minor: number, currency: string): string {
+  if (currency === "JPY") return `JPY ${minor}`;
   const abs = Math.abs(minor);
   const whole = Math.floor(abs / 100);
   const frac = abs % 100;
@@ -47,13 +48,13 @@ export function formatMinorUnits(minor: number, currency: string): string {
   return minor < 0 ? `-${prefix}${formatted}` : `${prefix}${formatted}`;
 }
 
-export function getItemDisplayMinPriceMinor(item: PublicMenuItem): number | null {
+export function getItemDisplayMinPriceMinor(item: PublicMenuItem, currency = "INR"): number | null {
   if (item.base_price !== null && item.base_price !== undefined) {
-    return toMinorUnits(item.base_price);
+    return toMinorUnits(item.base_price, currency);
   }
   const variants = item.price_variants ?? [];
   if (variants.length === 0) return null;
-  return Math.min(...variants.map((v) => toMinorUnits(v.price)));
+  return Math.min(...variants.map((v) => toMinorUnits(v.price, currency)));
 }
 
 export function calculateUnitPriceMinor(
@@ -61,6 +62,7 @@ export function calculateUnitPriceMinor(
   variantId?: string,
   addonIds: string[] = [],
   comboSelections: Record<string, string[]> = {},
+  currency = "INR",
 ): { unitMinor: number; hasUnknownAddonPrice: boolean } {
   let baseMinor = 0;
   let hasUnknownPrice = false;
@@ -68,14 +70,14 @@ export function calculateUnitPriceMinor(
   if (variantId && item.price_variants?.length) {
     const v = item.price_variants.find((x) => x.variant_id === variantId);
     if (v) {
-      baseMinor = toMinorUnits(v.price);
+      baseMinor = toMinorUnits(v.price, currency);
     } else {
-      const fallback = getItemDisplayMinPriceMinor(item);
+      const fallback = getItemDisplayMinPriceMinor(item, currency);
       if (fallback === null) hasUnknownPrice = true;
       baseMinor = fallback ?? 0;
     }
   } else {
-    const fallback = getItemDisplayMinPriceMinor(item);
+    const fallback = getItemDisplayMinPriceMinor(item, currency);
     if (fallback === null) hasUnknownPrice = true;
     baseMinor = fallback ?? 0;
   }
@@ -85,7 +87,7 @@ export function calculateUnitPriceMinor(
     for (const opt of grp.options ?? []) {
       if (addonIds.includes(opt.addon_id)) {
         if (opt.price_delta !== null && opt.price_delta !== undefined) {
-          addonMinor += toMinorUnits(opt.price_delta);
+          addonMinor += toMinorUnits(opt.price_delta, currency);
         } else {
           hasUnknownPrice = true;
         }
@@ -99,7 +101,7 @@ export function calculateUnitPriceMinor(
     for (const opt of grp.options ?? []) {
       if (chosen.includes(opt.option_id)) {
         if (opt.price_delta !== null && opt.price_delta !== undefined) {
-          comboMinor += toMinorUnits(opt.price_delta);
+          comboMinor += toMinorUnits(opt.price_delta, currency);
         } else {
           hasUnknownPrice = true;
         }
@@ -187,6 +189,7 @@ export function reconcileShortlistWithMenu(
       entry.variantId,
       entry.addonIds,
       entry.comboSelections,
+      menu.currency,
     );
 
     let priceChangedFromMinor = entry.priceChangedFromMinor;

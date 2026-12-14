@@ -26,6 +26,7 @@ def create_db_engine(settings: Settings | None = None) -> Engine:
     return create_engine(
         cfg.database_url,
         echo=cfg.database_echo,
+        hide_parameters=True,
         pool_size=cfg.database_pool_size,
         max_overflow=cfg.database_max_overflow,
         pool_pre_ping=True,

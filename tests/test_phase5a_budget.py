@@ -61,3 +61,63 @@ def test_extracted_diners_do_not_silently_drop_restrictions():
     result, _ = merge_turn_preferences(previous, intent, [], "make it spicy")
     assert result.diners[0].dietary_types == ["veg"]
     assert result.diners[0].allergens_to_avoid == ["peanut"]
+
+
+def test_negative_zero_and_excessive_budgets_require_clarification():
+    for msg in ("under -₹200", "budget -500", "budget ₹0", "budget ₹99999999999"):
+        res = normalize_explicit_inr_budget(msg, ExtractedTurnIntent(budget_minor=50000), "INR")
+        assert res.budget_minor is None
+        assert res.needs_clarification is True
+
+
+def test_spending_limit_removal_works():
+    prefs = DiningPreferences(budget_minor=50000, budget_scope="per_person")
+    removed = apply_explicit_removals("Forget the spending limit", prefs)
+    assert removed.budget_minor is None
+    assert removed.budget_scope == "total"
+
+
+def test_minor_units_group_size_and_new_topic():
+    for text, expected in [("budget 800 paise", 800), ("₹200 per person", 20000),
+                           ("budget ₹150.50 for 3 people", 15050)]:
+        assert normalize_explicit_inr_budget(text, ExtractedTurnIntent(), "INR").budget_minor == expected
+    previous = DiningPreferences(budget_minor=10000, allergens_to_avoid=["peanut"])
+    result, _ = merge_turn_preferences(previous, ExtractedTurnIntent(group_size=3), [])
+    assert result.budget_minor is None and result.allergens_to_avoid == ["peanut"]
+
+
+def test_partial_diner_edit_retains_other_diners_and_additive_taste():
+    previous = DiningPreferences(group_size=2, taste_preferences=["light"], diners=[
+        DinerProfile(), DinerProfile(diner_label="Diner 2", allergens_to_avoid=["milk"])])
+    result, _ = merge_turn_preferences(previous, ExtractedTurnIntent(
+        diners=[DinerProfile()], taste_preferences=["spicy"]), [], "also spicy")
+    assert result.diners[1].allergens_to_avoid == ["milk"]
+    assert result.taste_preferences == ["light", "spicy"]
+    assert not apply_explicit_removals("Clear all taste preferences", result).taste_preferences
+
+
+def test_punctuated_comparison_requires_both_published_names():
+    from backend.app.services.intelligence.service import exact_comparison
+    from tests.test_phase4b_conversations import _build_test_menu
+    from backend.app.services.intelligence.retrieval import filter_eligible_items
+    rows = filter_eligible_items(_build_test_menu(), DiningPreferences(), [])
+    rows[0][0].original_name = "Black Tea/Coffee"
+    rows[1][0].original_name = "Masala Tea"
+    assert exact_comparison("Compare Black Tea/Coffee and Masala Tea", rows) == rows[:2]
+    assert not exact_comparison("Compare Black Tea/Coffee and missing dish", rows)
+
+
+def test_per_diner_cap_and_yen_precision():
+    from tests.test_phase4b_conversations import _build_test_menu
+    from backend.app.services.intelligence.schemas import LLMRecommendationDraft, LLMSelectionProposal
+    from backend.app.services.intelligence.validator import validate_and_ground_recommendations
+    menu = _build_test_menu()
+    menu.currency = "JPY"
+    draft = LLMRecommendationDraft(selections=[
+        LLMSelectionProposal(item_id="item_paneer", assigned_diner="Diner 1"),
+        LLMSelectionProposal(item_id="item_mojito", assigned_diner="Diner 1")])
+    cards, _, raw, final = validate_and_ground_recommendations(
+        draft, menu=menu, turn_exclusions=[],
+        prefs=DiningPreferences(group_size=3, budget_minor=250, budget_scope="per_person"))
+    assert [c.price_display for c in cards] == ["JPY 220"]
+    assert "per_person_budget_exceeded:item_mojito" in raw and not final

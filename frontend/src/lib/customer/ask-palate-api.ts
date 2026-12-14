@@ -120,9 +120,10 @@ export async function getConversationSession(
   signal?: AbortSignal
 ): Promise<ConversationSessionResponse> {
   const resp = await fetch(
-    `${API_BASE_URL}/api/v1/public/restaurants/${encodeURIComponent(slug)}/conversations/${encodeURIComponent(sessionToken)}`,
+    `${API_BASE_URL}/api/v1/public/restaurants/${encodeURIComponent(slug)}/conversations/session`,
     {
       method: 'GET',
+      headers: { 'X-Palate-Session-Token': sessionToken },
       cache: 'no-store',
       referrerPolicy: 'no-referrer',
       signal,
@@ -138,9 +139,10 @@ export async function resetOrEndConversation(
   end: boolean = false
 ): Promise<ConversationSessionResponse> {
   const resp = await fetch(
-    `${API_BASE_URL}/api/v1/public/restaurants/${encodeURIComponent(slug)}/conversations/${encodeURIComponent(sessionToken)}?end=${end ? 'true' : 'false'}`,
+    `${API_BASE_URL}/api/v1/public/restaurants/${encodeURIComponent(slug)}/conversations/session?end=${end ? 'true' : 'false'}`,
     {
       method: 'DELETE',
+      headers: { 'X-Palate-Session-Token': sessionToken },
       cache: 'no-store',
       referrerPolicy: 'no-referrer',
     }
@@ -160,10 +162,13 @@ export async function streamConversationMessage(
   }
 ): Promise<ConversationalTurnResponse> {
   const resp = await fetch(
-    `${API_BASE_URL}/api/v1/public/restaurants/${encodeURIComponent(slug)}/conversations/${encodeURIComponent(sessionToken)}/messages/stream`,
+    `${API_BASE_URL}/api/v1/public/restaurants/${encodeURIComponent(slug)}/conversations/messages/stream`,
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Palate-Session-Token': sessionToken,
+      },
       body: JSON.stringify({
         message: options.message,
         client_request_id: options.clientRequestId,
@@ -181,10 +186,13 @@ export async function streamConversationMessage(
   if (!resp.body) {
     // Fallback to non-streaming JSON endpoint if ReadableStream is unavailable
     const jsonResp = await fetch(
-      `${API_BASE_URL}/api/v1/public/restaurants/${encodeURIComponent(slug)}/conversations/${encodeURIComponent(sessionToken)}/messages`,
+      `${API_BASE_URL}/api/v1/public/restaurants/${encodeURIComponent(slug)}/conversations/messages`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Palate-Session-Token': sessionToken,
+        },
         body: JSON.stringify({
           message: options.message,
           client_request_id: options.clientRequestId,

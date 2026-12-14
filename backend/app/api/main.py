@@ -130,12 +130,20 @@ def create_app(
         allow_origins=origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Request-ID"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "Idempotency-Key",
+            "X-Request-ID",
+            "X-Palate-Session-Token",
+        ],
     )
 
     @app.middleware("http")
     async def request_id_middleware(request: Request, call_next):
         req_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+        if "/conversations" in request.url.path:
+            req_id = uuid.uuid4().hex
         request.state.request_id = req_id
         response = await call_next(request)
         response.headers["X-Request-ID"] = req_id
@@ -162,7 +170,7 @@ def create_app(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             content=ErrorResponse(
                 error="validation_error",
-                detail=exc.errors(),
+                detail="Invalid conversation request." if "/conversations" in request.url.path else exc.errors(),
                 request_id=getattr(request.state, "request_id", None),
             ).model_dump(),
         )

@@ -7,7 +7,7 @@ import json
 from typing import Iterator
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -101,7 +101,7 @@ def create_conversation_session(
     request: Request,
     response: Response,
     body: CreateConversationRequest | None = None,
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ):
     _enforce_chat_rate_limit(request)
     _apply_no_store_headers(response)
@@ -125,13 +125,91 @@ def create_conversation_session(
     )
 
 
+def _require_header_token(x_palate_session_token: str | None) -> str:
+    if not x_palate_session_token or not x_palate_session_token.strip():
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing X-Palate-Session-Token header.")
+    return x_palate_session_token.strip()
+
+
+@router.get("/{slug}/conversations/session", response_model=ConversationSessionResponse)
+def get_conversation_session_by_header(
+    slug: str,
+    request: Request,
+    response: Response,
+    x_palate_session_token: str | None = Header(default=None),
+    session: Session = Depends(get_db_session, scope="function"),
+):
+    return get_conversation_session(
+        slug=slug,
+        session_token=_require_header_token(x_palate_session_token),
+        request=request,
+        response=response,
+        session=session,
+    )
+
+
+@router.post("/{slug}/conversations/messages", response_model=ConversationalTurnResponse)
+def send_conversation_message_by_header(
+    slug: str,
+    body: SendConversationMessageRequest,
+    request: Request,
+    response: Response,
+    x_palate_session_token: str | None = Header(default=None),
+    session: Session = Depends(get_db_session, scope="function"),
+):
+    return send_conversation_message(
+        slug=slug,
+        session_token=_require_header_token(x_palate_session_token),
+        body=body,
+        request=request,
+        response=response,
+        session=session,
+    )
+
+
+@router.post("/{slug}/conversations/messages/stream")
+def stream_conversation_message_by_header(
+    slug: str,
+    body: SendConversationMessageRequest,
+    request: Request,
+    x_palate_session_token: str | None = Header(default=None),
+    session: Session = Depends(get_db_session, scope="function"),
+):
+    return stream_conversation_message(
+        slug=slug,
+        session_token=_require_header_token(x_palate_session_token),
+        body=body,
+        request=request,
+        session=session,
+    )
+
+
+@router.delete("/{slug}/conversations/session", response_model=ConversationSessionResponse)
+def reset_or_end_conversation_by_header(
+    slug: str,
+    request: Request,
+    response: Response,
+    end: bool = Query(default=False),
+    x_palate_session_token: str | None = Header(default=None),
+    session: Session = Depends(get_db_session, scope="function"),
+):
+    return reset_or_end_conversation(
+        slug=slug,
+        session_token=_require_header_token(x_palate_session_token),
+        request=request,
+        response=response,
+        end=end,
+        session=session,
+    )
+
+
 @router.get("/{slug}/conversations/{session_token}", response_model=ConversationSessionResponse)
 def get_conversation_session(
     slug: str,
     session_token: str,
     request: Request,
     response: Response,
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ):
     _enforce_chat_rate_limit(request, session_token)
     _apply_no_store_headers(response)
@@ -163,7 +241,7 @@ def send_conversation_message(
     body: SendConversationMessageRequest,
     request: Request,
     response: Response,
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ):
     _enforce_chat_rate_limit(request, session_token)
     _apply_no_store_headers(response)
@@ -195,7 +273,7 @@ def stream_conversation_message(
     session_token: str,
     body: SendConversationMessageRequest,
     request: Request,
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ):
     """SSE stream emitting ONLY deterministically validated recommendations (never raw LLM tokens)."""
     _enforce_chat_rate_limit(request, session_token)
@@ -235,7 +313,7 @@ def reset_or_end_conversation(
     request: Request,
     response: Response,
     end: bool = Query(default=False),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ):
     _enforce_chat_rate_limit(request, session_token)
     _apply_no_store_headers(response)

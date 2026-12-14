@@ -13,39 +13,21 @@ These rules apply permanently across all development phases of **Palate by Nayak
 7. **No Unapproved Paid Infrastructure:** Never provision paid cloud resources or upgrade service tiers without explicit user approval.
 8. **Synchronized Development Log:** Update `docs/DEVELOPMENT_LOG.md` after every development phase with actual implemented features, files, dependencies, test results, limitations, and next steps.
 
-## Parallel Development Coordination
+## Development Ownership
 
-Phase 4C uses isolated Git worktrees. The shared integration base is
-`chore/phase4c-parallel-coordination`; do not work directly in another agent's
-worktree or move its branch.
-
-| Workstream | Branch | Worktree | Ownership |
-| --- | --- | --- | --- |
-| Backend | `codex/phase4c-backend` | `/Users/surajnayak/palate-phase4c-backend` | Conversation API hardening, session/concurrency protection, privacy/cache headers, backend tests, API contract updates |
-| Frontend | `antigravity/phase4c-frontend` | `/Users/surajnayak/palate-phase4c-frontend` | Ask Palate experience, typed response cards, shortlist/menu interaction, PWA/mobile UX, frontend tests |
-| Integration | `chore/phase4c-parallel-coordination` | `/Users/surajnayak/palate-phase4c-coordination` | Shared rules, conflict resolution, contract review, and final integration only |
+Codex is the sole implementation agent responsible for frontend, backend,
+AI, database, infrastructure, and testing on the unified `main` workspace.
+ChatGPT handles architecture planning, GitHub review, and phase approval.
 
 ### Working Agreement
 
-1. Start from the assigned worktree and branch. Before editing a shared contract,
-   inspect the current generated and source contracts and record the intended
-   change in `docs/PHASE4C_PARALLEL.md`.
-2. The backend owns OpenAPI/schema changes. It must regenerate the checked-in
-   frontend contract when the API changes and document the compatibility impact.
-   The frontend consumes that contract and must not hand-edit generated types.
-3. Keep changes within ownership boundaries. If a change crosses them, stop at
-   the boundary and leave a concise handoff note in `docs/PHASE4C_PARALLEL.md`
-   rather than editing the other branch.
-4. Commit small, focused, locally verified changes to the assigned branch. Never
-   force-push, rebase a shared branch, merge another workstream, or push any
-   branch without explicit user approval.
-5. Do not copy `.env` files, credentials, private menu datasets, generated test
-   artifacts, or session tokens between worktrees. Use documented examples and
-   synthetic fixtures only.
-6. Before handoff, record commit SHA, changed files, commands run, results,
-   known limitations, and integration notes in `docs/DEVELOPMENT_LOG.md` and
-   `docs/PHASE4C_PARALLEL.md`.
-
-The current user checkout at `/Users/surajnayak/palate` may contain uncommitted
-work. Treat it as read-only until its owner explicitly chooses how to integrate
-it; do not reset, clean, stash, commit, or copy from it automatically.
+1. Work from the primary repository checkout (`/Users/surajnayak/palate`) unless
+   a separate feature branch is explicitly requested.
+2. When backend OpenAPI schemas change, regenerate `frontend/openapi.json` and
+   `frontend/src/lib/api-types.ts` and document the compatibility impact.
+3. Keep changes focused and locally verified. Obtain explicit approval before
+   committing or pushing. Never force-push. Request GitHub review before Phase 6.
+4. Keep `.env` files, credentials, private menu datasets, generated test
+   artifacts, and session tokens excluded from Git.
+5. Before handoff, record changed files, commands run, actual results, known
+   limitations, and acceptance status in `docs/DEVELOPMENT_LOG.md`.

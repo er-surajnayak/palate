@@ -47,6 +47,17 @@ def normalize_explicit_inr_budget(message: str, intent: ExtractedTurnIntent, cur
              "JPY": (1, r"¥|\bjpy\b|\byen\b")}
     currency = currency.upper()
     text = message.lower()
+    # A standalone amount per diner is itself a spending limit.
+    if re.search(r"\d\s*(?:per person|per head|each)\b", text) and not re.search(r"\b(?:budget|spend|under|below|within)\b", text):
+        text = "budget " + text
+    if currency == "INR" and re.search(r"\b(?:paisa|paise)\b", text):
+        if re.fullmatch(r"(?:.{0,60}?\b(?:budget(?: is| of)?|under|below|within|spend)\s+)?\d+\s*(?:paisa|paise)(?: per person| each| total)?[.!]?", text.strip()):
+            minor = int(re.search(r"(\d+)\s*(?:paisa|paise)", text)[1])
+            if 0 < minor <= 1_000_000_000:
+                scope = "per_person" if "per person" in text or "each" in text else "total"
+                return intent.model_copy(update={"budget_minor": minor, "budget_scope": scope})
+        return intent.model_copy(update={"budget_minor": None, "needs_clarification": True,
+                                         "clarification_reason": "What is the spending limit in whole paise?"})
     if not re.search(r"\b(?:budget|spend|spending|under|below|within|maximum|at most|up to|no more than)\b", text):
         # Do not let a model-inferred amount from history silently become a new
         # constraint, or confuse a quoted dish price with a spending limit.
@@ -55,8 +66,12 @@ def normalize_explicit_inr_budget(message: str, intent: ExtractedTurnIntent, cur
         return intent.model_copy(update={"budget_minor": None, "needs_clarification": True,
                                          "clarification_reason": f"What is your budget in {currency}?"})
     multiplier, marker = units[currency]
-    if re.search(r"\b(?:remove|clear|no|without)\b.{0,24}\bbudget\b", text):
+    if re.search(r"\b(?:remove|clear|no|without|forget)\b.{0,24}\b(?:budget|spending limit)\b", text):
         return intent.model_copy(update={"budget_minor": None, "budget_scope": None})
+    if re.search(rf"(?:budget(?:\s+is|\s+of)?|under|below|within|at most|up to|spend)\s*[-−]\s*(?:{marker})?\s*\d|-\s*(?:{marker})\s*\d", text):
+        return intent.model_copy(
+            update={"budget_minor": None, "needs_clarification": True, "clarification_reason": "Please enter a positive spending limit."}
+        )
     if re.search(r"\d+\.\d{3,}", text):
         return intent.model_copy(update={"budget_minor": None, "needs_clarification": True,
                                          "clarification_reason": "What is your spending limit?"})
@@ -64,7 +79,7 @@ def normalize_explicit_inr_budget(message: str, intent: ExtractedTurnIntent, cur
     phrase = re.search(rf"\b(?:budget(?:\s+is|\s+of)?|under|below|within|at most|up to|spend)\s+((?:(?:{word_pattern}|hundred|thousand|and)[ -]*)+)", text)
     if phrase:
         amount = _word_amount(phrase.group(1))
-        if amount is not None:
+        if amount is not None and 0 < amount <= 10_000_000:
             scope = "per_person" if re.search(r"\b(?:per person|each|per head)\b", text) else "total"
             return intent.model_copy(update={"budget_minor": amount * multiplier, "budget_scope": scope})
     number = r"(?:\d[\d,]*(?:\.\d{1,2})?)"
@@ -77,6 +92,8 @@ def normalize_explicit_inr_budget(message: str, intent: ExtractedTurnIntent, cur
         before, after = text[max(0, match.start() - 24):match.start()], text[match.end():match.end() + 12]
         marked = bool(re.search(marker, match.group(), re.I))
         near_cue = bool(re.search(r"(?:budget(?:\s+is|\s+of)?|under|below|within|at most|up to|spend|to|and)\s*$", before))
+        if not marked and re.match(r"\s*(?:people|persons?|diners?|guests?|adults?|kids?)\b", after):
+            continue
         if marked or near_cue or re.match(r"\s*rupees?\b", after):
             candidates.append(match.group(1))
     if not candidates:
@@ -91,7 +108,11 @@ def normalize_explicit_inr_budget(message: str, intent: ExtractedTurnIntent, cur
     except InvalidOperation:
         return intent
     if minor != minor.to_integral_value():
-        return intent
+        return intent.model_copy(update={"budget_minor": None, "needs_clarification": True, "clarification_reason": "What is the exact spending limit?"})
+    if minor <= 0 or minor > 10_000_000 * multiplier:
+        return intent.model_copy(
+            update={"budget_minor": None, "needs_clarification": True, "clarification_reason": "Please enter a realistic positive spending limit."}
+        )
     scope = "per_person" if re.search(r"\b(?:per person|each|per head)\b", text) else "total"
     return intent.model_copy(update={"budget_minor": int(minor), "budget_scope": scope})
 
@@ -100,11 +121,17 @@ def apply_explicit_removals(message: str, prefs: DiningPreferences) -> DiningPre
     """Apply narrowly scoped UI removal prompts without relaxing safety restrictions."""
     result = prefs.model_copy(deep=True)
     text = message.strip().casefold()
-    if re.search(r"\b(?:remove|clear|no|without)\b.{0,24}\bbudget\b", text):
+    if re.search(r"\b(?:remove|clear|no|without|forget)\b.{0,24}\b(?:budget|spending limit)\b", text):
         result.budget_minor = None
+        result.budget_scope = "total"
     for field in ("taste_preferences", "meal_composition", "preferred_categories"):
         values = getattr(result, field)
-        if re.search(r"\b(?:remove|skip|no need for|without)\b", text):
+        label = {"taste_preferences": "taste preferences", "meal_composition": "meal requirements",
+                 "preferred_categories": "category preferences"}[field]
+        if text in {f"clear {label}", f"remove {label}", f"clear all {label}"}:
+            setattr(result, field, [])
+            continue
+        if re.search(r"\b(?:remove|clear|skip|no need for|without|forget)\b", text):
             setattr(result, field, [value for value in values if not re.search(r"(?<!\w)" + re.escape(value.casefold()) + r"(?!\w)", text)])
     return result
 
@@ -120,7 +147,7 @@ def merge_turn_preferences(
     Returns (updated_preferences, turn_specific_exclusions).
     """
     prefs = previous.model_copy(deep=True)
-    if intent.reset_preferences:
+    if intent.reset_preferences or (intent.group_size and intent.group_size != previous.group_size and previous.group_size == 1):
         # A topic change must not silently remove dietary or allergy safeguards.
         prefs.budget_minor = None
         prefs.budget_scope = "total"
@@ -142,11 +169,13 @@ def merge_turn_preferences(
         prefs.allergens_to_avoid = list(dict.fromkeys(prefs.allergens_to_avoid + intent.allergens_to_avoid))
 
     if intent.taste_preferences:
-        prefs.taste_preferences = list(dict.fromkeys(intent.taste_preferences))
+        retain = re.search(r"\b(?:also|add|as well|too)\b", message, re.I)
+        prefs.taste_preferences = list(dict.fromkeys((prefs.taste_preferences if retain else []) + intent.taste_preferences))
     if intent.preferred_categories:
         prefs.preferred_categories = list(dict.fromkeys(intent.preferred_categories))
     if intent.meal_composition:
-        prefs.meal_composition = list(dict.fromkeys(intent.meal_composition))
+        keep = re.search(r"\b(?:also|add|as well|too)\b", message, re.I)
+        prefs.meal_composition = list(dict.fromkeys((prefs.meal_composition if keep else []) + intent.meal_composition))
 
     # Individual diner dietary assignment
     if intent.diners:
@@ -162,7 +191,7 @@ def merge_turn_preferences(
             if not explicit_allergy_change:
                 diner.allergens_to_avoid = list(dict.fromkeys(prior.allergens_to_avoid + diner.allergens_to_avoid))
             diner.exclusions = list(dict.fromkeys(prior.exclusions + diner.exclusions))
-        prefs.diners = incoming
+        prefs.diners = incoming + prefs.diners[len(incoming):]
         if len(prefs.diners) > prefs.group_size:
             prefs.group_size = len(prefs.diners)
     elif intent.dietary_types:

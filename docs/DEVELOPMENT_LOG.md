@@ -698,3 +698,23 @@ Executed `.venv/bin/pytest -v` (with mocked Gemini extractor responses):
   change; hosted Supabase: 4 passed. Focused tests after that change: 6 passed.
 - Implementation and verification are incomplete; see `docs/PHASE5A_HANDOFF.md`
   for outstanding monetary, context, idempotency, privacy and live-evaluation work.
+
+---
+
+## Phase 5C — Unified Development, Backend Hardening and Final Product Acceptance (2026-12-10)
+
+### Consolidated & Hardened
+
+- **Workspace & Ownership (`AGENTS.md`):** Removed obsolete parallel worktrees (`/Users/surajnayak/palate-phase4c-backend`, `/Users/surajnayak/palate-phase5a`) and updated `AGENTS.md` to single-agent Antigravity ownership on `main`.
+- **Backend Hardening (`backend/app/services/intelligence/context.py`, `backend/app/api/routers/conversations.py`, `backend/app/api/main.py`):**
+  - Rejected negative, zero, and excessive budget amounts with clarification prompts; added `"spending limit"` and `"forget"`/`"clear"` removal handling.
+  - Added token-free `X-Palate-Session-Token` header routes (`/conversations/session`, `/conversations/messages`, `/conversations/messages/stream`) and migrated `frontend/src/lib/customer/ask-palate-api.ts` + OpenAPI/TypeScript contracts off token-bearing URL paths (retaining legacy path routes for compatibility).
+  - Added regression tests in `tests/test_phase5a_budget.py` and `tests/test_phase4b_conversations.py`.
+
+### Verification Results
+
+- **`make test-integration`:** **79 passed, 4 skipped** (`test_supabase_live.py` skipped without `RUN_CLOUD_TESTS=1`).
+- **`make cloud-migrate` & `make cloud-test`:** Applied `0004_phase5a_requests (head)` to hosted Supabase (`sshcnvnhtcmxeyxuwnru`), verified RLS on all 13 tables, and passed **4/4** live cloud tests.
+- **`cd frontend && npm run lint && npm run build`:** **0 lint errors**, production build & TypeScript strict check **passed**.
+- **Full Playwright Suite (`PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 npx playwright test`):** **5 passed in 32.9s**.
+- **Live Cafe Stories & Benchmark:** Detailed results, latency profiling, and limitations documented in `docs/PHASE5C_ACCEPTANCE_REPORT.md`.

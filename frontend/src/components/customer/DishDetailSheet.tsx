@@ -78,6 +78,7 @@ export function DishDetailSheet({
     effectiveVariantId,
     selectedAddonIds,
     effectiveComboSelections,
+    currency,
   );
   const totalMinor = unitMinor * quantity;
 
@@ -231,7 +232,7 @@ export function DishDetailSheet({
                   >
                     <span>{v.label}</span>
                     <span className="font-semibold">
-                      {formatMinorUnits(toMinorUnits(v.price), currency)}
+                      {formatMinorUnits(toMinorUnits(v.price, currency), currency)}
                     </span>
                   </button>
                 );
@@ -264,7 +265,7 @@ export function DishDetailSheet({
                   <div className="space-y-1.5">
                     {(grp.options ?? []).map((opt) => {
                       const isChecked = chosen.includes(opt.option_id);
-                      const deltaMinor = opt.price_delta !== null && opt.price_delta !== undefined ? toMinorUnits(opt.price_delta) : null;
+                      const deltaMinor = opt.price_delta !== null && opt.price_delta !== undefined ? toMinorUnits(opt.price_delta, currency) : null;
                       return (
                         <button
                           key={opt.option_id}
@@ -325,7 +326,7 @@ export function DishDetailSheet({
                       const active = selectedAddonIds.includes(opt.addon_id);
                       const deltaMinor =
                         opt.price_delta !== null && opt.price_delta !== undefined
-                          ? toMinorUnits(opt.price_delta)
+                          ? toMinorUnits(opt.price_delta, currency)
                           : null;
                       const priceLabel =
                         deltaMinor === null

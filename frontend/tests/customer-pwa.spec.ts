@@ -108,7 +108,7 @@ test('Customer Mobile PWA: QR entry, discovery, variants/addons/combo, shortlist
     await route.continue();
   });
 
-  await page.route(`**/api/v1/public/restaurants/${slug}/conversations/pw-sess-1/messages/stream`, async (route) => {
+  await page.route(`**/api/v1/public/restaurants/${slug}/conversations/messages/stream`, async (route) => {
     const body = route.request().postDataJSON() as { message: string; client_request_id?: string };
     if (body.client_request_id) {
       seenRequestIds.add(body.client_request_id);

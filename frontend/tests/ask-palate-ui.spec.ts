@@ -136,7 +136,7 @@ test('Ask Palate Phase 4C: lazy session, meal plan shortlist, retry, 410 recover
     await route.continue();
   });
 
-  await page.route('**/api/v1/public/restaurants/spice-garden-test/conversations/*/messages/stream', async (route) => {
+  await page.route('**/api/v1/public/restaurants/spice-garden-test/conversations/messages/stream', async (route) => {
     streamCalls += 1;
     const key = (route.request().postDataJSON() as { client_request_id?: string }).client_request_id ?? '';
     if (key) idempotencyKeys.push(key);
@@ -326,7 +326,7 @@ test('Ask Palate Phase 4C: lazy session, meal plan shortlist, retry, 410 recover
   // 410 expired session recovery + DishComparisonCard + mid-session revision update
   let turnAfterOffline = 0;
   await page.unroute('**/api/v1/public/restaurants/spice-garden-test/conversations/*/messages/stream');
-  await page.route('**/api/v1/public/restaurants/spice-garden-test/conversations/*/messages/stream', async (route) => {
+  await page.route('**/api/v1/public/restaurants/spice-garden-test/conversations/messages/stream', async (route) => {
     turnAfterOffline += 1;
     if (turnAfterOffline === 1) {
       await route.fulfill({

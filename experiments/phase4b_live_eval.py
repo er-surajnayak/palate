@@ -87,7 +87,8 @@ def run_live_conversation(slug: str, *, output_path: Path | None = None) -> dict
 
         for idx, msg in enumerate(turns, start=1):
             r = client.post(
-                f"/api/v1/public/restaurants/{slug}/conversations/{token}/messages",
+                f"/api/v1/public/restaurants/{slug}/conversations/messages",
+            headers={"X-Palate-Session-Token": token},
                 json={"message": msg},
             )
             if r.status_code != 200:
@@ -118,14 +119,16 @@ def run_live_conversation(slug: str, *, output_path: Path | None = None) -> dict
         # Warm-cache repeat check on Turn 1 query in a fresh session
         sess2 = client.post(f"/api/v1/public/restaurants/{slug}/conversations", json={}).json()
         warm_r = client.post(
-            f"/api/v1/public/restaurants/{slug}/conversations/{sess2['session_token']}/messages",
+            f"/api/v1/public/restaurants/{slug}/conversations/messages",
+            headers={"X-Palate-Session-Token": sess2['session_token']},
             json={"message": turns[0]},
         )
         warm_tel = warm_r.json().get("telemetry") if warm_r.status_code == 200 else None
 
         # SSE stream check
         sse_r = client.post(
-            f"/api/v1/public/restaurants/{slug}/conversations/{token}/messages/stream",
+            f"/api/v1/public/restaurants/{slug}/conversations/messages/stream",
+            headers={"X-Palate-Session-Token": token},
             json={"message": "Any cold coffee or mojito?"},
         )
         sse_ok = sse_r.status_code == 200 and "event: validated_response" in sse_r.text and "event: done" in sse_r.text

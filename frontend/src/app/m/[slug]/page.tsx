@@ -60,7 +60,7 @@ const MENU_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 function getCurrencyBudgetCapsMinor(currency: string): number[] {
   const code = currency.toUpperCase();
   if (code === 'INR') return [15000, 30000, 50000];
-  if (code === 'JPY') return [100000, 200000, 400000];
+  if (code === 'JPY') return [1000, 2000, 4000];
   return [1000, 2000, 3500];
 }
 
@@ -99,7 +99,7 @@ function DishCard({
   currency: string;
   onSelect: (item: PublicMenuItem) => void;
 }) {
-  const minMinor = getItemDisplayMinPriceMinor(item);
+  const minMinor = getItemDisplayMinPriceMinor(item, currency);
   const hasVariants = (item.price_variants ?? []).length > 0;
   const isUnavailable = item.availability === 'unavailable';
 
@@ -343,6 +343,7 @@ function PublicMenuContent({
       variantObj?.variant_id ?? undefined,
       card.addon_ids ?? [],
       comboRecord,
+      activeMenu?.currency,
     );
     if (calc.hasUnknownAddonPrice && calc.unitMinor === 0 && menuItem.base_price == null && !variantObj) {
       return null;
@@ -441,7 +442,7 @@ function PublicMenuContent({
       if (availableOnly && it.availability !== 'available') return false;
       if (dietaryFilter !== 'all' && it.dietary_type !== dietaryFilter) return false;
       if (maxBudgetMinor !== null) {
-        const minPrice = getItemDisplayMinPriceMinor(it);
+        const minPrice = getItemDisplayMinPriceMinor(it, activeMenu.currency);
         if (minPrice === null || minPrice > maxBudgetMinor) return false;
       }
       if (q) {

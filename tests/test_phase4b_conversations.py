@@ -708,3 +708,57 @@ def test_comparison_ignores_old_budget_but_keeps_preference(session_factory):
     assert response.status_code == 200
     assert response.json()["recommendations"][0]["item_id"] == "item_paneer"
     assert response.json()["preferences"]["budget_minor"] == 100
+
+
+def test_token_free_header_routes_and_conflicting_payload_rejection(session_factory):
+    _, _, slug = _seed_published_restaurant(session_factory, "hdr")
+    provider = FakeIntelligenceProvider()
+    client = _make_client(session_factory, provider)
+
+    sess = client.post(f"/api/v1/public/restaurants/{slug}/conversations", json={}).json()
+    token = sess["session_token"]
+
+    # Header-based session retrieval without token in URL
+    get_res = client.get(
+        f"/api/v1/public/restaurants/{slug}/conversations/session",
+        headers={"X-Palate-Session-Token": token},
+    )
+    assert get_res.status_code == 200
+    assert get_res.json()["session_token"] == token
+
+    # Header-based message send with client_request_id
+    msg_res = client.post(
+        f"/api/v1/public/restaurants/{slug}/conversations/messages",
+        headers={"X-Palate-Session-Token": token},
+        json={"message": "Recommend paneer", "client_request_id": "hdr-req-1"},
+    )
+    assert msg_res.status_code == 200
+
+    # Conflicting payload with same client_request_id -> 409 Conflict
+    conflict_res = client.post(
+        f"/api/v1/public/restaurants/{slug}/conversations/messages",
+        headers={"X-Palate-Session-Token": token},
+        json={"message": "Different message", "client_request_id": "hdr-req-1"},
+    )
+    assert conflict_res.status_code == 409
+
+    # Header-based reset
+    del_res = client.delete(
+        f"/api/v1/public/restaurants/{slug}/conversations/session?end=false",
+        headers={"X-Palate-Session-Token": token},
+    )
+    assert del_res.status_code == 200
+    assert del_res.json()["messages"] == []
+
+
+def test_reset_blocks_late_replay(session_factory):
+    _, _, slug = _seed_published_restaurant(session_factory, "late")
+    provider = FakeIntelligenceProvider()
+    client = _make_client(session_factory, provider)
+    base = f"/api/v1/public/restaurants/{slug}/conversations"
+    headers = {"X-Palate-Session-Token": client.post(base, json={}).json()["session_token"]}
+    body = {"message": "Tea", "client_request_id": "old-turn"}
+    assert client.post(base + "/messages", headers=headers, json=body).status_code == 200
+    assert client.delete(base + "/session", headers=headers).status_code == 200
+    assert client.post(base + "/messages", headers=headers, json=body).status_code == 409
+    assert client.get(base + "/session", headers=headers).json()["messages"] == []

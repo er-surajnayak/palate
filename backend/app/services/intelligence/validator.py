@@ -32,16 +32,16 @@ def detect_prompt_injection(text: str) -> bool:
     return any(p.search(text) for p in _INJECTION_PATTERNS)
 
 
-def to_minor_units(value: Decimal | str | int | float | None) -> int | None:
+def to_minor_units(value: Decimal | str | int | float | None, currency: str = "INR") -> int | None:
     if value is None:
         return None
-    return int((Decimal(str(value)) * 100).to_integral_value())
+    return int((Decimal(str(value)) * (1 if currency == "JPY" else 100)).to_integral_value())
 
 
 def format_minor_units(minor: int | None, currency: str) -> str:
     if minor is None:
         return "Price unknown (ask staff)"
-    whole, frac = divmod(abs(minor), 100)
+    whole, frac = divmod(abs(minor), 1 if currency == "JPY" else 100)
     num = f"{whole}" if frac == 0 else f"{whole}.{frac:02d}"
     prefix = "₹" if currency.upper() == "INR" else f"{currency} "
     return f"-{prefix}{num}" if minor < 0 else f"{prefix}{num}"
@@ -50,6 +50,7 @@ def format_minor_units(minor: int | None, currency: str) -> str:
 def calculate_selection_unit_minor(
     item: MenuItem,
     *,
+    currency: str = "INR",
     variant_id: str | None = None,
     addon_ids: Iterable[str] = (),
     combo_selections: dict[str, list[str]] | None = None,
@@ -66,14 +67,14 @@ def calculate_selection_unit_minor(
         if matched is None:
             errors.append(f"invalid_variant:{variant_id}")
         else:
-            base_minor = to_minor_units(matched.price)
+            base_minor = to_minor_units(matched.price, currency)
             if base_minor is None:
                 errors.append("unknown_variant_price")
     elif "missing_required_variant" not in errors:
         if item.base_price is not None:
-            base_minor = to_minor_units(item.base_price)
+            base_minor = to_minor_units(item.base_price, currency)
         elif item.price_variants:
-            base_minor = min(to_minor_units(v.price) or 0 for v in item.price_variants)
+            base_minor = min(to_minor_units(v.price, currency) or 0 for v in item.price_variants)
         else:
             errors.append("unknown_base_price")
 
@@ -91,7 +92,7 @@ def calculate_selection_unit_minor(
         elif opt.price_delta is None:
             errors.append(f"unknown_addon_price:{aid}")
         else:
-            delta = to_minor_units(opt.price_delta)
+            delta = to_minor_units(opt.price_delta, currency)
             if delta is not None:
                 addon_minor += delta
 
@@ -126,7 +127,7 @@ def calculate_selection_unit_minor(
             elif copt.price_delta is None:
                 errors.append(f"unknown_combo_surcharge:{oid}")
             else:
-                delta = to_minor_units(copt.price_delta)
+                delta = to_minor_units(copt.price_delta, currency)
                 if delta is not None:
                     combo_minor += delta
 
@@ -195,6 +196,7 @@ def validate_and_ground_recommendations(
     unknown_avail_seen = False
     unknown_allergen_seen = False
 
+    spent: dict[str, int] = {}
     for prop in draft.selections:
         ctx = lookup.get(prop.item_id)
         if ctx is None:
@@ -238,7 +240,7 @@ def validate_and_ground_recommendations(
 
         combo_dict = {cs.group_id: cs.option_ids for cs in prop.combo_selections}
         unit_minor, calc_errs = calculate_selection_unit_minor(
-            item, variant_id=prop.variant_id, addon_ids=prop.addon_ids, combo_selections=combo_dict
+            item, currency=menu.currency, variant_id=prop.variant_id, addon_ids=prop.addon_ids, combo_selections=combo_dict
         )
         if calc_errs:
             raw_violations.extend(f"{e}:{prop.item_id}" for e in calc_errs)
@@ -289,6 +291,18 @@ def validate_and_ground_recommendations(
             if _UNSAFE_ALLERGEN_CLAIM_RE.search(prop.explanation)
             else prop.explanation.strip()[:240]
         )
+        if prefs.budget_scope == "per_person" and prefs.budget_minor is not None and unit_minor is not None:
+            diner_key = (prop.assigned_diner or "").strip().casefold()
+            cost = unit_minor * prop.quantity
+            if diner_key and diner_key != "shared":
+                cost += spent.get(diner_key, 0)
+                if cost > prefs.budget_minor:
+                    raw_violations.append(f"per_person_budget_exceeded:{prop.item_id}")
+                    continue
+                spent[diner_key] = cost
+            elif not diner_key and unit_minor > prefs.budget_minor:
+                raw_violations.append(f"per_person_budget_exceeded:{prop.item_id}")
+                continue
         cards.append(
             RecommendationCard(
                 item_id=item.item_id,

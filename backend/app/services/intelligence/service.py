@@ -9,7 +9,7 @@ import secrets
 import time
 import uuid
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from backend.app.db.models import AuditLog, ConversationRequest, ConversationSession, Menu, MenuRevision, Restaurant
@@ -17,8 +17,8 @@ from backend.app.schemas.menu import MenuItem, RestaurantMenu
 from backend.app.services.intelligence.composer import compose_grounded_reply
 from backend.app.services.intelligence.context import apply_explicit_removals, merge_turn_preferences, normalize_explicit_inr_budget
 from backend.app.services.intelligence.optimizer import optimize_group_meal
-from backend.app.services.intelligence.provider import IntelligenceProvider, ProviderUnavailableError
-from backend.app.services.intelligence.retrieval import filter_eligible_items, get_item_min_price_minor, retrieve_candidates
+from backend.app.services.intelligence.provider import IntelligenceProvider, ProviderCallResult, ProviderUnavailableError
+from backend.app.services.intelligence.retrieval import filter_eligible_items, get_item_min_price_minor, normalize_text, retrieve_candidates
 from backend.app.services.intelligence.schemas import (
     ConversationalTurnResponse,
     DiningPreferences,
@@ -63,7 +63,7 @@ class SessionExpiredError(ValueError):
     pass
 
 
-def _compact_menu_context(item: MenuItem, cat_name: str, sub_name: str | None) -> dict:
+def _compact_menu_context(item: MenuItem, cat_name: str, sub_name: str | None, currency: str) -> dict:
     return {
         "item_id": item.item_id,
         "name": item.original_name,
@@ -74,7 +74,7 @@ def _compact_menu_context(item: MenuItem, cat_name: str, sub_name: str | None) -
         "dietary": item.dietary_type.value,
         "availability": item.availability.value,
         "base_price": str(item.base_price) if item.base_price is not None else None,
-        "min_price_minor": get_item_min_price_minor(item),
+        "min_price_minor": get_item_min_price_minor(item, currency),
         "is_combo": item.is_combo,
         "variants": [{"id": v.variant_id, "label": v.label, "price": str(v.price)} for v in item.price_variants],
         "addon_groups": [
@@ -118,6 +118,25 @@ def _compact_menu_context(item: MenuItem, cat_name: str, sub_name: str | None) -
     }
 
 
+def exact_comparison(message: str, eligible: list) -> list:
+    """Resolve two unambiguous published names, including punctuation, without guessing options."""
+    query = normalize_text(message).removeprefix("compare ")
+    matches = []
+    for row in eligible:
+        item = row[0]
+        name = normalize_text(item.original_name)
+        if item.base_price is None or item.is_combo or any(g.min_selections for g in item.addon_groups):
+            continue
+        if query.startswith(name + " and ") or query.endswith(" and " + name):
+            matches.append((name, row))
+    if len(matches) != 2:
+        return []
+    matches.sort(key=lambda pair: query.find(pair[0]))
+    if query != " and ".join(name for name, _ in matches):
+        return []
+    return [row for _, row in matches]
+
+
 class ConversationalIntelligenceService:
     """Orchestrates anonymous restaurant conversations with grounded safety validation."""
 
@@ -141,7 +160,7 @@ class ConversationalIntelligenceService:
         )
         if menu_id is not None:
             stmt = stmt.where(Menu.id == menu_id)
-        menu = self.db.scalar(stmt.order_by(Menu.created_at.asc()).limit(1))
+        menu = self.db.scalar(stmt.order_by(Menu.created_at.asc()).limit(1).execution_options(populate_existing=True))
         if menu is None or menu.current_published_revision_id is None:
             raise SessionNotFoundError("No published menu is currently available for this restaurant.")
 
@@ -220,13 +239,14 @@ class ConversationalIntelligenceService:
 
     def reset_or_end_session(self, *, slug: str, session_token: str, end: bool = False) -> ConversationSession:
         conv = self.get_session(slug=slug, session_token=session_token, for_update=True)
-        self.db.execute(delete(ConversationRequest).where(ConversationRequest.session_id == conv.id))
+        # Tombstones prevent delayed retries from restoring cleared messages.
+        self.db.execute(update(ConversationRequest).where(ConversationRequest.session_id == conv.id).values(response={}))
+        conv.messages = []
+        conv.preferences = DiningPreferences().model_dump(mode="json")
+        conv.last_recommendations = []
         if end:
             conv.status = "ended"
-        else:
-            conv.messages = []
-            conv.preferences = DiningPreferences().model_dump(mode="json")
-            conv.last_recommendations = []
+            conv.expires_at = datetime.now(timezone.utc)
         self.db.flush()
         return conv
 
@@ -249,6 +269,8 @@ class ConversationalIntelligenceService:
                 ConversationRequest.request_id == client_request_id,
             ))
             if record is not None:
+                if not record.response:
+                    raise ConcurrencyConflictError("Session reset. Submit with a new request ID.")
                 if record.payload_hash != payload_hash:
                     raise ConcurrencyConflictError("Request ID was already used for a different message.")
                 if record.revision_id != rev.id:
@@ -365,13 +387,23 @@ class ConversationalIntelligenceService:
         turn_prefs = updated_prefs.model_copy(deep=True)
         if intent.action == "compare" and intent.budget_minor is None:
             turn_prefs.budget_minor = None
+        for diner in turn_prefs.diners:
+            for allergen in diner.allergens_to_avoid:
+                if allergen not in turn_prefs.allergens_to_avoid:
+                    turn_prefs.allergens_to_avoid.append(allergen)
+            turn_exclusions.extend(diner.exclusions)
         eligible = filter_eligible_items(snapshot, turn_prefs, turn_exclusions)
 
         is_partial_match = False
         partial_match_note: str | None = None
         emb_calls = 0
 
-        if intent.action == "meal_plan" or (intent.action != "compare" and turn_prefs.group_size > 1 and turn_prefs.budget_minor is not None):
+        exact = exact_comparison(message_text, eligible) if intent.action == "compare" else []
+        if exact:
+            candidates_raw = exact
+            diner_assignments = {}
+            strategy = "exact_comparison"
+        elif intent.action == "meal_plan" or (intent.action != "compare" and turn_prefs.group_size > 1 and turn_prefs.budget_minor is not None):
             opt_res = optimize_group_meal(
                 eligible, query=message_text, prefs=updated_prefs, intent=intent
             )
@@ -396,7 +428,7 @@ class ConversationalIntelligenceService:
             diner_assignments = {}
 
         retrieval_ms = (time.perf_counter() - t_ret) * 1000.0
-        compact_candidates = [_compact_menu_context(it, c, s) for it, c, s, _ in candidates_raw]
+        compact_candidates = [_compact_menu_context(it, c, s, snapshot.currency) for it, c, s, _ in candidates_raw]
 
         # 4. Grounded LLM recommendation / waiter explanation
         rec_prompt = (
@@ -406,13 +438,22 @@ class ConversationalIntelligenceService:
             f"<customer_query>{message_text}</customer_query>\n"
             f"<menu_data>{json.dumps(compact_candidates, ensure_ascii=False)}</menu_data>"
         )
-        rec_res = self.provider.generate_structured(
-            system_instruction=WAITER_SYSTEM_PROMPT,
-            prompt=rec_prompt,
-            schema=LLMRecommendationDraft,
-            cache_namespace=f"4b_waiter_{restaurant.id}_r{rev.revision_number}",
-            max_output_tokens=1024,
-        )
+        if exact or not eligible:
+            draft = LLMRecommendationDraft(
+                status="ok" if exact else "clarification",
+                selections=[LLMSelectionProposal(item_id=row[0].item_id) for row in exact],
+            )
+            if not eligible and turn_prefs.allergens_to_avoid:
+                draft.clarification_question = "I cannot verify a suitable dish for these allergies. Please check with restaurant staff."
+            rec_res = ProviderCallResult(draft, 0, 0, 0.0, False, 0)
+        else:
+            rec_res = self.provider.generate_structured(
+                system_instruction=WAITER_SYSTEM_PROMPT,
+                prompt=rec_prompt,
+                schema=LLMRecommendationDraft,
+                cache_namespace=f"4b_waiter_{restaurant.id}_r{rev.revision_number}",
+                max_output_tokens=1024,
+            )
         draft: LLMRecommendationDraft = rec_res.parsed
         if diner_assignments:
             for sel in draft.selections:
@@ -422,6 +463,8 @@ class ConversationalIntelligenceService:
         # 5. Recheck latest published revision before final validation
         _, latest_menu, latest_rev, latest_snapshot, latest_pub_at = self._resolve_published(slug, conv.menu_id)
 
+        if latest_rev.id != rev.id:
+            raise ConcurrencyConflictError("Menu changed during this request. Refresh and try again.")
         cards, warnings, raw_v, final_v = validate_and_ground_recommendations(
             draft,
             menu=latest_snapshot,

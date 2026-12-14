@@ -74,7 +74,7 @@ def test_hosted_postgres_migrations_and_rls():
     pg_url = HOSTED_DATABASE_URL.replace("postgresql+psycopg://", "postgresql://", 1)
     with psycopg.connect(pg_url, connect_timeout=15) as conn:
         ver = conn.execute("SELECT version_num FROM alembic_version").fetchone()
-        assert ver is not None and ver[0] == "0003_phase4b_ai"
+        assert ver is not None and ver[0] == "0004_phase5a_requests"
 
         rls_rows = conn.execute(
             """
@@ -84,7 +84,7 @@ def test_hosted_postgres_migrations_and_rls():
             WHERE n.nspname = 'public' AND c.relkind = 'r';
             """
         ).fetchall()
-        assert len(rls_rows) >= 12
+        assert len(rls_rows) >= 13
         for name, enabled in rls_rows:
             assert enabled is True, f"RLS is not enabled on {name}"
 

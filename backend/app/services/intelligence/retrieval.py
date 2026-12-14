@@ -68,11 +68,12 @@ def iter_active_items(menu: RestaurantMenu):
                     yield item, cat.original_name, sub.original_name
 
 
-def get_item_min_price_minor(item: MenuItem) -> int | None:
+def get_item_min_price_minor(item: MenuItem, currency: str = "INR") -> int | None:
+    multiplier = 1 if currency == "JPY" else 100
     if item.base_price is not None:
-        return int((item.base_price * 100).to_integral_value())
+        return int((item.base_price * multiplier).to_integral_value())
     if item.price_variants:
-        return min(int((v.price * 100).to_integral_value()) for v in item.price_variants)
+        return min(int((v.price * multiplier).to_integral_value()) for v in item.price_variants)
     return None
 
 
@@ -219,7 +220,7 @@ def filter_eligible_items(
             if any(a.lower() in declared for a in prefs.allergens_to_avoid):
                 continue
 
-        min_minor = get_item_min_price_minor(item)
+        min_minor = get_item_min_price_minor(item, menu.currency)
         if effective_budget is not None and (min_minor is None or min_minor > effective_budget):
             continue
         eligible.append((item, cat_name, sub_name, min_minor))
