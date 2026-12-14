@@ -153,3 +153,12 @@ No service was provisioned, so working staging URLs remain pending.
 - The Gemini diagnostic still cannot initialize transport in Codex because
   the injected SOCKS proxy requires socksio. The connected HTTP 400 remains
   undiagnosed. No TLS verification or provider behavior changed.
+
+
+## Live Staging Deployment & Rollback (Phase 6.1)
+
+- **Render (`palate-staging-api`, `srv-dcg0g0s0916s73cht2fg`):** `https://palate-staging-api.onrender.com` — Free plan, `PALATE_ENV=production`, `PALATE_ENABLE_DEV_AUTH=false`, `PALATE_CORS_ORIGINS=https://palate-staging.nayaklabs-ai.workers.dev`, `X-Palate-Staging-Proxy-Token` enforced.
+- **Cloudflare Workers (`palate-staging`):** `https://palate-staging.nayaklabs-ai.workers.dev` — Free plan, 5,893.51 KiB / 1,240.36 KiB gzipped, Basic Auth tester gate (`__Host-palate-staging` cookie).
+- **Rollback Commands:**
+  - Cloudflare Workers: `cd frontend && ./node_modules/.bin/wrangler rollback`
+  - Render: `render deploys create srv-dcg0g0s0916s73cht2fg --commit <previous-sha>` (or redeploy previous build in Render)

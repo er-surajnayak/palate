@@ -813,3 +813,19 @@ ingestion, mobile Safari and PWA checks are pending provisioning approval.
 No commit, push or cloud deployment was made.
 
 [Deployment plan and rollback](PHASE6_DEPLOYMENT_PLAN.md)
+
+
+## Phase 6.1 — Restricted Staging Deployment (2026-12-14)
+
+- **Backend (Render Free):** `palate-staging-api` (`srv-dcg0g0s0916s73cht2fg`) deployed at `https://palate-staging-api.onrender.com` (commit `88b7d9ec42676c94e6734367e3fec79acbbe26c7`, deploy `dep-dcg0m295efls73fdg810`).
+- **Frontend (Cloudflare Workers Free):** `palate-staging` deployed at `https://palate-staging.nayaklabs-ai.workers.dev` (Version ID `d7990d5d-1d2f-48b9-97e0-21e464de04cb`, 5,893.51 KiB uncompressed / 1,240.36 KiB gzipped, 124 ms startup).
+- **Database:** Existing Supabase `Palate` (`sshcnvnhtcmxeyxuwnru`) at Alembic head `0004_phase5a_requests` (`sslmode=require` in `scripts/start_staging.py`).
+- **Live Verification Results:**
+  - `GET /health` -> `200 OK` (`{"status":"ok","service":"palate-api","database":null}`)
+  - `GET /ready` -> `200 OK` (`{"status":"ready","service":"palate-api","database":"connected"}`)
+  - Direct backend `/api/v1/public/restaurants/cafe-stories/menu` without `X-Palate-Staging-Proxy-Token` -> `403` (`Tester access required.`)
+  - Cloudflare anonymous `/` -> `401`; anonymous `/api/v1/...` -> `403`
+  - Cloudflare Basic Auth (`tester`) -> `200 OK`, sets `__Host-palate-staging` cookie
+  - Cloudflare cookie-authenticated `/`, `/login`, `/sw.js`, `/m/cafe-stories` -> `200 OK`
+  - Cloudflare -> Render -> Supabase `/api/v1/public/restaurants/cafe-stories/menu` -> `404` (`Restaurant not found.`) confirming end-to-end DB connectivity
+- **Known Limitations:** `cafe-stories` is not seeded in the hosted Supabase DB; live restaurant login, dashboard editing, SSE `/conversations/messages/stream`, Gemini HTTP 400 recovery, and physical iPhone Safari PWA checks remain to be exercised with a seeded/test restaurant.
