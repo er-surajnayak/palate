@@ -92,6 +92,7 @@ def run_architecture(
     gateway: GeminiGateway,
     resume: bool = True,
     shared_index: LocalVectorIndex | None = None,
+    limit: int = 0,
 ) -> list[dict[str, Any]]:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     out_jsonl = RESULTS_DIR / f"results_{arch_name}.jsonl"
@@ -120,9 +121,13 @@ def run_architecture(
 
     rows: list[dict[str, Any]] = list(completed.values())
     with out_jsonl.open("a", encoding="utf-8") as fh:
+        attempted = 0
         for sc in scenarios:
+            if limit > 0 and attempted >= limit:
+                break
             if sc.scenario_id in completed:
                 continue
+            attempted += 1
             try:
                 trace = runner.run(sc, menu)
                 scored = _score_trace(sc, trace)
@@ -291,8 +296,6 @@ def main() -> None:
         scenarios = [s for s in scenarios if s.scenario_id in wanted]
     elif args.split != "all":
         scenarios = [s for s in scenarios if s.split == args.split]
-    if args.limit > 0:
-        scenarios = scenarios[: args.limit]
 
     arches = (
         ["full_context", "structured", "hybrid", "adaptive_hybrid"]
@@ -302,7 +305,7 @@ def main() -> None:
     shared_idx = LocalVectorIndex(menu, gateway, enrichment_level="B") if any(a in ("hybrid", "adaptive_hybrid") for a in arches) else None
     for a in arches:
         print(f"Running {a} on {len(scenarios)} scenarios (model={model}, menu={menu.restaurant_name}, items={len(menu.all_items())})...")
-        run_architecture(a, scenarios=scenarios, menu=menu, gateway=gateway, resume=not args.no_resume, shared_index=shared_idx)
+        run_architecture(a, scenarios=scenarios, menu=menu, gateway=gateway, resume=not args.no_resume, shared_index=shared_idx, limit=args.limit)
 
     print(json.dumps(summarize_and_write_reports(), indent=2))
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+import logging
 import json
 from pathlib import Path
 import time
@@ -65,10 +66,12 @@ class GeminiIntelligenceProvider:
         self.model_name = model_name
         self.embedding_model = embedding_model
         self.cache_dir = cache_dir
-        self.max_retries = max(1, max_retries)
+        self.max_retries = max(1, min(2, max_retries))
         self.prompt_version = prompt_version
         self.cache_dir.mkdir(parents=True, exist_ok=True)
-        self._client = genai.Client(api_key=api_key)
+        self._client = genai.Client(api_key=api_key, http_options=types.HttpOptions(
+            timeout=4500, retry_options=types.HttpRetryOptions(attempts=1)
+        ))
 
     def _cache_file(self, namespace: str, key_text: str) -> Path:
         digest = hashlib.sha256(f"{self.model_name}:{self.prompt_version}:{key_text}".encode("utf-8")).hexdigest()
@@ -147,10 +150,14 @@ class GeminiIntelligenceProvider:
             except Exception as exc:
                 last_err = exc
                 msg = str(exc).lower()
-                transient = any(k in msg for k in ("429", "rate", "quota", "503", "500", "unavailable", "timeout"))
-                if not transient or attempt == self.max_retries:
-                    raise ProviderUnavailableError(f"AI provider error: {exc}") from exc
-                time.sleep(min(1.5 ** attempt, 4.0))
+                transient = any(k in msg for k in ("503", "500", "unavailable"))
+                logging.getLogger(__name__).warning(
+                    "provider failure attempt=%d elapsed_ms=%.2f rate_limited=%s",
+                    attempt, (time.perf_counter()-t0)*1000, "429" in msg,
+                )
+                if "429" in msg or not transient or attempt == self.max_retries:
+                    raise ProviderUnavailableError("AI provider temporarily unavailable") from exc
+                time.sleep(0.2)
 
         raise ProviderUnavailableError(f"AI provider failed: {last_err}")
 
@@ -166,5 +173,7 @@ class GeminiIntelligenceProvider:
                 for emb in resp.embeddings or []:
                     vectors.append(list(emb.values or []))
         except Exception as exc:
-            raise ProviderUnavailableError(f"Embedding provider error: {exc}") from exc
-        return vectors, (time.perf_counter() - t0) * 1000.0
+            raise ProviderUnavailableError("Embedding provider unavailable") from exc
+        elapsed = (time.perf_counter() - t0) * 1000.0
+        logging.getLogger(__name__).info("embedding count=%d latency_ms=%.2f", len(vectors), elapsed)
+        return vectors, elapsed

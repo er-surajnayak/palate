@@ -718,3 +718,23 @@ Executed `.venv/bin/pytest -v` (with mocked Gemini extractor responses):
 - **`cd frontend && npm run lint && npm run build`:** **0 lint errors**, production build & TypeScript strict check **passed**.
 - **Full Playwright Suite (`PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 npx playwright test`):** **5 passed in 32.9s**.
 - **Live Cafe Stories & Benchmark:** Detailed results, latency profiling, and limitations documented in `docs/PHASE5C_ACCEPTANCE_REPORT.md`.
+
+## Phase 5D · 14 December 2026 · review pending
+
+Started from clean main eea01f2, independently verified against GitHub.
+Updated AGENTS.md, API main and conversation router, intelligence fastpath,
+service, retrieval and provider, Phase 4A runner and Phase 4B live evaluator.
+Added tests/test_phase5d_runtime.py. No new dependencies or public schema changes.
+Published facts bypass Gemini, production rejects legacy session paths, index
+sync commits paced batches and resume limits apply to pending cases.
+
+Focused pytest 23 passed. make test-integration produced 69 passed, 4 skipped,
+1 failed and 19 errors with local sockets blocked. make cloud-test failed all
+four checks. make ai-chat-smoke was blocked. make frontend-build, tsc --noEmit
+and npm run lint passed with one existing lint warning. Five Playwright cases
+failed at browser startup. QR codes regenerated. No physical-device verification.
+
+[Optimization report](PHASE5D_OPTIMIZATION_REPORT.md) records before/after
+measurements, cached retrieval evidence and live acceptance gaps. The
+[deployment proposal](PHASE6_DEPLOYMENT_PLAN.md) is planning only. Pilot
+readiness awaits connected testing and GitHub review. No commit or push.

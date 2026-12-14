@@ -111,6 +111,7 @@ def sync_menu_embeddings(
     menu_id: uuid.UUID,
     menu: RestaurantMenu,
     provider: IntelligenceProvider,
+    batch_limit: int | None = None,
 ) -> tuple[dict[str, list[float]], int]:
     """Incrementally sync dish embeddings; price-only & availability-only edits reuse cached vectors."""
     existing_rows = {
@@ -135,10 +136,14 @@ def sync_menu_embeddings(
         else:
             to_embed.append((item, text, fp))
 
+    if batch_limit is not None:
+        to_embed = to_embed[:batch_limit]
     if not to_embed:
         return vectors, 0
 
     emb_vecs, _ = provider.embed_texts([t for _, t, _ in to_embed])
+    if len(emb_vecs) != len(to_embed) or not all(emb_vecs):
+        raise ProviderUnavailableError("Incomplete embedding batch")
     for (item, _, fp), vec in zip(to_embed, emb_vecs):
         vectors[item.item_id] = vec
         row = existing_rows.get(item.item_id)
@@ -286,8 +291,10 @@ def retrieve_candidates(
 
     try:
         item_vecs, _ = sync_menu_embeddings(
-            session, restaurant_id=restaurant_id, menu_id=menu_id, menu=menu, provider=provider
+            session, restaurant_id=restaurant_id, menu_id=menu_id, menu=menu, provider=provider, batch_limit=0
         )
+        if not all(row[0].item_id in item_vecs for row in eligible):
+            return lex_top, "lexical_index_pending", 0
         q_vecs, _ = provider.embed_texts([query])
         q_vec = q_vecs[0] if q_vecs else []
         lex_rank = {it.item_id: max(0.0, 1.0 - i * 0.05) for i, (it, _, _, _) in enumerate(lex_top)}

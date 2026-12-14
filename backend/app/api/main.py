@@ -145,6 +145,11 @@ def create_app(
         if "/conversations" in request.url.path:
             req_id = uuid.uuid4().hex
         request.state.request_id = req_id
+        if cfg.palate_env == "production" and "/conversations/" in request.url.path and not request.url.path.rstrip("/").endswith(
+            ("/conversations/session", "/conversations/messages", "/conversations/messages/stream")
+        ):
+            return JSONResponse({"detail": "Use the session header."}, status_code=404,
+                                headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
         response = await call_next(request)
         response.headers["X-Request-ID"] = req_id
         path = request.url.path

@@ -59,7 +59,7 @@ def _apply_no_store_headers(response: Response) -> None:
         response.headers[key] = value
 
 
-def _get_provider(request: Request) -> IntelligenceProvider:
+def _get_provider(request: Request) -> IntelligenceProvider | None:
     injected = getattr(request.app.state, "intelligence_provider", None)
     if injected is not None:
         return injected
@@ -73,11 +73,9 @@ def _get_provider(request: Request) -> IntelligenceProvider:
         )
         request.app.state.intelligence_provider = provider
         return provider
-    except ProviderUnavailableError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Conversational AI service is temporarily unavailable.",
-        ) from exc
+    except ProviderUnavailableError:
+        # Published facts remain available without a Gemini credential.
+        return None
 
 
 def _enforce_chat_rate_limit(request: Request, session_token: str | None = None) -> None:

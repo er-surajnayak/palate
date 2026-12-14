@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import time
 import json
 from pathlib import Path
 import sys
@@ -41,19 +42,23 @@ def run_sync_embeddings(slug: str) -> dict:
                 raise RuntimeError(f"No published menu for '{slug}'.")
             rev = session.get(MenuRevision, menu_obj.current_published_revision_id)
             snapshot = RestaurantMenu.model_validate(rev.snapshot)
-            vecs, new_calls = sync_menu_embeddings(
-                session,
-                restaurant_id=rest.id,
-                menu_id=menu_obj.id,
-                menu=snapshot,
-                provider=provider,
-            )
-            return {
-                "slug": slug,
-                "total_items_indexed": len(vecs),
-                "newly_embedded_items": new_calls,
-                "model": provider.embedding_model,
-            }
+            revision_id = rev.id
+            restaurant_id, menu_id = rest.id, menu_obj.id
+        total = 0
+        while True:
+            with session_scope(sf) as session:
+                current = session.scalar(select(Menu.current_published_revision_id).where(Menu.id == menu_id))
+                if current != revision_id:
+                    raise RuntimeError("Published menu changed. Resume synchronization on the new revision.")
+                vecs, count = sync_menu_embeddings(
+                    session, restaurant_id=restaurant_id, menu_id=menu_id, menu=snapshot,
+                    provider=provider, batch_limit=40,
+                )
+            total += count
+            if count < 40:
+                return {"slug": slug, "total_items_indexed": len(vecs),
+                        "newly_embedded_items": total, "model": provider.embedding_model}
+            time.sleep(31)
     finally:
         engine.dispose()
 
@@ -82,7 +87,7 @@ def run_live_conversation(slug: str, *, output_path: Path | None = None) -> dict
     try:
         sess_res = client.post(f"/api/v1/public/restaurants/{slug}/conversations", json={"table_number": "EVAL-1"})
         if sess_res.status_code != 201:
-            raise RuntimeError(f"Failed to create session: {sess_res.status_code} {sess_res.text}")
+            raise RuntimeError(f"Failed to create session: {sess_res.status_code}")
         token = sess_res.json()["session_token"]
 
         for idx, msg in enumerate(turns, start=1):
@@ -92,7 +97,7 @@ def run_live_conversation(slug: str, *, output_path: Path | None = None) -> dict
                 json={"message": msg},
             )
             if r.status_code != 200:
-                raise RuntimeError(f"Turn {idx} failed: {r.status_code} {r.text}")
+                raise RuntimeError(f"Turn {idx} failed: {r.status_code}")
             b = r.json()
             report_turns.append(
                 {

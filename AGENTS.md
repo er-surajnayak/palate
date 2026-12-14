@@ -18,6 +18,8 @@ These rules apply permanently across all development phases of **Palate by Nayak
 Codex is the sole implementation agent responsible for frontend, backend,
 AI, database, infrastructure, and testing on the unified `main` workspace.
 ChatGPT handles architecture planning, GitHub review, and phase approval.
+Codex records live, cached and simulated measurements separately. Phase 6
+provisioning requires review and explicit user authorization.
 
 ### Working Agreement
 

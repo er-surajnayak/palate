@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import json
+import logging
+
 import hashlib
 import secrets
 import time
@@ -16,6 +18,7 @@ from backend.app.db.models import AuditLog, ConversationRequest, ConversationSes
 from backend.app.schemas.menu import MenuItem, RestaurantMenu
 from backend.app.services.intelligence.composer import compose_grounded_reply
 from backend.app.services.intelligence.context import apply_explicit_removals, merge_turn_preferences, normalize_explicit_inr_budget
+from backend.app.services.intelligence.fastpath import key, route
 from backend.app.services.intelligence.optimizer import optimize_group_meal
 from backend.app.services.intelligence.provider import IntelligenceProvider, ProviderCallResult, ProviderUnavailableError
 from backend.app.services.intelligence.retrieval import filter_eligible_items, get_item_min_price_minor, normalize_text, retrieve_candidates
@@ -120,11 +123,11 @@ def _compact_menu_context(item: MenuItem, cat_name: str, sub_name: str | None, c
 
 def exact_comparison(message: str, eligible: list) -> list:
     """Resolve two unambiguous published names, including punctuation, without guessing options."""
-    query = normalize_text(message).removeprefix("compare ")
+    query = key(message).removeprefix("compare ")
     matches = []
     for row in eligible:
         item = row[0]
-        name = normalize_text(item.original_name)
+        name = key(item.original_name)
         if item.base_price is None or item.is_combo or any(g.min_selections for g in item.addon_groups):
             continue
         if query.startswith(name + " and ") or query.endswith(" and " + name):
@@ -275,7 +278,12 @@ class ConversationalIntelligenceService:
                     raise ConcurrencyConflictError("Request ID was already used for a different message.")
                 if record.revision_id != rev.id:
                     raise ConcurrencyConflictError("Menu changed since this request; start a new request.")
-                return ConversationalTurnResponse.model_validate({**record.response, "session_token": conv.session_token})
+                replay = ConversationalTurnResponse.model_validate({**record.response, "session_token": conv.session_token})
+                replay.telemetry = IntelligenceTelemetry(
+                    architecture=architecture, strategy_used="request_replay", cache_hits=1,
+                    latency_ms=round((time.perf_counter() - t0) * 1000, 2),
+                )
+                return replay
             for existing in reversed(conv.messages or []):
                 if (
                     isinstance(existing, dict)
@@ -311,8 +319,8 @@ class ConversationalIntelligenceService:
                 ),
             ))
 
-        if self.provider is None:
-            raise ProviderUnavailableError("AI provider is not configured.")
+        direct = route(message_text, snapshot, prefs) if architecture == "adaptive_hybrid" else None
+        db_ms = (time.perf_counter() - t0) * 1000
 
         # 1. Extract structured turn intent
         # Only conversational text is sent to the provider. Persisted response
@@ -328,13 +336,20 @@ class ConversationalIntelligenceService:
             f"Recent messages: {json.dumps(recent_msgs, ensure_ascii=False)}\n"
             f"<customer_query>{message_text}</customer_query>"
         )
-        intent_res = self.provider.generate_structured(
-            system_instruction=INTENT_SYSTEM_PROMPT,
-            prompt=intent_prompt,
-            schema=ExtractedTurnIntent,
-            cache_namespace="4b_intent",
-            max_output_tokens=512,
-        )
+        started = time.perf_counter()
+        if direct:
+            intent_res = ProviderCallResult(direct[1], 0, 0, 0, False, 0)
+        elif self.provider is None:
+            raise ProviderUnavailableError("Conversational AI is unavailable.")
+        else:
+            intent_res = self.provider.generate_structured(
+                system_instruction=INTENT_SYSTEM_PROMPT,
+                prompt=intent_prompt,
+                schema=ExtractedTurnIntent,
+                cache_namespace="4b_intent",
+                max_output_tokens=512,
+            )
+        intent_ms = (time.perf_counter() - started) * 1000
         intent: ExtractedTurnIntent = normalize_explicit_inr_budget(message_text, intent_res.parsed, snapshot.currency)
 
         if intent.is_prompt_injection:
@@ -385,7 +400,9 @@ class ConversationalIntelligenceService:
         # Preserve stored preferences, but do not apply an earlier budget to
         # this turn unless the customer supplied a new budget in this message.
         turn_prefs = updated_prefs.model_copy(deep=True)
-        if intent.action == "compare" and intent.budget_minor is None:
+        if intent.action == "compare" and intent.budget_minor is None and not any(
+            cue in message_text.casefold() for cue in ("under ", "budget", "below ", "within ")
+        ):
             turn_prefs.budget_minor = None
         for diner in turn_prefs.diners:
             for allergen in diner.allergens_to_avoid:
@@ -399,7 +416,18 @@ class ConversationalIntelligenceService:
         emb_calls = 0
 
         exact = exact_comparison(message_text, eligible) if intent.action == "compare" else []
-        if exact:
+        if direct:
+            strategy = "direct_" + direct[0]
+            diner_assignments = {}
+            candidates_raw = [row for row in eligible if not direct[2] or row[0].item_id in direct[2]]
+            if direct[0] == "compare":
+                candidates_raw = exact
+            elif direct[0] in {"remove", "ambiguous"}:
+                candidates_raw = []
+            else:
+                candidates_raw = [row for row in candidates_raw if row[0].base_price is not None
+                                  and not row[0].is_combo and not any(g.min_selections for g in row[0].addon_groups)][:3]
+        elif exact:
             candidates_raw = exact
             diner_assignments = {}
             strategy = "exact_comparison"
@@ -438,22 +466,39 @@ class ConversationalIntelligenceService:
             f"<customer_query>{message_text}</customer_query>\n"
             f"<menu_data>{json.dumps(compact_candidates, ensure_ascii=False)}</menu_data>"
         )
-        if exact or not eligible:
+        started = time.perf_counter()
+        if direct or exact or not eligible:
             draft = LLMRecommendationDraft(
-                status="ok" if exact else "clarification",
-                selections=[LLMSelectionProposal(item_id=row[0].item_id) for row in exact],
+                status="ok" if candidates_raw else "clarification",
+                selections=[LLMSelectionProposal(item_id=row[0].item_id) for row in candidates_raw],
             )
+            if direct and direct[0] == "remove":
+                draft.clarification_question = "Preferences updated. What would you like to see?"
+            elif direct and not candidates_raw:
+                draft.clarification_question = "I couldn't verify an exact match with those filters. Choose a published dish or check its options in the menu."
             if not eligible and turn_prefs.allergens_to_avoid:
                 draft.clarification_question = "I cannot verify a suitable dish for these allergies. Please check with restaurant staff."
             rec_res = ProviderCallResult(draft, 0, 0, 0.0, False, 0)
         else:
-            rec_res = self.provider.generate_structured(
-                system_instruction=WAITER_SYSTEM_PROMPT,
-                prompt=rec_prompt,
-                schema=LLMRecommendationDraft,
-                cache_namespace=f"4b_waiter_{restaurant.id}_r{rev.revision_number}",
-                max_output_tokens=1024,
-            )
+            try:
+                rec_res = self.provider.generate_structured(
+                    system_instruction=WAITER_SYSTEM_PROMPT,
+                    prompt=rec_prompt,
+                    schema=LLMRecommendationDraft,
+                    cache_namespace=f"4b_waiter_{restaurant.id}_r{rev.revision_number}",
+                    max_output_tokens=1024,
+                )
+            except ProviderUnavailableError:
+                # Only serve optimizer picks when the first call resolved the constraints.
+                if strategy != "meal_optimizer" or not candidates_raw:
+                    raise
+                strategy = "meal_optimizer_fallback"
+                draft = LLMRecommendationDraft(selections=[
+                    LLMSelectionProposal(item_id=pick.item.item_id, assigned_diner=pick.assigned_diner)
+                    for pick in opt_res.picks
+                ])
+                rec_res = ProviderCallResult(draft, 0, 0, 0, False, 1)
+        recommendation_ms = (time.perf_counter() - started) * 1000
         draft: LLMRecommendationDraft = rec_res.parsed
         if diner_assignments:
             for sel in draft.selections:
@@ -461,8 +506,11 @@ class ConversationalIntelligenceService:
                     sel.assigned_diner = diner_assignments[sel.item_id]
 
         # 5. Recheck latest published revision before final validation
+        started = time.perf_counter()
         _, latest_menu, latest_rev, latest_snapshot, latest_pub_at = self._resolve_published(slug, conv.menu_id)
 
+        db_ms += (time.perf_counter() - started) * 1000
+        started = time.perf_counter()
         if latest_rev.id != rev.id:
             raise ConcurrencyConflictError("Menu changed during this request. Refresh and try again.")
         cards, warnings, raw_v, final_v = validate_and_ground_recommendations(
@@ -477,6 +525,14 @@ class ConversationalIntelligenceService:
         ):
             warnings.append("Menu was updated during your session; recommendations reflect the latest revision.")
 
+        if intent.action == "meal_plan" or strategy.startswith("meal_optimizer"):
+            labels = {d.diner_label for d in turn_prefs.diners} or {
+                f"Diner {i + 1}" for i in range(turn_prefs.group_size)
+            }
+            covered = {c.assigned_diner for c in cards if c.assigned_diner in labels}
+            if len(covered) < turn_prefs.group_size and turn_prefs.group_size > 1:
+                is_partial_match = True
+                partial_match_note = "This is a partial meal. I couldn't verify a portion for every diner."
         final_status = draft.status if cards else ("refusal" if draft.status == "refusal" else "clarification")
         msg, comparison, meal_combo, budget_summary = compose_grounded_reply(
             restaurant_name=restaurant.name,
@@ -484,13 +540,35 @@ class ConversationalIntelligenceService:
             action=intent.action,
             cards=cards,
             waiter_note=draft.waiter_note,
-            prefs=updated_prefs,
+            prefs=turn_prefs,
             warnings=warnings,
             clarification_question=draft.clarification_question,
             is_partial_match=is_partial_match,
             partial_match_note=partial_match_note,
         )
 
+        if direct and direct[0] == "compare" and len(cards) != 2 and not turn_prefs.allergens_to_avoid:
+            final_status = "clarification"
+            cards, comparison, budget_summary = [], None, None
+            msg = "I couldn't verify both dishes with your current filters. Please select two available menu items."
+        if direct and direct[0] == "compare" and len(cards) != 2 and turn_prefs.allergens_to_avoid:
+            final_status = "clarification"
+            cards, comparison, budget_summary = [], None, None
+            msg = "I cannot verify both dishes for these allergies. Please ask restaurant staff."
+        if direct and direct[0] == "possible_match" and cards:
+            msg = "Possible match. Please confirm the dish name. " + msg
+        if direct and direct[0] == "lookup":
+            if cards:
+                msg += f" Listed availability: {cards[0].availability}."
+            elif any(item.item_id in direct[2] and item.availability.value == "unavailable"
+                     for item in latest_snapshot.all_items() if not item.is_archived):
+                msg = "That dish is currently listed as unavailable."
+        logging.getLogger(__name__).info(
+            "turn strategy=%s read_ms=%.2f intent_ms=%.2f retrieval_ms=%.2f recommendation_ms=%.2f validation_composition_ms=%.2f attempts=%d input=%d output=%d",
+            strategy, db_ms, intent_ms, retrieval_ms, recommendation_ms, (time.perf_counter()-started)*1000,
+            intent_res.attempts + rec_res.attempts, intent_res.input_tokens + rec_res.input_tokens,
+            intent_res.output_tokens + rec_res.output_tokens,
+        )
         response_obj = ConversationalTurnResponse(
             session_token=conv.session_token,
             status=final_status,
