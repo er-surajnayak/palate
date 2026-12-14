@@ -87,3 +87,35 @@ def test_unavailable_provider_still_serves_validated_comparison():
     result = service.send_message(slug="test", session_token="fixture",
                                   message_text="Compare Masala Tea and an invented dish")
     assert result.status == "clarification" and not result.recommendations
+
+
+@pytest.mark.parametrize("suffix", ["", "/stream"])
+def test_complex_outage_offers_recovery_without_unsafe_cards(monkeypatch, suffix):
+    from uuid import uuid4
+    from backend.app.auth.dependencies import get_db_session
+    from backend.app.db.models import ConversationSession
+    from backend.app.services.intelligence.service import ConversationalIntelligenceService
+    from tests.test_phase4b_conversations import FakeIntelligenceProvider
+
+    menu_id = uuid4()
+    app = create_app(settings=Settings(_env_file=None),
+                     intelligence_provider=FakeIntelligenceProvider(fail_llm=True))
+    app.dependency_overrides[get_db_session] = lambda: SimpleNamespace()
+    session = ConversationSession(session_token="fixture", menu_id=menu_id, preferences={}, messages=[])
+    monkeypatch.setattr(ConversationalIntelligenceService, "get_session", lambda self, **kwargs: session)
+    monkeypatch.setattr(ConversationalIntelligenceService, "_resolve_published", lambda *args: (
+        SimpleNamespace(id=menu_id, name="Test"), SimpleNamespace(id=menu_id),
+        SimpleNamespace(id=uuid4(), revision_number=1), _build_test_menu(), None,
+    ))
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/public/restaurants/test/conversations/messages" + suffix,
+            headers={"X-Palate-Session-Token": "fixture"},
+            json={"message": "Plan dinner for three with peanut allergies"},
+        )
+    assert response.status_code == 503
+    assert response.headers["cache-control"] == "no-store"
+    assert "retry" in response.json()["detail"].lower()
+    assert "browse the menu" in response.json()["detail"].lower()
+    assert "recommendations" not in response.json()
+    assert not session.messages

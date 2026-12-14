@@ -261,7 +261,7 @@ def send_conversation_message(
     except ProviderUnavailableError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Conversational AI provider is temporarily unavailable. Please browse the menu directly.",
+            detail="The dining assistant is temporarily unavailable. Retry shortly or browse the menu directly.",
         ) from exc
 
 
@@ -293,7 +293,7 @@ def stream_conversation_message(
     except ProviderUnavailableError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Conversational AI provider is temporarily unavailable.",
+            detail="The dining assistant is temporarily unavailable. Retry shortly or browse the menu directly.",
         ) from exc
 
     def _event_stream() -> Iterator[str]:

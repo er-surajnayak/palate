@@ -738,3 +738,18 @@ failed at browser startup. QR codes regenerated. No physical-device verification
 measurements, cached retrieval evidence and live acceptance gaps. The
 [deployment proposal](PHASE6_DEPLOYMENT_PLAN.md) is planning only. Pilot
 readiness awaits connected testing and GitHub review. No commit or push.
+
+## Phase 5D.1 · 14 December 2026 · NO-GO for staging
+
+Baseline 0a1555f. Updated backend/app/api/routers/conversations.py for
+consistent 503 recovery instructions and tests/test_phase5d_runtime.py for
+both header-based error paths. No dependency, architecture or schema changes.
+Focused pytest passed 25 tests. make test-integration returned 71 passed,
+4 skipped, 1 failed and 19 errors. make cloud-test failed four checks.
+make ai-chat-smoke and make mobile-preview stopped at local database access.
+Playwright failed all five launches on macOS permissions. Regenerated LAN
+QRs using scripts/mobile_preview_qr.mjs. The local 273-item snapshot passed
+the sampled deterministic checks with simulated dependencies. Live API latency,
+quota, production embeddings and physical testing remain open. No deployment.
+
+[Release evidence and checklist](PHASE5D1_RELEASE_READINESS.md)
