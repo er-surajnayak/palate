@@ -141,3 +141,36 @@ excluding network hops to a separately running API server.
 Codex could not verify reachability of 192.168.137.93:3000. Live latencies,
 current production index coverage, benchmark resumption, full Playwright
 and connected post-fix database results remain unverified.
+
+## Gemini HTTP 400 follow-up
+
+The user's connected macOS run passed the concurrent duplicate test, full
+backend integration (91 passed, 4 skipped, 10 warnings in 4.99 s), and hosted
+Supabase (4 passed, 5 warnings in 15 s), including private storage. The first
+live smoke turn failed. At 333.88 ms the provider recorded upstream HTTP 400
+ClientError with no cause. The API returned 503. The upstream reason was not
+captured by that run.
+
+Codex confirmed that installed google-genai 3.7.0 transforms both Pydantic
+schemas locally. Ingestion uses a separate wire Pydantic model and no explicit
+output-token limit. Intelligence uses 512 and 1024 output tokens respectively,
+with a 4.5 s timeout. These differences do not establish an upstream defect.
+The current execution environment failed SDK initialization because its SOCKS
+proxy transport requires the missing socksio package. No probe reached Gemini.
+The connected HTTP 400 cause remains unknown. No production provider fix or
+live acceptance result is claimed.
+
+Run the synthetic ladder in regular macOS Terminal:
+
+```sh
+cd /Users/surajnayak/palate
+export SSL_CERT_FILE="$(.venv/bin/python -m certifi)"
+.venv/bin/python -m experiments.phase5d_gemini_probe
+```
+
+It reports plain text, simple JSON, intent and recommendation separately. It
+prints recognized upstream fields, reason codes and message markers without
+echoing raw provider error text or any live menu data. After success, run
+make ai-chat-smoke and .venv/bin/python -m experiments.phase5a_six_scenarios.
+Playwright, live recommendation safety and latency, quota and embeddings,
+and physical iPhone acceptance remain pending. Staging remains NO-GO.

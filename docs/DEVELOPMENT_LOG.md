@@ -775,3 +775,13 @@ schema changes. Seven focused tests passed. Local integration remained
 blocked at PostgreSQL and the isolated storage and Gemini probes encountered
 connection errors. Staging remains NO-GO pending a connected post-fix rerun.
 [Connected evidence](PHASE5D1_RELEASE_READINESS.md)
+
+## Gemini HTTP 400 diagnosis
+
+Recorded connected evidence of 91 integration passes and four hosted
+passes. Added experiments/phase5d_gemini_probe.py to isolate the upstream
+400 using synthetic prompts and sanitized output. Both schema transformations
+worked locally. The live probe stopped before HTTP at SOCKS transport
+initialization. No production schema change, dependency installation or
+provider fix. Connected diagnostics remain required. Staging NO-GO.
+See [release readiness](PHASE5D1_RELEASE_READINESS.md).
