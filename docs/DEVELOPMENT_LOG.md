@@ -763,3 +763,15 @@ A scoped PostgreSQL escalation was rejected by the execution policy.
 Stopped before connected suites or source edits per the phase gate.
 
 [Release readiness evidence](PHASE5D1_RELEASE_READINESS.md)
+
+## Phase 5D.2 connected failure follow-up at 5153347
+
+Preserved original-turn telemetry in durable replays and strengthened the
+concurrency assertions in test_phase4b_conversations.py. The Gemini provider
+logs sanitized status and exception types and limits retries by status.
+The existing six-scenario runner uses header authentication and reports
+TestClient wall time without repeating failed prompts. No dependency or
+schema changes. Seven focused tests passed. Local integration remained
+blocked at PostgreSQL and the isolated storage and Gemini probes encountered
+connection errors. Staging remains NO-GO pending a connected post-fix rerun.
+[Connected evidence](PHASE5D1_RELEASE_READINESS.md)

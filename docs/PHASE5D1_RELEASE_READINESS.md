@@ -104,3 +104,40 @@ are no new connected regression results, API latencies, embedding counts
 or verified mobile URLs. The public menu revision failure still needs an
 isolated rerun against reachable PostgreSQL. Deployment templates and
 connected staging verification remain pending.
+
+## Connected failures follow-up at 5153347
+
+**Staging NO-GO.** The user's macOS Terminal run verified local PostgreSQL,
+both databases, schema head 0004_phase5a_requests and the public menu revision
+regression. It reported 90 integration passes, one concurrent replay failure
+and four skips. Hosted Supabase reported three passes and one failure during
+signed URL creation after storage upload and download succeeded. Live Gemini
+smoke returned 503 on the first turn. Next.js, FastAPI and ingestion started,
+and the Cafe Stories seed contained 273 items. Physical iPhone and offline PWA
+acceptance are pending.
+
+The replay path returns the full stored turn, including original generation
+telemetry. Replay timing and zero provider calls are logged separately.
+The concurrency regression still requires equal JSON bodies, two
+model calls for the original turn and exactly one user and one assistant
+message. Conflict, revision and reset guards still apply.
+
+New checks in Codex yielded seven focused passes. The full integration rerun
+reported 71 passed, 4 skipped, 1 failed and 19 setup errors with PostgreSQL
+blocked. The isolated hosted storage retry returned ConnectError even with
+certifi. It did not establish that the original signing-stage reset repeats
+in the connected Terminal. No storage retry or TLS override was added.
+
+The certifi-backed Gemini metadata probe confirmed a configured key and model
+gemini-2.5-flash, then failed with ConnectError before any upstream status.
+This cannot diagnose the earlier connected 503. Provider logging now records
+SDK status and exception types without upstream exception text. Retries use
+the SDK status and cover 500 and 503, with at most two attempts. 429 is not
+retried. The six-scenario runner now uses header credentials, measures elapsed
+time through TestClient and avoids resubmitting failed prompts. Its output
+includes real database and provider time in a connected session, while
+excluding network hops to a separately running API server.
+
+Codex could not verify reachability of 192.168.137.93:3000. Live latencies,
+current production index coverage, benchmark resumption, full Playwright
+and connected post-fix database results remain unverified.

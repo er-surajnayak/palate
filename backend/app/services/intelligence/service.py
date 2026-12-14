@@ -278,12 +278,13 @@ class ConversationalIntelligenceService:
                     raise ConcurrencyConflictError("Request ID was already used for a different message.")
                 if record.revision_id != rev.id:
                     raise ConcurrencyConflictError("Menu changed since this request; start a new request.")
-                replay = ConversationalTurnResponse.model_validate({**record.response, "session_token": conv.session_token})
-                replay.telemetry = IntelligenceTelemetry(
-                    architecture=architecture, strategy_used="request_replay", cache_hits=1,
-                    latency_ms=round((time.perf_counter() - t0) * 1000, 2),
+                # The response, including generation telemetry, describes the original turn.
+                logging.getLogger(__name__).info(
+                    "turn replay elapsed_ms=%.2f provider_calls=0", (time.perf_counter() - t0) * 1000,
                 )
-                return replay
+                return ConversationalTurnResponse.model_validate(
+                    {**record.response, "session_token": conv.session_token}
+                )
             for existing in reversed(conv.messages or []):
                 if (
                     isinstance(existing, dict)

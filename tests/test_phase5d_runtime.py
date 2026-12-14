@@ -31,12 +31,13 @@ def test_matching_and_scope():
 
 
 @pytest.mark.parametrize(("code", "expected"), [(429, 1), (503, 2)])
-def test_generation_attempt_budget(code, expected, tmp_path, monkeypatch):
+def test_generation_attempt_budget(code, expected, tmp_path, monkeypatch, caplog):
     attempts = []
 
     def fail(**kwargs):
         attempts.append(1)
-        raise RuntimeError(str(code))
+        from google.genai.errors import APIError
+        raise APIError(code, {"error": {"message": "sensitive upstream detail"}})
 
     monkeypatch.setattr("backend.app.services.intelligence.provider.genai.Client",
                         lambda **kwargs: SimpleNamespace(models=SimpleNamespace(generate_content=fail)))
@@ -45,6 +46,8 @@ def test_generation_attempt_budget(code, expected, tmp_path, monkeypatch):
         provider.generate_structured(system_instruction="test", prompt="test", schema=ExtractedTurnIntent,
                                      cache_namespace="4b_intent")
     assert len(attempts) == expected
+    assert f"upstream_status={code}" in caplog.text
+    assert "sensitive upstream detail" not in caplog.text
     assert not list(tmp_path.iterdir())
 
 

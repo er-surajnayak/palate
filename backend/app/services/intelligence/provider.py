@@ -11,7 +11,7 @@ import time
 from typing import Any, Protocol, Type, TypeVar
 
 from google import genai
-from google.genai import types
+from google.genai import errors, types
 from pydantic import BaseModel
 
 T = TypeVar("T", bound=BaseModel)
@@ -101,7 +101,6 @@ class GeminiIntelligenceProvider:
                 attempts=0,
             )
 
-        last_err: Exception | None = None
         for attempt in range(1, self.max_retries + 1):
             t0 = time.perf_counter()
             try:
@@ -148,18 +147,17 @@ class GeminiIntelligenceProvider:
                     attempts=attempt,
                 )
             except Exception as exc:
-                last_err = exc
-                msg = str(exc).lower()
-                transient = any(k in msg for k in ("503", "500", "unavailable"))
+                status = exc.code if isinstance(exc, errors.APIError) else None
                 logging.getLogger(__name__).warning(
-                    "provider failure attempt=%d elapsed_ms=%.2f rate_limited=%s",
-                    attempt, (time.perf_counter()-t0)*1000, "429" in msg,
+                    "provider failure attempt=%d elapsed_ms=%.2f upstream_status=%s exception_type=%s cause_type=%s",
+                    attempt, (time.perf_counter() - t0) * 1000, status, type(exc).__name__,
+                    type(exc.__cause__).__name__ if exc.__cause__ else None,
                 )
-                if "429" in msg or not transient or attempt == self.max_retries:
+                if status not in {500, 503} or attempt == self.max_retries:
                     raise ProviderUnavailableError("AI provider temporarily unavailable") from exc
                 time.sleep(0.2)
 
-        raise ProviderUnavailableError(f"AI provider failed: {last_err}")
+        raise ProviderUnavailableError("AI provider temporarily unavailable")
 
     def embed_texts(self, texts: list[str]) -> tuple[list[list[float]], float]:
         if not texts:

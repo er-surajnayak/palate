@@ -29,13 +29,15 @@ class DiagnosticProvider(GeminiIntelligenceProvider):
         try:
             return super().generate_structured(**kwargs)
         except ProviderUnavailableError as exc:
-            message = str(exc).lower()
-            if any(key in message for key in ("429", "quota", "resource_exhausted")):
+            cause = exc.__cause__
+            status = getattr(cause, "code", None)
+            message = str(cause).lower()
+            if status == 429:
                 category = "quota_or_rate_limit"
             elif "empty structured response" in message:
                 category = "empty_response"
             else:
-                category = "provider_or_validation_error:" + type(exc.__cause__).__name__
+                category = "provider_or_validation_error:" + type(cause).__name__ + f":status={status}"
             self.failures.append(category)
             raise
 
@@ -69,11 +71,11 @@ def main() -> None:
                         continuous = token
                 else:
                     token = continuous
-                response = client.post(f"{root}/{token}/messages", json={"message": prompt})
-                if response.status_code == 503:
-                    time.sleep(2)
-                    response = client.post(f"{root}/{token}/messages", json={"message": prompt})
-                entry = {"mode": mode, "turn": i + 1, "http": response.status_code}
+                started = time.perf_counter()
+                response = client.post(f"{root}/messages", headers={"X-Palate-Session-Token": token},
+                                       json={"message": prompt})
+                elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
+                entry = {"mode": mode, "turn": i + 1, "http": response.status_code, "api_elapsed_ms": elapsed_ms}
                 if response.status_code == 200:
                     data = response.json()
                     entry.update({"status": data["status"], "cards": data.get("recommendations", []),
@@ -93,6 +95,7 @@ def main() -> None:
     print(json.dumps([{"mode": r["mode"], "turn": r["turn"], "http": r.get("http", r.get("session_http")),
                        "status": r.get("status"), "card_count": len(r.get("cards", [])),
                        "provider_failures": r.get("provider_failures"),
+                       "api_elapsed_ms": r.get("api_elapsed_ms"),
                        "latency_ms": (r.get("telemetry") or {}).get("latency_ms"),
                        "violations": len((r.get("telemetry") or {}).get("final_violations", []))}
                       for r in results]))

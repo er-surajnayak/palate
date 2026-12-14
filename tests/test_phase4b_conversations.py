@@ -684,10 +684,11 @@ def test_concurrent_duplicate_requests_create_one_turn(session_factory):
         responses = list(pool.map(lambda _: client.post(url, json=payload), range(2)))
     assert [response.status_code for response in responses] == [200, 200]
     assert responses[0].json() == responses[1].json()
+    assert responses[0].json()["telemetry"]["llm_attempts"] == 2
     assert len(provider.llm_calls) == 2
     with session_scope(session_factory) as session:
         conv = session.scalar(select(ConversationSession).where(ConversationSession.session_token == token))
-        assert len(conv.messages) == 2
+        assert [message["role"] for message in conv.messages] == ["user", "assistant"]
 
 
 def test_comparison_ignores_old_budget_but_keeps_preference(session_factory):
