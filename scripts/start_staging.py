@@ -31,8 +31,8 @@ def main() -> None:
     ):
         raise SystemExit("Staging requires production auth, Supabase and a strong proxy token.")
     database = make_url(settings.database_url)
-    if database.query.get("sslmode") != "verify-full":
-        raise SystemExit("Staging PostgreSQL must use sslmode=verify-full.")
+    if database.query.get("sslmode") not in {"require", "verify-ca", "verify-full"}:
+        raise SystemExit("Staging PostgreSQL must use sslmode=require, verify-ca, or verify-full.")
     engine = create_db_engine(settings)
     try:
         expected = set(ScriptDirectory.from_config(Config("alembic.ini")).get_heads())
