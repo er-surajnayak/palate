@@ -67,3 +67,10 @@ Supabase storage, database and Gemini requests. This is a planning assumption.
 Actual allowances, domain renewal and regional availability require verification
 before provisioning. If any component requires payment, stop for approval.
 The single host is a pilot configuration with a single point of failure.
+
+## Phase 5D.2 staging gate
+
+NO-GO pending a connected run of database regressions, live Gemini and
+production embedding verification, and the Safari preview. Confirm the
+recovery and rollback checks above before exercising deployment templates.
+No OCI resources were provisioned during this preflight.

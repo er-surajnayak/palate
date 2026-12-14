@@ -753,3 +753,13 @@ the sampled deterministic checks with simulated dependencies. Live API latency,
 quota, production embeddings and physical testing remain open. No deployment.
 
 [Release evidence and checklist](PHASE5D1_RELEASE_READINESS.md)
+
+## Phase 5D.2 · 14 December 2026 · NO-GO for staging
+
+Preflight ran on clean main d14e0fb with 6.3 GiB free. Local database and
+application socket probes returned permission errors. Gemini and Supabase
+DNS resolution failed. Chromium could not register its macOS Mach port.
+A scoped PostgreSQL escalation was rejected by the execution policy.
+Stopped before connected suites or source edits per the phase gate.
+
+[Release readiness evidence](PHASE5D1_RELEASE_READINESS.md)

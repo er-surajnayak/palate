@@ -89,3 +89,18 @@ the API from the same network. Physical Safari acceptance is pending.
       database, latency, failures, token use and quota.
 - [ ] Obtain GitHub review and explicit provisioning approval. No resources
       were created. See [Phase 6 plan](PHASE6_DEPLOYMENT_PLAN.md).
+
+## Phase 5D.2 connected preflight
+
+The clean checkout was at d14e0fb5edd1fc1ba8679dccb534f4175ed10807 with
+6.3 GiB free. The execution environment denied connections to local ports
+5432, 8000 and 3000. Gemini and Supabase DNS resolution failed before TLS.
+Chromium failed at launch with macOS Mach port registration permission
+error 1100. The automatic approval policy rejected the scoped PostgreSQL
+probe because sandbox escalation is disabled.
+
+**NO-GO for staging.** The preflight stop condition was reached. There
+are no new connected regression results, API latencies, embedding counts
+or verified mobile URLs. The public menu revision failure still needs an
+isolated rerun against reachable PostgreSQL. Deployment templates and
+connected staging verification remain pending.
