@@ -173,11 +173,17 @@ def test_multi_restaurant_profile_assets_and_isolation(r1_r2_env):
             "description": "Seasonal South Indian plates",
             "cuisine_types": ["South Indian", "Filter Coffee"],
             "operating_hours": {"Monday": "08:00 - 22:00"},
-            "branding_metadata": {"primary_color": "#112233"},
+            "branding_metadata": {"primary_color": "#112233", "internal_note": "do-not-expose"},
         },
     )
     assert upd.status_code == 200
     assert upd.json()["cuisine_types"] == ["South Indian", "Filter Coffee"]
+
+    # Public profile exposes only allowlisted branding keys
+    pub_prof = client.get(f"/api/v1/public/restaurants/{slug1}")
+    assert pub_prof.status_code == 200
+    assert pub_prof.json()["branding_metadata"] == {"primary_color": "#112233"}
+    assert "internal_note" not in pub_prof.json()["branding_metadata"]
 
     logo_up = client.post(
         f"/api/v1/restaurants/{rest1_id}/assets/logo",
@@ -314,19 +320,37 @@ def test_tables_bulk_concurrency_qr_decoding_and_analytics(r1_r2_env, tmp_path):
     assert res_invalid.status_code == 200
     assert res_invalid.json()["status"] == "invalid"
 
-    # Record 2 QR landings from same session + 1 from another session
-    for sess in ("sess_alpha_1234", "sess_alpha_1234", "sess_beta_5678"):
-        ev = client.post(
-            f"/api/v1/public/restaurants/{slug}/events",
-            json={
-                "event_type": "qr_landing",
-                "anonymous_session_id": sess,
-                "table_public_code": original_code,
-            },
-        )
-        assert ev.status_code == 201
+    # Reject foreign/non-existent menu_id in analytics events
+    bad_menu_ev = client.post(
+        f"/api/v1/public/restaurants/{slug}/events",
+        json={
+            "event_type": "menu_view",
+            "anonymous_session_id": "sess_alpha_1234",
+            "menu_id": str(uuid.uuid4()),
+        },
+    )
+    assert bad_menu_ev.status_code == 400
 
-    # Archive Window 01 -> resolves archived, analytics preserved!
+    # Record QR landings: duplicate same-session event is deduplicated server-side
+    ev1 = client.post(
+        f"/api/v1/public/restaurants/{slug}/events",
+        json={"event_type": "qr_landing", "anonymous_session_id": "sess_alpha_1234", "table_public_code": original_code},
+    )
+    assert ev1.status_code == 201 and ev1.json()["recorded"] is True
+
+    ev1_dup = client.post(
+        f"/api/v1/public/restaurants/{slug}/events",
+        json={"event_type": "qr_landing", "anonymous_session_id": "sess_alpha_1234", "table_public_code": original_code},
+    )
+    assert ev1_dup.status_code == 201 and ev1_dup.json()["recorded"] is False
+
+    ev2 = client.post(
+        f"/api/v1/public/restaurants/{slug}/events",
+        json={"event_type": "qr_landing", "anonymous_session_id": "sess_beta_5678", "table_public_code": original_code},
+    )
+    assert ev2.status_code == 201 and ev2.json()["recorded"] is True
+
+    # Archive Window 01 -> resolves archived, historical analytics preserved, new scans do NOT attribute to archived table!
     arch = client.post(f"/api/v1/restaurants/{rest_id}/tables/{t1['id']}/archive", headers=hdr)
     assert arch.status_code == 200
     assert arch.json()["is_archived"] is True
@@ -334,12 +358,18 @@ def test_tables_bulk_concurrency_qr_decoding_and_analytics(r1_r2_env, tmp_path):
     res_arch = client.get(f"/api/v1/public/restaurants/{slug}/tables/{original_code}")
     assert res_arch.json()["status"] == "archived"
 
+    ev_after_arch = client.post(
+        f"/api/v1/public/restaurants/{slug}/events",
+        json={"event_type": "qr_landing", "anonymous_session_id": "sess_gamma_9999", "table_public_code": original_code},
+    )
+    assert ev_after_arch.status_code == 201
+
     analytics = client.get(f"/api/v1/restaurants/{rest_id}/analytics/summary", headers=hdr)
     assert analytics.status_code == 200
     adata = analytics.json()
-    assert adata["total_qr_visits"] == 3
-    assert adata["unique_sessions"] == 2
+    assert adata["total_qr_visits"] == 3  # 2 attributed + 1 post-archive general
+    assert adata["unique_sessions"] == 3
     win_row = next(r for r in adata["table_breakdown"] if r["table_public_code"] == original_code)
     assert win_row["is_archived"] is True
-    assert win_row["qr_visits"] == 3
+    assert win_row["qr_visits"] == 2
     assert win_row["unique_sessions"] == 2

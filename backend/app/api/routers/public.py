@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal
 import uuid
@@ -28,7 +28,12 @@ from backend.app.schemas.menu import DietaryType, MenuItem, RestaurantMenu
 router = APIRouter(prefix="/public/restaurants", tags=["public"])
 
 
+_PUBLIC_BRANDING_KEYS = ("primary_color", "accent_color", "tagline")
+
+
 def _to_public_restaurant(restaurant: Restaurant) -> PublicRestaurantResponse:
+    raw_branding = dict(restaurant.branding_metadata or {})
+    safe_branding = {k: raw_branding[k] for k in _PUBLIC_BRANDING_KEYS if k in raw_branding and raw_branding[k] is not None}
     return PublicRestaurantResponse(
         name=restaurant.name,
         slug=restaurant.slug,
@@ -53,7 +58,7 @@ def _to_public_restaurant(restaurant: Restaurant) -> PublicRestaurantResponse:
             if restaurant.cover_storage_key
             else None
         ),
-        branding_metadata=dict(restaurant.branding_metadata or {}),
+        branding_metadata=safe_branding,
     )
 
 
@@ -297,7 +302,23 @@ def record_public_qr_event(
     if restaurant is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restaurant not found.")
 
+    if body.menu_id is not None:
+        menu = session.scalar(
+            select(Menu).where(
+                Menu.id == body.menu_id,
+                Menu.restaurant_id == restaurant.id,
+                Menu.status == "active",
+                Menu.current_published_revision_id.is_not(None),
+            )
+        )
+        if menu is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Menu does not belong to this restaurant or is not published.",
+            )
+
     table_id: uuid.UUID | None = None
+    attributed_public_code: str | None = None
     if body.table_public_code:
         tbl = session.scalar(
             select(RestaurantTable).where(
@@ -305,17 +326,35 @@ def record_public_qr_event(
                 RestaurantTable.public_code == body.table_public_code,
             )
         )
-        if tbl is not None:
+        if tbl is not None and not tbl.is_archived and tbl.status == "active":
             table_id = tbl.id
+            attributed_public_code = tbl.public_code
+
+    now = datetime.now(timezone.utc)
+    dedup_cutoff = now - timedelta(minutes=15)
+    existing = session.scalar(
+        select(QrVisitEvent)
+        .where(
+            QrVisitEvent.restaurant_id == restaurant.id,
+            QrVisitEvent.anonymous_session_id == body.anonymous_session_id,
+            QrVisitEvent.event_type == body.event_type,
+            QrVisitEvent.table_id == table_id,
+            QrVisitEvent.occurred_at >= dedup_cutoff,
+        )
+        .order_by(QrVisitEvent.occurred_at.desc())
+        .limit(1)
+    )
+    if existing is not None:
+        return PublicEventResponse(recorded=False, event_id=existing.id)
 
     ev = QrVisitEvent(
         restaurant_id=restaurant.id,
         table_id=table_id,
-        table_public_code=body.table_public_code,
+        table_public_code=attributed_public_code,
         menu_id=body.menu_id,
         event_type=body.event_type,
         anonymous_session_id=body.anonymous_session_id,
-        occurred_at=datetime.now(timezone.utc),
+        occurred_at=now,
     )
     session.add(ev)
     session.flush()
