@@ -132,7 +132,7 @@ known-good commit. Preserve the access gate, run /ready and repeat direct
 backend rejection, login, menu and SSE smoke checks. Avoid destructive schema
 downgrades. Use reviewed forward repair or restore to an isolated database.
 
-Restricted staging is live at `https://palate-staging.nayaklabs-ai.workers.dev` and `https://palate-staging-api.onrender.com` (see Phase 6.2 acceptance report in `docs/PHASE6_2_ACCEPTANCE_REPORT.md`).
+Restricted staging is live at `https://palate-staging.nayaklabs-ai.workers.dev` and `https://palate-staging-api-sukk.onrender.com` (see Phase 6.2 acceptance report in `docs/PHASE6_2_ACCEPTANCE_REPORT.md`).
 
 ## Local deployment evidence
 
@@ -151,10 +151,10 @@ Restricted staging is live at `https://palate-staging.nayaklabs-ai.workers.dev` 
   undiagnosed. No TLS verification or provider behavior changed.
 
 
-## Live Staging Deployment & Rollback (Phase 6.1)
+## Live Staging Deployment & Rollback (Phase 6.1 / 6.2 Recovery)
 
-- **Render (`palate-staging-api`, `srv-dcg0g0s0916s73cht2fg`):** `https://palate-staging-api.onrender.com` — Free plan, `PALATE_ENV=production`, `PALATE_ENABLE_DEV_AUTH=false`, `PALATE_CORS_ORIGINS=https://palate-staging.nayaklabs-ai.workers.dev`, `X-Palate-Staging-Proxy-Token` enforced.
-- **Cloudflare Workers (`palate-staging`):** `https://palate-staging.nayaklabs-ai.workers.dev` — Free plan, 5,893.51 KiB / 1,240.36 KiB gzipped, Basic Auth tester gate (`__Host-palate-staging` cookie).
+- **Render (`palate-staging-api`, `srv-dci2rp2fngtc73fo05jg`):** `https://palate-staging-api-sukk.onrender.com` — Free plan (`NayakLabs's workspace`, `tea-dcgdoirl550s73ep50q0`), `PALATE_ENV=production`, `PALATE_ENABLE_DEV_AUTH=false`, `PALATE_CORS_ORIGINS=https://palate-staging.nayaklabs-ai.workers.dev`, `X-Palate-Staging-Proxy-Token` enforced.
+- **Cloudflare Workers (`palate-staging`):** `https://palate-staging.nayaklabs-ai.workers.dev` — Free plan (`5,891.96 KiB` / `1,239.76 KiB` gzipped, Version `837bae48-8ec3-4fbf-ae72-daa07cf0d4a3`), public anonymous access to UI/QR menus, same-origin enforcement on state-changing `/api/` requests.
 - **Rollback Commands:**
   - Cloudflare Workers: `cd frontend && ./node_modules/.bin/wrangler rollback`
-  - Render: `render deploys create srv-dcg0g0s0916s73cht2fg --commit <previous-sha>` (or redeploy previous build in Render)
+  - Render: `render deploys create srv-dci2rp2fngtc73fo05jg --commit <previous-sha>` (or redeploy previous build in Render)

@@ -845,3 +845,15 @@ No commit, push or cloud deployment was made.
 - Removed temporary `PALATE_STAGING_PASSWORD` Basic Authentication and `__Host-palate-staging` cookie gate from `frontend/staging-gateway.mjs`, `frontend/staging-gateway.test.mjs`, and `frontend/test-workers-preview.sh`.
 - Preserved `X-Palate-Staging-Proxy-Token` injection, `Bearer` / `X-Palate-Session-Token` forwarding, same-origin enforcement on state-changing `/api/` requests, and `Cache-Control: private, no-store` on API responses.
 - `node --test staging-gateway.test.mjs` passed (2/2).
+
+### Infrastructure Recovery & Public Access Deployment (2026-12-18)
+
+- **Root Cause:** Previous Render workspace (`tea-dcfs035g1s2s73bloqq0`) and service `srv-dcg0g0s0916s73cht2fg` no longer existed (`404`).
+- **Render Recovery:** Provisioned `palate-staging-api` (`srv-dci2rp2fngtc73fo05jg`) on Free plan in `NayakLabs's workspace` (`tea-dcgdoirl550s73ep50q0`, Singapore region) from `render.yaml` (`commit 19c2fc2`), URL `https://palate-staging-api-sukk.onrender.com` (deploy `dep-dci2rpifngtc73fo0700`, `live`).
+- **Cloudflare Workers:** Updated `PALATE_STAGING_API_ORIGIN` and `PALATE_STAGING_PROXY_TOKEN`, deleted obsolete `PALATE_STAGING_PASSWORD`, and deployed `19c2fc2` (`Version ID: 837bae48-8ec3-4fbf-ae72-daa07cf0d4a3`, `5,891.96 KiB` / `1,239.76 KiB` gzipped, `139 ms` startup).
+- **Verification Results:**
+  - Render `/health` → `200`, `/ready` → `200` (`{"status":"ready","service":"palate-api","database":"connected"}`), direct backend without proxy token → `403`.
+  - Anonymous `/`, `/login`, `/sw.js`, `/m/staging-bistro?table=T1` → `200`; `/api/v1/public/restaurants/staging-bistro/menu` → `200` (3 items).
+  - Protected `/api/v1/restaurants` without JWT → `401`; cross-origin `POST /api/v1/auth/login` → `403`.
+  - Restaurant login (`palate-staging-owner@example.com`) → `200`; `/api/v1/restaurants` → `200` (`['staging-bistro']`).
+  - AI `POST /conversations` → `201`; `POST /conversations/messages` (`"Show dishes under ₹100."`) → `200` (`direct_budget`); `POST /conversations/messages/stream` → `200` (`event: status`, `event: validated_response`, `event: done`).
