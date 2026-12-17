@@ -187,13 +187,23 @@ class GroqIntelligenceProvider:
         api_key: str,
         model_name: str = "openai/gpt-oss-20b",
         max_retries: int = 2,
+        gemini_api_key: str = "",
+        embedding_model: str = "gemini-embedding-001",
     ) -> None:
         if not api_key:
             raise ProviderUnavailableError("GROQ_API_KEY is not configured.")
         self.api_key = api_key
         self.model_name = model_name
-        self.embedding_model = "none"
+        self.embedding_model = embedding_model if gemini_api_key else "none"
         self.max_retries = max(1, min(2, max_retries))
+        self._embed_client = (
+            genai.Client(
+                api_key=gemini_api_key,
+                http_options=types.HttpOptions(timeout=4500, retry_options=types.HttpRetryOptions(attempts=1)),
+            )
+            if gemini_api_key
+            else None
+        )
 
     def generate_structured(
         self,
@@ -269,5 +279,18 @@ class GroqIntelligenceProvider:
         )
 
     def embed_texts(self, texts: list[str]) -> tuple[list[list[float]], float]:
-        del texts
-        raise ProviderUnavailableError("Groq does not support embeddings; lexical retrieval active.")
+        if self._embed_client is None:
+            raise ProviderUnavailableError("Groq does not support embeddings; lexical retrieval active.")
+        if not texts:
+            return [], 0.0
+        t0 = time.perf_counter()
+        vectors: list[list[float]] = []
+        try:
+            for start in range(0, len(texts), 50):
+                batch = texts[start : start + 50]
+                resp = self._embed_client.models.embed_content(model=self.embedding_model, contents=batch)
+                for emb in resp.embeddings or []:
+                    vectors.append(list(emb.values or []))
+        except Exception as exc:
+            raise ProviderUnavailableError("Embedding provider unavailable") from exc
+        return vectors, (time.perf_counter() - t0) * 1000.0
