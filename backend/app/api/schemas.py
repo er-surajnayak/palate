@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 import uuid
 
 from pydantic import BaseModel, Field
@@ -74,6 +74,15 @@ class RestaurantCreateRequest(BaseModel):
     slug: str = Field(..., min_length=2, max_length=120, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
     currency: str = Field(default="INR", min_length=3, max_length=3, pattern=r"^[A-Z]{3}$")
     timezone: str = Field(default="Asia/Kolkata", min_length=1, max_length=64)
+    description: str | None = Field(default=None, max_length=2000)
+    address: str | None = Field(default=None, max_length=500)
+    city: str | None = Field(default=None, max_length=120)
+    country: str | None = Field(default=None, max_length=120)
+    phone: str | None = Field(default=None, max_length=64)
+    email: str | None = Field(default=None, max_length=255)
+    website: str | None = Field(default=None, max_length=512)
+    cuisine_types: list[str] = Field(default_factory=list)
+    operating_hours: dict[str, Any] = Field(default_factory=dict)
     branding_metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -81,6 +90,16 @@ class RestaurantUpdateRequest(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     currency: str | None = Field(default=None, min_length=3, max_length=3, pattern=r"^[A-Z]{3}$")
     timezone: str | None = Field(default=None, min_length=1, max_length=64)
+    status: Literal["active", "inactive"] | None = None
+    description: str | None = Field(default=None, max_length=2000)
+    address: str | None = Field(default=None, max_length=500)
+    city: str | None = Field(default=None, max_length=120)
+    country: str | None = Field(default=None, max_length=120)
+    phone: str | None = Field(default=None, max_length=64)
+    email: str | None = Field(default=None, max_length=255)
+    website: str | None = Field(default=None, max_length=512)
+    cuisine_types: list[str] | None = None
+    operating_hours: dict[str, Any] | None = None
     branding_metadata: dict[str, Any] | None = None
 
 
@@ -91,8 +110,23 @@ class RestaurantResponse(BaseModel):
     currency: str
     timezone: str
     status: str
+    description: str | None = None
+    address: str | None = None
+    city: str | None = None
+    country: str | None = None
+    phone: str | None = None
+    email: str | None = None
+    website: str | None = None
+    cuisine_types: list[str] = Field(default_factory=list)
+    operating_hours: dict[str, Any] = Field(default_factory=dict)
+    logo_url: str | None = None
+    cover_url: str | None = None
     branding_metadata: dict[str, Any] = Field(default_factory=dict)
     role: str | None = None
+    menu_publication_status: str = "none"
+    menu_item_count: int = 0
+    table_count: int = 0
+    active_qr_count: int = 0
 
 
 class MembershipResponse(BaseModel):
@@ -254,6 +288,17 @@ class PublicRestaurantResponse(BaseModel):
     slug: str
     currency: str
     timezone: str
+    description: str | None = None
+    address: str | None = None
+    city: str | None = None
+    country: str | None = None
+    phone: str | None = None
+    email: str | None = None
+    website: str | None = None
+    cuisine_types: list[str] = Field(default_factory=list)
+    operating_hours: dict[str, Any] = Field(default_factory=dict)
+    logo_url: str | None = None
+    cover_url: str | None = None
     branding_metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -265,3 +310,114 @@ class PublicMenuResponse(BaseModel):
     revision_number: int = 1
     published_at: datetime | None = None
     categories: list[PublicCategoryResponse] = Field(default_factory=list)
+
+
+# --- Tables & QR ---
+
+
+class TableCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    section: str | None = Field(default=None, max_length=80)
+    capacity: int | None = Field(default=None, ge=1, le=100)
+    status: Literal["active", "inactive"] = "active"
+
+
+class TableBulkCreateRequest(BaseModel):
+    count: int = Field(..., ge=1, le=200)
+    prefix: str = Field(default="Table", min_length=1, max_length=60)
+    starting_number: int = Field(default=1, ge=1, le=9999)
+    section: str | None = Field(default=None, max_length=80)
+    capacity: int | None = Field(default=None, ge=1, le=100)
+
+
+class TableUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    section: str | None = Field(default=None, max_length=80)
+    capacity: int | None = Field(default=None, ge=1, le=100)
+    status: Literal["active", "inactive"] | None = None
+
+
+class TableBulkActionRequest(BaseModel):
+    table_ids: list[uuid.UUID] = Field(..., min_length=1, max_length=200)
+    action: Literal["activate", "deactivate", "archive", "set_section"]
+    section: str | None = Field(default=None, max_length=80)
+
+
+class TableResponse(BaseModel):
+    id: uuid.UUID
+    restaurant_id: uuid.UUID
+    public_code: str
+    name: str
+    section: str | None = None
+    capacity: int | None = None
+    status: str
+    is_archived: bool
+    archived_at: datetime | None = None
+    sort_order: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class QrBulkExportRequest(BaseModel):
+    table_ids: list[uuid.UUID] = Field(default_factory=list, max_length=200)
+    include_general: bool = True
+    format: Literal["png", "svg", "pdf"] = "png"
+    fg_color: str = Field(default="#161616", pattern=r"^#[0-9A-Fa-f]{6}$")
+    bg_color: str = Field(default="#FFFFFF", pattern=r"^#[0-9A-Fa-f]{6}$")
+    show_logo: bool = True
+    show_palate_brand: bool = True
+    base_url: str | None = Field(default=None, max_length=512)
+
+
+class PublicTableResolutionResponse(BaseModel):
+    public_code: str
+    table_id: uuid.UUID | None = None
+    table_name: str | None = None
+    section: str | None = None
+    status: Literal["active", "inactive", "archived", "invalid"]
+
+
+class PublicEventCreateRequest(BaseModel):
+    event_type: Literal["qr_landing", "menu_view"]
+    anonymous_session_id: str = Field(..., min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    table_public_code: str | None = Field(default=None, max_length=32)
+    menu_id: uuid.UUID | None = None
+
+
+class PublicEventResponse(BaseModel):
+    recorded: bool = True
+    event_id: uuid.UUID
+
+
+class TableAnalyticsSummary(BaseModel):
+    table_id: uuid.UUID | None = None
+    table_name: str
+    table_public_code: str | None = None
+    section: str | None = None
+    is_archived: bool = False
+    qr_visits: int = 0
+    menu_views: int = 0
+    unique_sessions: int = 0
+    last_visit_at: datetime | None = None
+
+
+class DailyAnalyticsPoint(BaseModel):
+    date: str
+    qr_visits: int = 0
+    menu_views: int = 0
+    unique_sessions: int = 0
+
+
+class RestaurantAnalyticsSummaryResponse(BaseModel):
+    restaurant_id: uuid.UUID
+    window_days: int
+    total_qr_visits: int
+    total_menu_views: int
+    unique_sessions: int
+    active_tables_count: int
+    table_breakdown: list[TableAnalyticsSummary] = Field(default_factory=list)
+    daily_series: list[DailyAnalyticsPoint] = Field(default_factory=list)
+    disclaimer: str = (
+        "Privacy-conscious QR engagement signals (visits and menu views). "
+        "Does not represent completed orders, physical footfall, or revenue."
+    )

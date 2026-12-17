@@ -17,6 +17,11 @@ export type AuditLogResponse = ApiSchemas['AuditLogResponse'];
 export type MembershipResponse = ApiSchemas['MembershipResponse'];
 export type PublicMenuResponse = ApiSchemas['PublicMenuResponse'];
 export type UserProfileResponse = ApiSchemas['UserProfileResponse'];
+export type TableResponse = ApiSchemas['TableResponse'];
+export type PublicTableResolutionResponse = ApiSchemas['PublicTableResolutionResponse'];
+export type RestaurantAnalyticsSummaryResponse = ApiSchemas['RestaurantAnalyticsSummaryResponse'];
+export type TableAnalyticsSummary = ApiSchemas['TableAnalyticsSummary'];
+export type DailyAnalyticsPoint = ApiSchemas['DailyAnalyticsPoint'];
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_PALATE_STAGING === "true" ? "" :
   process.env.NEXT_PUBLIC_API_BASE_URL ||
@@ -88,4 +93,47 @@ export async function apiFetch<T>(
   }
 
   return data as T;
+}
+
+export async function apiFetchBlob(
+  path: string,
+  options: RequestInit & { skipAuth?: boolean } = {}
+): Promise<Blob> {
+  const { skipAuth = false, headers: customHeaders, ...rest } = options;
+
+  const buildHeaders = (token: string | null): HeadersInit => {
+    const h: Record<string, string> = {};
+    if (rest.body && typeof rest.body === 'string') {
+      h['Content-Type'] = 'application/json';
+    }
+    if (!skipAuth && token) {
+      h['Authorization'] = `Bearer ${token}`;
+    }
+    return { ...h, ...(customHeaders as Record<string, string> | undefined) };
+  };
+
+  const url = `${API_BASE_URL}${path}`;
+  let resp = await fetch(url, { ...rest, headers: buildHeaders(_getToken()) });
+
+  if (resp.status === 401 && !skipAuth) {
+    const refreshedToken = await _onUnauthorized();
+    if (refreshedToken) {
+      resp = await fetch(url, { ...rest, headers: buildHeaders(refreshedToken) });
+    }
+  }
+
+  if (!resp.ok) {
+    const text = await resp.text();
+    let detail: unknown = resp.statusText;
+    try {
+      const parsed = text ? JSON.parse(text) : null;
+      detail = parsed?.detail ?? parsed?.error ?? resp.statusText;
+    } catch {
+      detail = text || resp.statusText;
+    }
+    const msg = typeof detail === 'string' ? detail : JSON.stringify(detail);
+    throw new ApiError(resp.status, msg, detail);
+  }
+
+  return await resp.blob();
 }

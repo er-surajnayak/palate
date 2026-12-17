@@ -233,6 +233,41 @@ export interface paths {
         patch: operations["update_restaurant_api_v1_restaurants__restaurant_id__patch"];
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/assets/{asset_type}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Restaurant Asset */
+        post: operations["upload_restaurant_asset_api_v1_restaurants__restaurant_id__assets__asset_type__post"];
+        /** Delete Restaurant Asset */
+        delete: operations["delete_restaurant_asset_api_v1_restaurants__restaurant_id__assets__asset_type__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/analytics/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Restaurant Analytics Summary */
+        get: operations["get_restaurant_analytics_summary_api_v1_restaurants__restaurant_id__analytics_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/restaurants/{restaurant_id}/memberships": {
         parameters: {
             query?: never;
@@ -244,6 +279,177 @@ export interface paths {
         get: operations["list_memberships_api_v1_restaurants__restaurant_id__memberships_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tables */
+        get: operations["list_tables_api_v1_restaurants__restaurant_id__tables_get"];
+        put?: never;
+        /** Create Table */
+        post: operations["create_table_api_v1_restaurants__restaurant_id__tables_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/tables/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bulk Create Tables */
+        post: operations["bulk_create_tables_api_v1_restaurants__restaurant_id__tables_bulk_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/tables/{table_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Table */
+        patch: operations["update_table_api_v1_restaurants__restaurant_id__tables__table_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/tables/{table_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archive Table */
+        post: operations["archive_table_api_v1_restaurants__restaurant_id__tables__table_id__archive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/tables/{table_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Table */
+        post: operations["restore_table_api_v1_restaurants__restaurant_id__tables__table_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/tables/bulk-action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bulk Action Tables */
+        post: operations["bulk_action_tables_api_v1_restaurants__restaurant_id__tables_bulk_action_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/qr/general": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download General Qr */
+        get: operations["download_general_qr_api_v1_restaurants__restaurant_id__qr_general_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/qr/tables/{table_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Table Qr */
+        get: operations["download_table_qr_api_v1_restaurants__restaurant_id__qr_tables__table_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/qr/export-zip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Qr Zip */
+        post: operations["export_qr_zip_api_v1_restaurants__restaurant_id__qr_export_zip_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/qr/printable-pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Printable Pdf */
+        post: operations["export_printable_pdf_api_v1_restaurants__restaurant_id__qr_printable_pdf_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -700,6 +906,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/restaurants/{slug}/assets/{asset_type}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Public Restaurant Asset */
+        get: operations["get_public_restaurant_asset_api_v1_public_restaurants__slug__assets__asset_type__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/restaurants/{slug}/tables/{public_code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resolve Public Table */
+        get: operations["resolve_public_table_api_v1_public_restaurants__slug__tables__public_code__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/restaurants/{slug}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record Public Qr Event */
+        post: operations["record_public_qr_event_api_v1_public_restaurants__slug__events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/restaurants/{slug}/conversations": {
         parameters: {
             query?: never;
@@ -1026,6 +1283,14 @@ export interface components {
             /** @default create_new */
             mode: components["schemas"]["IngestionMode"];
         };
+        /** Body_upload_restaurant_asset_api_v1_restaurants__restaurant_id__assets__asset_type__post */
+        Body_upload_restaurant_asset_api_v1_restaurants__restaurant_id__assets__asset_type__post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
         /** BudgetSummaryCard */
         BudgetSummaryCard: {
             /** Budget Minor */
@@ -1311,6 +1576,26 @@ export interface components {
             /** Subcategory Name */
             subcategory_name?: string | null;
             item: components["schemas"]["MenuItem-Input"];
+        };
+        /** DailyAnalyticsPoint */
+        DailyAnalyticsPoint: {
+            /** Date */
+            date: string;
+            /**
+             * Qr Visits
+             * @default 0
+             */
+            qr_visits: number;
+            /**
+             * Menu Views
+             * @default 0
+             */
+            menu_views: number;
+            /**
+             * Unique Sessions
+             * @default 0
+             */
+            unique_sessions: number;
         };
         /** DevLoginRequest */
         DevLoginRequest: {
@@ -1987,6 +2272,33 @@ export interface components {
             /** Subcategories */
             subcategories?: components["schemas"]["PublicSubcategoryResponse"][];
         };
+        /** PublicEventCreateRequest */
+        PublicEventCreateRequest: {
+            /**
+             * Event Type
+             * @enum {string}
+             */
+            event_type: "qr_landing" | "menu_view";
+            /** Anonymous Session Id */
+            anonymous_session_id: string;
+            /** Table Public Code */
+            table_public_code?: string | null;
+            /** Menu Id */
+            menu_id?: string | null;
+        };
+        /** PublicEventResponse */
+        PublicEventResponse: {
+            /**
+             * Recorded
+             * @default true
+             */
+            recorded: boolean;
+            /**
+             * Event Id
+             * Format: uuid
+             */
+            event_id: string;
+        };
         /** PublicMenuItemResponse */
         PublicMenuItemResponse: {
             /** Item Id */
@@ -2045,6 +2357,30 @@ export interface components {
             currency: string;
             /** Timezone */
             timezone: string;
+            /** Description */
+            description?: string | null;
+            /** Address */
+            address?: string | null;
+            /** City */
+            city?: string | null;
+            /** Country */
+            country?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Email */
+            email?: string | null;
+            /** Website */
+            website?: string | null;
+            /** Cuisine Types */
+            cuisine_types?: string[];
+            /** Operating Hours */
+            operating_hours?: {
+                [key: string]: unknown;
+            };
+            /** Logo Url */
+            logo_url?: string | null;
+            /** Cover Url */
+            cover_url?: string | null;
             /** Branding Metadata */
             branding_metadata?: {
                 [key: string]: unknown;
@@ -2058,6 +2394,60 @@ export interface components {
             name: string;
             /** Items */
             items?: components["schemas"]["PublicMenuItemResponse"][];
+        };
+        /** PublicTableResolutionResponse */
+        PublicTableResolutionResponse: {
+            /** Public Code */
+            public_code: string;
+            /** Table Id */
+            table_id?: string | null;
+            /** Table Name */
+            table_name?: string | null;
+            /** Section */
+            section?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "inactive" | "archived" | "invalid";
+        };
+        /** QrBulkExportRequest */
+        QrBulkExportRequest: {
+            /** Table Ids */
+            table_ids?: string[];
+            /**
+             * Include General
+             * @default true
+             */
+            include_general: boolean;
+            /**
+             * Format
+             * @default png
+             * @enum {string}
+             */
+            format: "png" | "svg" | "pdf";
+            /**
+             * Fg Color
+             * @default #161616
+             */
+            fg_color: string;
+            /**
+             * Bg Color
+             * @default #FFFFFF
+             */
+            bg_color: string;
+            /**
+             * Show Logo
+             * @default true
+             */
+            show_logo: boolean;
+            /**
+             * Show Palate Brand
+             * @default true
+             */
+            show_palate_brand: boolean;
+            /** Base Url */
+            base_url?: string | null;
         };
         /** RecommendationCard */
         RecommendationCard: {
@@ -2143,6 +2533,33 @@ export interface components {
             /** Selected Existing Item Id */
             selected_existing_item_id?: string | null;
         };
+        /** RestaurantAnalyticsSummaryResponse */
+        RestaurantAnalyticsSummaryResponse: {
+            /**
+             * Restaurant Id
+             * Format: uuid
+             */
+            restaurant_id: string;
+            /** Window Days */
+            window_days: number;
+            /** Total Qr Visits */
+            total_qr_visits: number;
+            /** Total Menu Views */
+            total_menu_views: number;
+            /** Unique Sessions */
+            unique_sessions: number;
+            /** Active Tables Count */
+            active_tables_count: number;
+            /** Table Breakdown */
+            table_breakdown?: components["schemas"]["TableAnalyticsSummary"][];
+            /** Daily Series */
+            daily_series?: components["schemas"]["DailyAnalyticsPoint"][];
+            /**
+             * Disclaimer
+             * @default Privacy-conscious QR engagement signals (visits and menu views). Does not represent completed orders, physical footfall, or revenue.
+             */
+            disclaimer: string;
+        };
         /** RestaurantCreateRequest */
         RestaurantCreateRequest: {
             /** Name */
@@ -2159,6 +2576,26 @@ export interface components {
              * @default Asia/Kolkata
              */
             timezone: string;
+            /** Description */
+            description?: string | null;
+            /** Address */
+            address?: string | null;
+            /** City */
+            city?: string | null;
+            /** Country */
+            country?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Email */
+            email?: string | null;
+            /** Website */
+            website?: string | null;
+            /** Cuisine Types */
+            cuisine_types?: string[];
+            /** Operating Hours */
+            operating_hours?: {
+                [key: string]: unknown;
+            };
             /** Branding Metadata */
             branding_metadata?: {
                 [key: string]: unknown;
@@ -2227,12 +2664,56 @@ export interface components {
             timezone: string;
             /** Status */
             status: string;
+            /** Description */
+            description?: string | null;
+            /** Address */
+            address?: string | null;
+            /** City */
+            city?: string | null;
+            /** Country */
+            country?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Email */
+            email?: string | null;
+            /** Website */
+            website?: string | null;
+            /** Cuisine Types */
+            cuisine_types?: string[];
+            /** Operating Hours */
+            operating_hours?: {
+                [key: string]: unknown;
+            };
+            /** Logo Url */
+            logo_url?: string | null;
+            /** Cover Url */
+            cover_url?: string | null;
             /** Branding Metadata */
             branding_metadata?: {
                 [key: string]: unknown;
             };
             /** Role */
             role?: string | null;
+            /**
+             * Menu Publication Status
+             * @default none
+             */
+            menu_publication_status: string;
+            /**
+             * Menu Item Count
+             * @default 0
+             */
+            menu_item_count: number;
+            /**
+             * Table Count
+             * @default 0
+             */
+            table_count: number;
+            /**
+             * Active Qr Count
+             * @default 0
+             */
+            active_qr_count: number;
         };
         /** RestaurantUpdateRequest */
         RestaurantUpdateRequest: {
@@ -2242,6 +2723,28 @@ export interface components {
             currency?: string | null;
             /** Timezone */
             timezone?: string | null;
+            /** Status */
+            status?: ("active" | "inactive") | null;
+            /** Description */
+            description?: string | null;
+            /** Address */
+            address?: string | null;
+            /** City */
+            city?: string | null;
+            /** Country */
+            country?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Email */
+            email?: string | null;
+            /** Website */
+            website?: string | null;
+            /** Cuisine Types */
+            cuisine_types?: string[] | null;
+            /** Operating Hours */
+            operating_hours?: {
+                [key: string]: unknown;
+            } | null;
             /** Branding Metadata */
             branding_metadata?: {
                 [key: string]: unknown;
@@ -2370,6 +2873,135 @@ export interface components {
             page_number: number;
             /** Raw Text Snippet */
             raw_text_snippet?: string | null;
+        };
+        /** TableAnalyticsSummary */
+        TableAnalyticsSummary: {
+            /** Table Id */
+            table_id?: string | null;
+            /** Table Name */
+            table_name: string;
+            /** Table Public Code */
+            table_public_code?: string | null;
+            /** Section */
+            section?: string | null;
+            /**
+             * Is Archived
+             * @default false
+             */
+            is_archived: boolean;
+            /**
+             * Qr Visits
+             * @default 0
+             */
+            qr_visits: number;
+            /**
+             * Menu Views
+             * @default 0
+             */
+            menu_views: number;
+            /**
+             * Unique Sessions
+             * @default 0
+             */
+            unique_sessions: number;
+            /** Last Visit At */
+            last_visit_at?: string | null;
+        };
+        /** TableBulkActionRequest */
+        TableBulkActionRequest: {
+            /** Table Ids */
+            table_ids: string[];
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "activate" | "deactivate" | "archive" | "set_section";
+            /** Section */
+            section?: string | null;
+        };
+        /** TableBulkCreateRequest */
+        TableBulkCreateRequest: {
+            /** Count */
+            count: number;
+            /**
+             * Prefix
+             * @default Table
+             */
+            prefix: string;
+            /**
+             * Starting Number
+             * @default 1
+             */
+            starting_number: number;
+            /** Section */
+            section?: string | null;
+            /** Capacity */
+            capacity?: number | null;
+        };
+        /** TableCreateRequest */
+        TableCreateRequest: {
+            /** Name */
+            name: string;
+            /** Section */
+            section?: string | null;
+            /** Capacity */
+            capacity?: number | null;
+            /**
+             * Status
+             * @default active
+             * @enum {string}
+             */
+            status: "active" | "inactive";
+        };
+        /** TableResponse */
+        TableResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Restaurant Id
+             * Format: uuid
+             */
+            restaurant_id: string;
+            /** Public Code */
+            public_code: string;
+            /** Name */
+            name: string;
+            /** Section */
+            section?: string | null;
+            /** Capacity */
+            capacity?: number | null;
+            /** Status */
+            status: string;
+            /** Is Archived */
+            is_archived: boolean;
+            /** Archived At */
+            archived_at?: string | null;
+            /** Sort Order */
+            sort_order: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** TableUpdateRequest */
+        TableUpdateRequest: {
+            /** Name */
+            name?: string | null;
+            /** Section */
+            section?: string | null;
+            /** Capacity */
+            capacity?: number | null;
+            /** Status */
+            status?: ("active" | "inactive") | null;
         };
         /**
          * TaxStatus
@@ -2870,6 +3502,107 @@ export interface operations {
             };
         };
     };
+    upload_restaurant_asset_api_v1_restaurants__restaurant_id__assets__asset_type__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                asset_type: "logo" | "cover";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_restaurant_asset_api_v1_restaurants__restaurant_id__assets__asset_type__post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestaurantResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_restaurant_asset_api_v1_restaurants__restaurant_id__assets__asset_type__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                asset_type: "logo" | "cover";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestaurantResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_restaurant_analytics_summary_api_v1_restaurants__restaurant_id__analytics_summary_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestaurantAnalyticsSummaryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_memberships_api_v1_restaurants__restaurant_id__memberships_get: {
         parameters: {
             query?: never;
@@ -2888,6 +3621,394 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MembershipResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tables_api_v1_restaurants__restaurant_id__tables_get: {
+        parameters: {
+            query?: {
+                search?: string | null;
+                section?: string | null;
+                status?: string | null;
+                include_archived?: boolean;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_table_api_v1_restaurants__restaurant_id__tables_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TableCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_create_tables_api_v1_restaurants__restaurant_id__tables_bulk_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TableBulkCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_table_api_v1_restaurants__restaurant_id__tables__table_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                table_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TableUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_table_api_v1_restaurants__restaurant_id__tables__table_id__archive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                table_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_table_api_v1_restaurants__restaurant_id__tables__table_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                table_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_action_tables_api_v1_restaurants__restaurant_id__tables_bulk_action_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TableBulkActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_general_qr_api_v1_restaurants__restaurant_id__qr_general_get: {
+        parameters: {
+            query?: {
+                format?: "png" | "svg" | "pdf";
+                fg_color?: string;
+                bg_color?: string;
+                show_logo?: boolean;
+                show_palate_brand?: boolean;
+                base_url?: string | null;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_table_qr_api_v1_restaurants__restaurant_id__qr_tables__table_id__get: {
+        parameters: {
+            query?: {
+                format?: "png" | "svg" | "pdf";
+                fg_color?: string;
+                bg_color?: string;
+                show_logo?: boolean;
+                show_palate_brand?: boolean;
+                base_url?: string | null;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+                table_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_qr_zip_api_v1_restaurants__restaurant_id__qr_export_zip_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QrBulkExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_printable_pdf_api_v1_restaurants__restaurant_id__qr_printable_pdf_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QrBulkExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -3843,6 +4964,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicMenuItemResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_public_restaurant_asset_api_v1_public_restaurants__slug__assets__asset_type__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                asset_type: "logo" | "cover";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_public_table_api_v1_public_restaurants__slug__tables__public_code__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                public_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicTableResolutionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_public_qr_event_api_v1_public_restaurants__slug__events_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicEventCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicEventResponse"];
                 };
             };
             /** @description Validation Error */

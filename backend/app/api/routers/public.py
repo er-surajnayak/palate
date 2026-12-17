@@ -2,24 +2,59 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Literal
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.api.schemas import (
     PublicCategoryResponse,
+    PublicEventCreateRequest,
+    PublicEventResponse,
     PublicMenuItemResponse,
     PublicMenuResponse,
     PublicRestaurantResponse,
     PublicSubcategoryResponse,
+    PublicTableResolutionResponse,
 )
 from backend.app.auth.dependencies import get_db_session
-from backend.app.db.models import AuditLog, Menu, MenuRevision, Restaurant
+from backend.app.db.models import AuditLog, Menu, MenuRevision, QrVisitEvent, Restaurant, RestaurantTable
 from backend.app.schemas.menu import DietaryType, MenuItem, RestaurantMenu
 
 router = APIRouter(prefix="/public/restaurants", tags=["public"])
+
+
+def _to_public_restaurant(restaurant: Restaurant) -> PublicRestaurantResponse:
+    return PublicRestaurantResponse(
+        name=restaurant.name,
+        slug=restaurant.slug,
+        currency=restaurant.currency,
+        timezone=restaurant.timezone,
+        description=restaurant.description,
+        address=restaurant.address,
+        city=restaurant.city,
+        country=restaurant.country,
+        phone=restaurant.phone,
+        email=restaurant.email,
+        website=restaurant.website,
+        cuisine_types=list(restaurant.cuisine_types or []),
+        operating_hours=dict(restaurant.operating_hours or {}),
+        logo_url=(
+            f"/api/v1/public/restaurants/{restaurant.slug}/assets/logo"
+            if restaurant.logo_storage_key
+            else None
+        ),
+        cover_url=(
+            f"/api/v1/public/restaurants/{restaurant.slug}/assets/cover"
+            if restaurant.cover_storage_key
+            else None
+        ),
+        branding_metadata=dict(restaurant.branding_metadata or {}),
+    )
 
 
 def _to_public_item(item: MenuItem) -> PublicMenuItemResponse:
@@ -79,13 +114,7 @@ def get_public_restaurant(slug: str, session: Session = Depends(get_db_session))
     )
     if restaurant is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restaurant not found.")
-    return PublicRestaurantResponse(
-        name=restaurant.name,
-        slug=restaurant.slug,
-        currency=restaurant.currency,
-        timezone=restaurant.timezone,
-        branding_metadata=restaurant.branding_metadata,
-    )
+    return _to_public_restaurant(restaurant)
 
 
 @router.get("/{slug}/menu", response_model=PublicMenuResponse)
@@ -132,13 +161,7 @@ def get_public_published_menu(
     ) or menu.updated_at or rev.created_at
 
     return PublicMenuResponse(
-        restaurant=PublicRestaurantResponse(
-            name=restaurant.name,
-            slug=restaurant.slug,
-            currency=restaurant.currency,
-            timezone=restaurant.timezone,
-            branding_metadata=restaurant.branding_metadata,
-        ),
+        restaurant=_to_public_restaurant(restaurant),
         menu_id=menu.id,
         menu_name=menu.name,
         currency=snapshot.currency,
@@ -178,3 +201,122 @@ def search_public_items(
             results.append(_to_public_item(item))
 
     return results[offset : offset + limit]
+
+
+@router.get("/{slug}/assets/{asset_type}")
+def get_public_restaurant_asset(
+    slug: str,
+    asset_type: Literal["logo", "cover"],
+    request: Request,
+    session: Session = Depends(get_db_session),
+):
+    restaurant = session.scalar(
+        select(Restaurant).where(Restaurant.slug == slug, Restaurant.status == "active")
+    )
+    if restaurant is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restaurant not found.")
+
+    key = restaurant.logo_storage_key if asset_type == "logo" else restaurant.cover_storage_key
+    if not key:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found.")
+
+    storage = getattr(request.app.state, "object_storage", None)
+    if storage is None:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Storage unavailable.")
+    try:
+        data = storage.download_bytes(restaurant.id, key)
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found.") from exc
+
+    ext = Path(key).suffix.lower()
+    media_type = {
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".webp": "image/webp",
+    }.get(ext, "application/octet-stream")
+    return Response(
+        content=data,
+        media_type=media_type,
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+
+
+@router.get("/{slug}/tables/{public_code}", response_model=PublicTableResolutionResponse)
+def resolve_public_table(
+    slug: str,
+    public_code: str,
+    session: Session = Depends(get_db_session),
+):
+    restaurant = session.scalar(
+        select(Restaurant).where(Restaurant.slug == slug, Restaurant.status == "active")
+    )
+    if restaurant is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restaurant not found.")
+
+    tbl = session.scalar(
+        select(RestaurantTable).where(
+            RestaurantTable.restaurant_id == restaurant.id,
+            RestaurantTable.public_code == public_code,
+        )
+    )
+    if tbl is None:
+        return PublicTableResolutionResponse(public_code=public_code, status="invalid")
+    if tbl.is_archived:
+        return PublicTableResolutionResponse(
+            public_code=public_code,
+            table_id=tbl.id,
+            table_name=tbl.name,
+            section=tbl.section,
+            status="archived",
+        )
+    return PublicTableResolutionResponse(
+        public_code=public_code,
+        table_id=tbl.id,
+        table_name=tbl.name,
+        section=tbl.section,
+        status="active" if tbl.status == "active" else "inactive",
+    )
+
+
+@router.post("/{slug}/events", response_model=PublicEventResponse, status_code=status.HTTP_201_CREATED)
+def record_public_qr_event(
+    slug: str,
+    body: PublicEventCreateRequest,
+    request: Request,
+    session: Session = Depends(get_db_session),
+):
+    limiter = getattr(request.app.state, "chat_rate_limiter", None)
+    if limiter is not None:
+        client_ip = request.client.host if request.client else "unknown"
+        limiter.check(f"events:{client_ip}:{slug}")
+
+    restaurant = session.scalar(
+        select(Restaurant).where(Restaurant.slug == slug, Restaurant.status == "active")
+    )
+    if restaurant is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restaurant not found.")
+
+    table_id: uuid.UUID | None = None
+    if body.table_public_code:
+        tbl = session.scalar(
+            select(RestaurantTable).where(
+                RestaurantTable.restaurant_id == restaurant.id,
+                RestaurantTable.public_code == body.table_public_code,
+            )
+        )
+        if tbl is not None:
+            table_id = tbl.id
+
+    ev = QrVisitEvent(
+        restaurant_id=restaurant.id,
+        table_id=table_id,
+        table_public_code=body.table_public_code,
+        menu_id=body.menu_id,
+        event_type=body.event_type,
+        anonymous_session_id=body.anonymous_session_id,
+        occurred_at=datetime.now(timezone.utc),
+    )
+    session.add(ev)
+    session.flush()
+    return PublicEventResponse(recorded=True, event_id=ev.id)

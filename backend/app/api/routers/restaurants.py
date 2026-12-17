@@ -1,18 +1,24 @@
-"""Restaurant onboarding and membership routes."""
+"""Restaurant onboarding, profile, asset upload, analytics summary, and membership routes."""
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Literal
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.app.api.schemas import (
+    DailyAnalyticsPoint,
     MembershipResponse,
+    RestaurantAnalyticsSummaryResponse,
     RestaurantCreateRequest,
     RestaurantResponse,
     RestaurantUpdateRequest,
+    TableAnalyticsSummary,
 )
 from backend.app.auth.dependencies import (
     AuthenticatedUser,
@@ -22,10 +28,129 @@ from backend.app.auth.dependencies import (
     get_db_session,
     require_restaurant_role,
 )
-from backend.app.db.models import Restaurant, RestaurantMembership, UserProfile
+from backend.app.db.models import (
+    Menu,
+    MenuItemIndex,
+    QrVisitEvent,
+    Restaurant,
+    RestaurantMembership,
+    RestaurantTable,
+    UserProfile,
+)
 from backend.app.services.persistence import MenuLifecycleService
+from backend.app.storage import ObjectStorage, StorageSecurityError
 
 router = APIRouter(prefix="/restaurants", tags=["restaurants"])
+
+_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+
+
+def _get_storage(request: Request) -> ObjectStorage:
+    storage = getattr(request.app.state, "object_storage", None)
+    if storage is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Object storage is not configured.",
+        )
+    return storage
+
+
+def _asset_public_url(slug: str, asset_type: str, key: str | None) -> str | None:
+    if not key:
+        return None
+    return f"/api/v1/public/restaurants/{slug}/assets/{asset_type}"
+
+
+def _build_restaurant_responses(
+    session: Session,
+    rows: list[tuple[Restaurant, str | None]],
+) -> list[RestaurantResponse]:
+    if not rows:
+        return []
+    rest_ids = [r.id for r, _ in rows]
+
+    # Batch menu status & revision IDs
+    menu_rows = session.execute(
+        select(
+            Menu.restaurant_id,
+            Menu.current_published_revision_id,
+            Menu.current_draft_revision_id,
+        ).where(Menu.restaurant_id.in_(rest_ids), Menu.status == "active")
+    ).all()
+
+    pub_status_by_rest: dict[uuid.UUID, str] = {}
+    target_rev_ids: dict[uuid.UUID, list[uuid.UUID]] = {}
+    for rest_id, pub_rev, draft_rev in menu_rows:
+        prev = pub_status_by_rest.get(rest_id, "none")
+        if pub_rev is not None:
+            pub_status_by_rest[rest_id] = "published"
+            target_rev_ids.setdefault(rest_id, []).append(pub_rev)
+        elif draft_rev is not None and prev != "published":
+            pub_status_by_rest[rest_id] = "draft"
+            target_rev_ids.setdefault(rest_id, []).append(draft_rev)
+
+    all_rev_ids = [rev_id for revs in target_rev_ids.values() for rev_id in revs]
+    item_counts_by_rev: dict[uuid.UUID, int] = {}
+    if all_rev_ids:
+        item_rows = session.execute(
+            select(MenuItemIndex.revision_id, func.count(MenuItemIndex.id))
+            .where(MenuItemIndex.revision_id.in_(all_rev_ids), MenuItemIndex.is_archived.is_(False))
+            .group_by(MenuItemIndex.revision_id)
+        ).all()
+        item_counts_by_rev = {rev_id: int(cnt) for rev_id, cnt in item_rows}
+
+    # Batch table counts (total non-archived and active QR count)
+    table_rows = session.execute(
+        select(
+            RestaurantTable.restaurant_id,
+            RestaurantTable.status,
+            func.count(RestaurantTable.id),
+        )
+        .where(
+            RestaurantTable.restaurant_id.in_(rest_ids),
+            RestaurantTable.is_archived.is_(False),
+        )
+        .group_by(RestaurantTable.restaurant_id, RestaurantTable.status)
+    ).all()
+
+    table_count_by_rest: dict[uuid.UUID, int] = {}
+    active_qr_by_rest: dict[uuid.UUID, int] = {}
+    for rest_id, tbl_status, cnt in table_rows:
+        table_count_by_rest[rest_id] = table_count_by_rest.get(rest_id, 0) + int(cnt)
+        if tbl_status == "active":
+            active_qr_by_rest[rest_id] = active_qr_by_rest.get(rest_id, 0) + int(cnt)
+
+    responses: list[RestaurantResponse] = []
+    for r, role in rows:
+        item_count = sum(item_counts_by_rev.get(rev_id, 0) for rev_id in target_rev_ids.get(r.id, []))
+        responses.append(
+            RestaurantResponse(
+                id=r.id,
+                name=r.name,
+                slug=r.slug,
+                currency=r.currency,
+                timezone=r.timezone,
+                status=r.status,
+                description=r.description,
+                address=r.address,
+                city=r.city,
+                country=r.country,
+                phone=r.phone,
+                email=r.email,
+                website=r.website,
+                cuisine_types=list(r.cuisine_types or []),
+                operating_hours=dict(r.operating_hours or {}),
+                logo_url=_asset_public_url(r.slug, "logo", r.logo_storage_key),
+                cover_url=_asset_public_url(r.slug, "cover", r.cover_storage_key),
+                branding_metadata=dict(r.branding_metadata or {}),
+                role=role,
+                menu_publication_status=pub_status_by_rest.get(r.id, "none"),
+                menu_item_count=item_count,
+                table_count=table_count_by_rest.get(r.id, 0),
+                active_qr_count=active_qr_by_rest.get(r.id, 0),
+            )
+        )
+    return responses
 
 
 @router.post("", response_model=RestaurantResponse, status_code=status.HTTP_201_CREATED)
@@ -48,7 +173,16 @@ def create_restaurant(
         timezone_name=body.timezone,
         actor=user.email,
     )
-    restaurant.branding_metadata = body.branding_metadata
+    restaurant.description = body.description
+    restaurant.address = body.address
+    restaurant.city = body.city
+    restaurant.country = body.country
+    restaurant.phone = body.phone
+    restaurant.email = body.email
+    restaurant.website = body.website
+    restaurant.cuisine_types = list(body.cuisine_types)
+    restaurant.operating_hours = dict(body.operating_hours)
+    restaurant.branding_metadata = dict(body.branding_metadata)
 
     membership = RestaurantMembership(
         restaurant_id=restaurant.id,
@@ -58,16 +192,7 @@ def create_restaurant(
     session.add(membership)
     session.flush()
 
-    return RestaurantResponse(
-        id=restaurant.id,
-        name=restaurant.name,
-        slug=restaurant.slug,
-        currency=restaurant.currency,
-        timezone=restaurant.timezone,
-        status=restaurant.status,
-        branding_metadata=restaurant.branding_metadata,
-        role=RestaurantRole.OWNER.value,
-    )
+    return _build_restaurant_responses(session, [(restaurant, RestaurantRole.OWNER.value)])[0]
 
 
 @router.get("", response_model=list[RestaurantResponse])
@@ -82,19 +207,7 @@ def list_my_restaurants(
         .order_by(Restaurant.created_at.asc())
     )
     rows = session.execute(stmt).all()
-    return [
-        RestaurantResponse(
-            id=r.id,
-            name=r.name,
-            slug=r.slug,
-            currency=r.currency,
-            timezone=r.timezone,
-            status=r.status,
-            branding_metadata=r.branding_metadata,
-            role=role,
-        )
-        for r, role in rows
-    ]
+    return _build_restaurant_responses(session, [(r, role) for r, role in rows])
 
 
 @router.get("/{restaurant_id}", response_model=RestaurantResponse)
@@ -106,16 +219,7 @@ def get_restaurant(
     r = session.get(Restaurant, restaurant_id)
     if r is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restaurant not found.")
-    return RestaurantResponse(
-        id=r.id,
-        name=r.name,
-        slug=r.slug,
-        currency=r.currency,
-        timezone=r.timezone,
-        status=r.status,
-        branding_metadata=r.branding_metadata,
-        role=access.role.value,
-    )
+    return _build_restaurant_responses(session, [(r, access.role.value)])[0]
 
 
 @router.patch("/{restaurant_id}", response_model=RestaurantResponse)
@@ -128,24 +232,217 @@ def update_restaurant(
     r = session.get(Restaurant, restaurant_id)
     if r is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restaurant not found.")
-    if body.name is not None:
-        r.name = body.name
-    if body.currency is not None:
-        r.currency = body.currency
-    if body.timezone is not None:
-        r.timezone = body.timezone
-    if body.branding_metadata is not None:
-        r.branding_metadata = body.branding_metadata
+
+    update_fields = body.model_dump(exclude_unset=True)
+    for field, value in update_fields.items():
+        if field == "branding_metadata" and value is not None:
+            merged = dict(r.branding_metadata or {})
+            merged.update(value)
+            r.branding_metadata = merged
+        else:
+            setattr(r, field, value)
+
     session.flush()
-    return RestaurantResponse(
-        id=r.id,
-        name=r.name,
-        slug=r.slug,
-        currency=r.currency,
-        timezone=r.timezone,
-        status=r.status,
-        branding_metadata=r.branding_metadata,
-        role=access.role.value,
+    return _build_restaurant_responses(session, [(r, access.role.value)])[0]
+
+
+@router.post("/{restaurant_id}/assets/{asset_type}", response_model=RestaurantResponse)
+async def upload_restaurant_asset(
+    restaurant_id: uuid.UUID,
+    asset_type: Literal["logo", "cover"],
+    request: Request,
+    file: UploadFile = File(...),
+    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    session: Session = Depends(get_db_session),
+):
+    r = session.get(Restaurant, restaurant_id)
+    if r is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restaurant not found.")
+
+    filename = file.filename or f"{asset_type}.png"
+    ext = Path(filename).suffix.lower()
+    if ext not in _IMAGE_EXTENSIONS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only PNG, JPG, JPEG, and WebP images are supported for restaurant assets.",
+        )
+
+    content = await file.read()
+    storage = _get_storage(request)
+    try:
+        stored = storage.upload_bytes(
+            restaurant_id=restaurant_id,
+            filename=f"{asset_type}{ext}",
+            content=content,
+            content_type=file.content_type,
+        )
+    except StorageSecurityError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    old_key = r.logo_storage_key if asset_type == "logo" else r.cover_storage_key
+    if asset_type == "logo":
+        r.logo_storage_key = stored.storage_key
+    else:
+        r.cover_storage_key = stored.storage_key
+
+    if old_key and old_key != stored.storage_key:
+        try:
+            storage.delete_object(restaurant_id, old_key)
+        except Exception:
+            pass
+
+    session.flush()
+    return _build_restaurant_responses(session, [(r, access.role.value)])[0]
+
+
+@router.delete("/{restaurant_id}/assets/{asset_type}", response_model=RestaurantResponse)
+def delete_restaurant_asset(
+    restaurant_id: uuid.UUID,
+    asset_type: Literal["logo", "cover"],
+    request: Request,
+    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    session: Session = Depends(get_db_session),
+):
+    r = session.get(Restaurant, restaurant_id)
+    if r is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restaurant not found.")
+
+    old_key = r.logo_storage_key if asset_type == "logo" else r.cover_storage_key
+    if asset_type == "logo":
+        r.logo_storage_key = None
+    else:
+        r.cover_storage_key = None
+
+    if old_key:
+        storage = _get_storage(request)
+        try:
+            storage.delete_object(restaurant_id, old_key)
+        except Exception:
+            pass
+
+    session.flush()
+    return _build_restaurant_responses(session, [(r, access.role.value)])[0]
+
+
+@router.get("/{restaurant_id}/analytics/summary", response_model=RestaurantAnalyticsSummaryResponse)
+def get_restaurant_analytics_summary(
+    restaurant_id: uuid.UUID,
+    days: int = Query(default=30, ge=1, le=90),
+    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.STAFF)),
+    session: Session = Depends(get_db_session),
+):
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    events = session.scalars(
+        select(QrVisitEvent)
+        .where(
+            QrVisitEvent.restaurant_id == restaurant_id,
+            QrVisitEvent.occurred_at >= cutoff,
+        )
+        .order_by(QrVisitEvent.occurred_at.asc())
+    ).all()
+
+    tables = session.scalars(
+        select(RestaurantTable).where(RestaurantTable.restaurant_id == restaurant_id)
+    ).all()
+    table_map = {t.id: t for t in tables}
+    active_tables_count = sum(1 for t in tables if not t.is_archived and t.status == "active")
+
+    total_qr_visits = 0
+    total_menu_views = 0
+    all_sessions: set[str] = set()
+
+    per_table: dict[uuid.UUID | None, dict] = {}
+    per_day: dict[str, dict] = {}
+
+    for ev in events:
+        all_sessions.add(ev.anonymous_session_id)
+        if ev.event_type == "qr_landing":
+            total_qr_visits += 1
+        elif ev.event_type == "menu_view":
+            total_menu_views += 1
+
+        bucket = per_table.setdefault(
+            ev.table_id,
+            {
+                "qr_visits": 0,
+                "menu_views": 0,
+                "sessions": set(),
+                "last_visit_at": None,
+                "public_code": ev.table_public_code,
+            },
+        )
+        if ev.event_type == "qr_landing":
+            bucket["qr_visits"] += 1
+        elif ev.event_type == "menu_view":
+            bucket["menu_views"] += 1
+        bucket["sessions"].add(ev.anonymous_session_id)
+        if bucket["last_visit_at"] is None or ev.occurred_at > bucket["last_visit_at"]:
+            bucket["last_visit_at"] = ev.occurred_at
+
+        day_key = ev.occurred_at.astimezone(timezone.utc).strftime("%Y-%m-%d")
+        day_bucket = per_day.setdefault(day_key, {"qr_visits": 0, "menu_views": 0, "sessions": set()})
+        if ev.event_type == "qr_landing":
+            day_bucket["qr_visits"] += 1
+        elif ev.event_type == "menu_view":
+            day_bucket["menu_views"] += 1
+        day_bucket["sessions"].add(ev.anonymous_session_id)
+
+    table_breakdown: list[TableAnalyticsSummary] = []
+    # Include all tables with events (including archived) + active tables with 0 events
+    seen_table_ids: set[uuid.UUID | None] = set()
+    for tbl_id, data in per_table.items():
+        seen_table_ids.add(tbl_id)
+        tbl = table_map.get(tbl_id) if tbl_id else None
+        table_breakdown.append(
+            TableAnalyticsSummary(
+                table_id=tbl_id,
+                table_name=tbl.name if tbl else "General Restaurant QR",
+                table_public_code=tbl.public_code if tbl else data.get("public_code"),
+                section=tbl.section if tbl else None,
+                is_archived=tbl.is_archived if tbl else False,
+                qr_visits=data["qr_visits"],
+                menu_views=data["menu_views"],
+                unique_sessions=len(data["sessions"]),
+                last_visit_at=data["last_visit_at"],
+            )
+        )
+
+    for tbl in tables:
+        if tbl.id not in seen_table_ids and not tbl.is_archived:
+            table_breakdown.append(
+                TableAnalyticsSummary(
+                    table_id=tbl.id,
+                    table_name=tbl.name,
+                    table_public_code=tbl.public_code,
+                    section=tbl.section,
+                    is_archived=False,
+                    qr_visits=0,
+                    menu_views=0,
+                    unique_sessions=0,
+                    last_visit_at=None,
+                )
+            )
+
+    table_breakdown.sort(key=lambda x: (-(x.qr_visits + x.menu_views), x.table_name.lower()))
+    daily_series = [
+        DailyAnalyticsPoint(
+            date=day_key,
+            qr_visits=d["qr_visits"],
+            menu_views=d["menu_views"],
+            unique_sessions=len(d["sessions"]),
+        )
+        for day_key, d in sorted(per_day.items())
+    ]
+
+    return RestaurantAnalyticsSummaryResponse(
+        restaurant_id=restaurant_id,
+        window_days=days,
+        total_qr_visits=total_qr_visits,
+        total_menu_views=total_menu_views,
+        unique_sessions=len(all_sessions),
+        active_tables_count=active_tables_count,
+        table_breakdown=table_breakdown,
+        daily_series=daily_series,
     )
 
 

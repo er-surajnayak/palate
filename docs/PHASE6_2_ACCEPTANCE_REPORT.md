@@ -6,8 +6,8 @@
 
 ## 1. Hosted URLs & Staging Tenant
 
-- **Frontend (Cloudflare Workers Free):** `https://palate-staging.nayaklabs-ai.workers.dev` (Basic Auth tester gate active; anonymous `/` returns `401`, anonymous `/api/v1/...` returns `403`).
-- **Backend (Render Free):** `https://palate-staging-api.onrender.com` (direct unauthenticated requests without `X-Palate-Staging-Proxy-Token` return `403`).
+- **Frontend (Cloudflare Workers Free):** `https://palate-staging.nayaklabs-ai.workers.dev` (historical note: Basic Auth tester gate was active during the 2026-12-14 test run and subsequently removed on 2026-12-17 in commit `19c2fc2`).
+- **Backend (Render Free):** `https://palate-staging-api.onrender.com` during the 2026-12-14 run; recovered on 2026-12-18 to service `srv-dci2rp2fngtc73fo05jg` at `https://palate-staging-api-sukk.onrender.com` (direct unauthenticated requests without `X-Palate-Staging-Proxy-Token` return `403`).
 - **Database & Storage:** Existing Supabase project `Palate` (`sshcnvnhtcmxeyxuwnru`, PostgreSQL 17.12, Alembic head `0004_phase5a_requests`, private bucket `menu-uploads` with `public=False`).
 - **Staging Restaurant:** `Palate Staging Bistro` (`slug: staging-bistro`, `id: b81d3210-7997-49c1-99a0-b3fd30c24e53`, currency `INR`, timezone `Asia/Kolkata`).
 - **Staging Owner Account:** `palate-staging-owner@example.com` (`id: 686ced91-22d2-4569-b6c9-88435c9fc39e`, role `owner`, confirmed in Supabase Auth).

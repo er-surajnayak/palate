@@ -15,7 +15,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { apiFetch } from '@/lib/api-client';
+import { apiFetch, type PublicTableResolutionResponse } from '@/lib/api-client';
 import {
   calculateUnitPriceMinor,
   formatMinorUnits,
@@ -166,10 +166,12 @@ function PublicMenuContent({
   slug,
   requestedMenuId,
   tableNumber,
+  tableCode,
 }: {
   slug: string;
   requestedMenuId: string | null;
   tableNumber: string | null;
+  tableCode: string | null;
 }) {
   const menuCacheKey = `palate:menu-cache:${slug}:${requestedMenuId ?? 'default'}`;
 
@@ -192,6 +194,31 @@ function PublicMenuContent({
       active = false;
     };
   }, [slug, menuCacheKey]);
+
+  const tableResolutionQuery = useQuery({
+    queryKey: ['public-table-resolve', slug, tableCode],
+    enabled: Boolean(slug && tableCode),
+    staleTime: 60_000,
+    queryFn: ({ signal }) =>
+      apiFetch<PublicTableResolutionResponse>(
+        `/api/v1/public/restaurants/${slug}/tables/${encodeURIComponent(tableCode!)}`,
+        { skipAuth: true, signal }
+      ),
+  });
+
+  const resolvedTable = tableResolutionQuery.data;
+  const effectiveTableLabel =
+    resolvedTable?.status === 'active'
+      ? resolvedTable.table_name ?? (tableNumber ? `Table ${tableNumber}` : null)
+      : tableNumber
+        ? `Table ${tableNumber}`
+        : null;
+  const tableNotice =
+    tableCode && resolvedTable && resolvedTable.status !== 'active'
+      ? resolvedTable.status === 'invalid'
+        ? 'Unrecognized table QR code — showing the general restaurant menu.'
+        : `This table QR (${resolvedTable.table_name ?? tableCode}) is currently ${resolvedTable.status} — showing the live restaurant menu.`
+      : null;
 
   const [search, setSearch] = useState('');
   const [dietaryFilter, setDietaryFilter] = useState('all');
@@ -262,6 +289,52 @@ function PublicMenuContent({
 
   const activeMenu = menuQuery.data ?? cachedEnvelope?.menu ?? null;
   const usingCachedFallback = !menuQuery.data && Boolean(cachedEnvelope?.menu);
+
+  // Privacy-conscious QR landing & menu view tracking (deduplicated per sessionStorage tab)
+  useEffect(() => {
+    if (!slug || typeof window === 'undefined' || !navigator.onLine) return;
+    const sessionKey = `palate:anon-session:${slug}`;
+    let anonId = sessionStorage.getItem(sessionKey);
+    if (!anonId) {
+      anonId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      sessionStorage.setItem(sessionKey, anonId);
+    }
+
+    const landingGuard = `palate:qr-landed:${slug}:${tableCode ?? 'general'}`;
+    if (!sessionStorage.getItem(landingGuard)) {
+      sessionStorage.setItem(landingGuard, '1');
+      apiFetch(`/api/v1/public/restaurants/${slug}/events`, {
+        method: 'POST',
+        skipAuth: true,
+        body: JSON.stringify({
+          event_type: 'qr_landing',
+          anonymous_session_id: anonId,
+          table_public_code: tableCode ?? null,
+          menu_id: activeMenu?.menu_id ?? null,
+        }),
+      }).catch(() => {});
+    }
+
+    if (activeMenu?.menu_id) {
+      const viewGuard = `palate:menu-viewed:${slug}:${activeMenu.menu_id}:${tableCode ?? 'general'}`;
+      if (!sessionStorage.getItem(viewGuard)) {
+        sessionStorage.setItem(viewGuard, '1');
+        apiFetch(`/api/v1/public/restaurants/${slug}/events`, {
+          method: 'POST',
+          skipAuth: true,
+          body: JSON.stringify({
+            event_type: 'menu_view',
+            anonymous_session_id: anonId,
+            table_public_code: tableCode ?? null,
+            menu_id: activeMenu.menu_id,
+          }),
+        }).catch(() => {});
+      }
+    }
+  }, [slug, tableCode, activeMenu?.menu_id]);
 
   // Scoped shortlist persistence (slug + menu_id)
   const shortlistKey = activeMenu ? `palate:shortlist:${slug}:${activeMenu.menu_id}` : null;
@@ -523,9 +596,12 @@ function PublicMenuContent({
                 <h1 className="truncate text-xl font-bold tracking-tight text-[var(--palate-ink)]">
                   {activeMenu.restaurant.name}
                 </h1>
-                {tableNumber && (
+                {effectiveTableLabel && (
                   <Badge className="shrink-0 whitespace-nowrap bg-[var(--palate-accent)]/12 text-[var(--palate-accent)]">
-                    Table {tableNumber}
+                    {effectiveTableLabel}
+                    {resolvedTable?.section && resolvedTable.status === 'active'
+                      ? ` · ${resolvedTable.section}`
+                      : ''}
                   </Badge>
                 )}
               </div>
@@ -546,6 +622,14 @@ function PublicMenuContent({
               </button>
             </div>
           </div>
+
+          {/* Inactive / Archived / Invalid Table QR Notice */}
+          {tableNotice && (
+            <div className="flex items-center gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-[var(--palate-ink)]">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[var(--palate-egg)]" />
+              <span>{tableNotice}</span>
+            </div>
+          )}
 
           {/* Offline / Cached fallback banner */}
           {(!isOnline || usingCachedFallback) && (
@@ -619,7 +703,7 @@ function PublicMenuContent({
             restaurantName: activeMenu.restaurant.name,
             menuId: activeMenu.menu_id,
             currency: activeMenu.currency,
-            tableNumber,
+            tableNumber: effectiveTableLabel,
           }}
           isOnline={isOnline}
           addedItemKeys={addedItemKeys}
@@ -839,7 +923,7 @@ function PublicMenuContent({
         entries={shortlist}
         notices={shortlistNotices}
         currency={activeMenu.currency}
-        tableNumber={tableNumber}
+        tableNumber={effectiveTableLabel}
         onUpdateQuantity={handleUpdateQuantity}
         onRemove={(key) => saveShortlist(shortlist.filter((x) => x.key !== key))}
         onClear={() => saveShortlist([])}
@@ -855,12 +939,14 @@ function PublicMenuRouteWrapper() {
   const slug = params?.slug ?? '';
   const requestedMenuId = searchParams.get('menu');
   const tableNumber = searchParams.get('table');
+  const tableCode = searchParams.get('t');
   return (
     <PublicMenuContent
       key={`${slug}:${requestedMenuId ?? 'default'}`}
       slug={slug}
       requestedMenuId={requestedMenuId}
       tableNumber={tableNumber}
+      tableCode={tableCode}
     />
   );
 }

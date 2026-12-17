@@ -24,7 +24,9 @@ from backend.app.api.routers import (
     ingestion,
     menus,
     public,
+    qr,
     restaurants,
+    tables,
 )
 from backend.app.api.schemas import ErrorResponse, HealthResponse
 from backend.app.auth.dev_auth import DevAuthManager
@@ -288,6 +290,8 @@ def create_app(
     api_v1_prefix = "/api/v1"
     app.include_router(auth.router, prefix=api_v1_prefix)
     app.include_router(restaurants.router, prefix=api_v1_prefix)
+    app.include_router(tables.router, prefix=api_v1_prefix)
+    app.include_router(qr.router, prefix=api_v1_prefix)
     app.include_router(menus.router, prefix=api_v1_prefix)
     app.include_router(ingestion.router, prefix=api_v1_prefix)
     app.include_router(changesets.router, prefix=api_v1_prefix)

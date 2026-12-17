@@ -1,0 +1,76 @@
+import { expect, test } from '@playwright/test';
+import path from 'path';
+import { createRestaurantAndMenu, ensureScreenshotDir, importMenuFixture, loginDev, SCREENSHOT_DIR } from './helpers';
+
+test.beforeAll(() => {
+  ensureScreenshotDir();
+});
+
+test('R1 & R2: Multi-restaurant workspace, profile, bulk tables, QR cards, and analytics', async ({ page }) => {
+  page.on('pageerror', (err) => console.error('BROWSER_PAGEERROR:', err.message));
+  const suffix = Date.now().toString(36);
+  const slugA = `palate-r1-${suffix}`;
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/login');
+  await loginDev(page);
+
+  // Create Restaurant A + Menu + import & publish
+  await createRestaurantAndMenu(page, `Saffron Courtyard ${suffix}`, slugA, 'All Day Menu');
+  await importMenuFixture(page, 'synthetic_menu.json');
+
+  await page.goto('/dashboard/revisions');
+  await page.getByRole('button', { name: /Approve & Publish Draft/i }).click();
+  await page.getByRole('button', { name: /Confirm & Publish/i }).click();
+  await expect(page.getByText('Menu published')).toBeVisible({ timeout: 15_000 });
+
+  // Visit Restaurant Selection page
+  await page.getByRole('link', { name: 'All Restaurants' }).click();
+  await expect(page.getByRole('heading', { name: `Saffron Courtyard ${suffix}` })).toBeVisible();
+  await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r1-restaurants-selection.png') });
+
+  // Visit Restaurant Profile & update description + city
+  await page.getByRole('link', { name: 'Restaurant Profile' }).click();
+  await page.locator('#profile-desc').fill('Seasonal plates & wood-fired sourdough');
+  await page.locator('#profile-city').fill('Bengaluru');
+  await page.getByRole('button', { name: /Save Profile/i }).click();
+  await expect(page.getByText(/Restaurant profile saved/i)).toBeVisible();
+  await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r1-restaurant-profile.png') });
+
+  // Visit Tables & bulk create Table 01 .. Table 04
+  await page.getByRole('link', { name: 'Tables' }).click();
+  await page.getByRole('button', { name: /Bulk Create Tables/i }).click();
+  await page.locator('#bulk-tbl-count').fill('4');
+  await page.locator('#bulk-tbl-prefix').fill('Table');
+  await page.locator('#bulk-tbl-start').fill('1');
+  await page.getByRole('button', { name: 'Create Tables', exact: true }).click();
+  await expect(page.getByText('Table 01').first()).toBeVisible();
+  await expect(page.getByText('Table 04').first()).toBeVisible();
+  await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r2-tables-management.png') });
+
+  // Visit QR Codes & verify table cards + copyable URL
+  await page.getByRole('link', { name: 'QR Codes' }).click();
+  await expect(page.getByText('Active Table QR Cards (4)')).toBeVisible();
+  await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r2-qr-management.png') });
+
+  // Select Table 01 in dropdown, extract ?t= public_code, and visit public menu
+  const tableOption = page.locator('#qr-target-select option', { hasText: 'Table 01' });
+  const optVal = await tableOption.getAttribute('value');
+  if (optVal) {
+    await page.locator('#qr-target-select').selectOption(optVal);
+  }
+  const qrUrl = await page.locator('#public-menu-url').inputValue();
+  expect(qrUrl).toContain(`/m/${slugA}?t=tbl_`);
+
+  // Open public menu via table QR URL
+  const parsed = new URL(qrUrl);
+  await page.goto(`${parsed.pathname}${parsed.search}`);
+  await expect(page.getByText('Table 01').first()).toBeVisible();
+  await page.waitForTimeout(500);
+
+  // Visit Analytics & verify QR visit attributed to Table 01
+  await page.goto('/dashboard/analytics');
+  await expect(page.getByText('QR Engagement Analytics')).toBeVisible();
+  await expect(page.getByText('Table 01').first()).toBeVisible();
+  await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r2-analytics-foundation.png') });
+});

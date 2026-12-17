@@ -857,3 +857,46 @@ No commit, push or cloud deployment was made.
   - Protected `/api/v1/restaurants` without JWT → `401`; cross-origin `POST /api/v1/auth/login` → `403`.
   - Restaurant login (`palate-staging-owner@example.com`) → `200`; `/api/v1/restaurants` → `200` (`['staging-bistro']`).
   - AI `POST /conversations` → `201`; `POST /conversations/messages` (`"Show dishes under ₹100."`) → `200` (`direct_budget`); `POST /conversations/messages/stream` → `200` (`event: status`, `event: validated_response`, `event: done`).
+
+---
+
+## R1 & R2 — Restaurant Workspace and Intelligent QR Management (2026-12-18)
+
+- **Baseline Commit:** `cb117b7`
+- **Status:** **Complete Locally (Awaiting Approval for Hosted Migration, Commit, Push & Deployment).**
+
+### Implemented Features
+
+1. **Database Schema & Alembic Migration (`0005_r1_r2_workspace`):**
+   - Extended `restaurants` with non-destructive nullable/default profile columns: `description`, `address`, `city`, `country`, `phone`, `email`, `website`, `cuisine_types` (JSONB), `operating_hours` (JSONB), `logo_storage_key`, `cover_storage_key`.
+   - Added `restaurant_tables` with immutable `public_code` (`tbl_...`), `name`, `section`, `capacity`, `status` (`active`/`inactive`), `is_archived`, `archived_at`, `sort_order`, and partial unique index `uq_restaurant_tables_active_name` on `(restaurant_id, COALESCE(LOWER(TRIM(section)), ''), LOWER(TRIM(name))) WHERE is_archived = false` + RLS enabled.
+   - Added `qr_visit_events` (`qr_landing`, `menu_view`, `anonymous_session_id`, `table_id`, `table_public_code`, `menu_id`, `occurred_at`) + RLS enabled, and nullable `table_id` FK on `conversation_sessions`.
+2. **Backend APIs (`restaurants.py`, `tables.py`, `qr.py`, `public.py`, `qr_service.py`):**
+   - **Multi-Restaurant Portfolio & Profile:** `GET /api/v1/restaurants` now returns batch-computed `menu_publication_status`, `menu_item_count`, `table_count`, `active_qr_count`, `logo_url`, `cover_url`, and profile fields. Added `POST/DELETE /api/v1/restaurants/{id}/assets/{logo|cover}` using `ObjectStorage` and public streaming `GET /api/v1/public/restaurants/{slug}/assets/{logo|cover}`.
+   - **Table Management:** Individual CRUD, transactional bulk creation (`Table 01`..`Table N`), rename (preserving `public_code`), safe archival/restore (preserving historical analytics), search/section/status filtering, and bulk actions (`activate`, `deactivate`, `archive`, `set_section`).
+   - **Permanent QR Generation & Exports:** `segno` + `pymupdf` (`fitz`) + `Pillow` service generating PNG (with optional centered logo on Error-H), SVG, bulk ZIP (`POST /qr/export-zip`), and A4 2x2 printable PDF table cards (`POST /qr/printable-pdf`), with WCAG contrast validation (`>= 3.0:1`, dark-on-light) and `border=4` quiet zones.
+   - **Public Table Resolution & Analytics Foundation:** `GET /api/v1/public/restaurants/{slug}/tables/{public_code}` (`active`/`inactive`/`archived`/`invalid`), `POST /api/v1/public/restaurants/{slug}/events`, and `GET /api/v1/restaurants/{id}/analytics/summary` distinguishing raw visits vs unique anonymous sessions with explicit engagement-only disclaimer.
+3. **IBM Carbon Restaurant Workspace UI (`frontend/src/app/dashboard/` & `m/[slug]/page.tsx`):**
+   - Regenerated `frontend/openapi.json` and `frontend/src/lib/api-types.ts`.
+   - Added `/dashboard/restaurants` (multi-restaurant portfolio cards + Add Restaurant modal), `/dashboard/profile` (logo/cover upload, contact, location, cuisine tags, operating hours, branding), `/dashboard/tables` (bulk + individual creation, search/filter, bulk actions, archive confirmation), `/dashboard/qr` (general + table QR preview, color/logo/Palate branding customization, contrast warning, PNG/SVG/ZIP/PDF downloads, copy link, customer preview), and `/dashboard/analytics` (raw visits vs unique sessions, table breakdown including archived tables).
+   - Updated `/m/[slug]` to resolve `?t={public_code}` (handling inactive/archived/invalid gracefully while preserving legacy `?table=` support) and emit `sessionStorage`-deduplicated `qr_landing` and `menu_view` events.
+4. **Documentation Cleanup:**
+   - Updated `docs/PHASE6_DEPLOYMENT_PLAN.md` and `docs/PHASE6_2_ACCEPTANCE_REPORT.md` to remove obsolete `PALATE_STAGING_PASSWORD` tester-gate instructions and reference `srv-dci2rp2fngtc73fo05jg` (`https://palate-staging-api-sukk.onrender.com`).
+
+### Dependencies Introduced
+
+- Python (`requirements.txt`): `segno>=1.6.0` (`segno==1.6.6` installed).
+- Frontend devDependencies (`frontend/package.json`): `jsqr`, `pngjs`, `@types/pngjs` (for automated QR PNG decoding tests).
+
+### Actual Verification Results
+
+- **Backend & PostgreSQL Integration (`make test-integration`):** **95 passed, 4 skipped** (`test_supabase_live.py` guarded by `RUN_CLOUD_TESTS=1`), including `tests/test_r1_r2_workspace_tables_qr.py` (covering multi-restaurant isolation, asset upload/serving, concurrent duplicate table creation, `jsQR` PNG decoding, SVG/ZIP/PDF export, contrast rejection, archival analytics preservation).
+- **Cloudflare Gateway (`node --test frontend/staging-gateway.test.mjs`):** **2/2 passed**.
+- **Frontend Lint & Production Build (`npm run lint && npm run build`):** **0 errors, 0 warnings**, 18/18 routes built with Serwist `/sw.js`.
+- **Playwright Full-Stack E2E (`npx playwright test` against live FastAPI + `palate_test` + Worker + `next start`):** **6/6 passed in 46.4s** (including `tests/workspace-tables-qr.spec.ts` and all 5 existing specs), capturing screenshots in `datasets/processed/cafe-stories/screenshots/r1-*.png` and `r2-*.png`.
+
+### Known Limitations & Next Steps
+
+- Hosted Supabase migration (`make cloud-migrate`), Git commit/push, and Render/Cloudflare staging deployment are pending explicit user approval.
+- Live hosted Supabase tests (`make cloud-test`) were not re-run in this turn pending hosted migration approval.
+- Recommended next phase: **R3 — Customer Menu & AI Menu Studio** (conversational menu creation/editing, camera/voice/file ingestion studio, and advanced restaurant analytics).

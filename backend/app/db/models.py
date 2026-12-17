@@ -36,6 +36,17 @@ class Restaurant(Base):
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="INR")
     timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="Asia/Kolkata")
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="active")
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    address: Mapped[str | None] = mapped_column(Text, nullable=True)
+    city: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    country: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    website: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    cuisine_types: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    operating_hours: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    logo_storage_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    cover_storage_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
     branding_metadata: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
     updated_at: Mapped[datetime] = mapped_column(
@@ -43,6 +54,7 @@ class Restaurant(Base):
     )
 
     menus: Mapped[list[Menu]] = relationship(back_populates="restaurant")
+    tables: Mapped[list[RestaurantTable]] = relationship(back_populates="restaurant")
 
 
 class Menu(Base):
@@ -294,6 +306,9 @@ class ConversationSession(Base):
     )
     published_revision_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     published_revision_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    table_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("restaurant_tables.id", ondelete="SET NULL"), nullable=True
+    )
     table_number: Mapped[str | None] = mapped_column(String(32), nullable=True)
     messages: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     preferences: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
@@ -346,3 +361,57 @@ class MenuItemEmbedding(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
     )
+
+
+class RestaurantTable(Base):
+    """Physical or logical dining table with an immutable public QR identifier."""
+
+    __tablename__ = "restaurant_tables"
+    __table_args__ = (
+        Index("ix_restaurant_tables_rest_status", "restaurant_id", "is_archived", "status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False
+    )
+    public_code: Mapped[str] = mapped_column(String(32), nullable=False, unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    section: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    capacity: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="active")
+    is_archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+
+    restaurant: Mapped[Restaurant] = relationship(back_populates="tables")
+
+
+class QrVisitEvent(Base):
+    """Privacy-conscious QR landing and menu view event for analytics foundation."""
+
+    __tablename__ = "qr_visit_events"
+    __table_args__ = (
+        Index("ix_qr_events_rest_occurred", "restaurant_id", "occurred_at"),
+        Index("ix_qr_events_rest_table", "restaurant_id", "table_id", "occurred_at"),
+        Index("ix_qr_events_session", "restaurant_id", "anonymous_session_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False
+    )
+    table_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("restaurant_tables.id", ondelete="SET NULL"), nullable=True
+    )
+    table_public_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    menu_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("menus.id", ondelete="SET NULL"), nullable=True
+    )
+    event_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    anonymous_session_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)

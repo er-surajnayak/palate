@@ -73,13 +73,16 @@ before handing the QR to testers.
    database probe was blocked in Codex, so verify again before release.
 4. Configure the Workers account on Free. Set runtime secrets with
    `npx wrangler secret put NAME` from frontend after approval. Required names
-   are PALATE_STAGING_PASSWORD (random 24+ printable ASCII characters),
-   PALATE_STAGING_PROXY_TOKEN (random 32+ characters, identical to Render),
-   PALATE_STAGING_API_ORIGIN (exact Render HTTPS origin, no trailing slash),
-   and PALATE_STAGING_PUBLIC_ORIGIN (exact Workers HTTPS origin). The gateway
-   fails closed when these values are missing. Share username tester and the
-   tester password through an approved secret channel. Rotate the password
-   to invalidate prior cookie proofs. Never set these as NEXT_PUBLIC values.
+   are PALATE_STAGING_PROXY_TOKEN (random 32+ characters, identical to Render),
+   PALATE_STAGING_API_ORIGIN (exact Render HTTPS origin, currently
+   `https://palate-staging-api-sukk.onrender.com` for service
+   `srv-dci2rp2fngtc73fo05jg`, no trailing slash),
+   and PALATE_STAGING_PUBLIC_ORIGIN (exact Workers HTTPS origin,
+   `https://palate-staging.nayaklabs-ai.workers.dev`). The gateway fails closed
+   when these values are missing. Temporary Basic Auth tester gating
+   (`PALATE_STAGING_PASSWORD`) has been removed; public access, Supabase Auth,
+   and `X-Palate-Staging-Proxy-Token` proxy authentication remain active. Never
+   set these as NEXT_PUBLIC values.
 5. Add the final HTTPS dashboard redirect to the existing Supabase Auth
    allowlist. If enabling Google OAuth, confirm its existing Supabase callback
    configuration and test a restaurant owner from the staging HTTPS origin.

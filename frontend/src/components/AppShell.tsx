@@ -20,15 +20,19 @@ import {
   Tag,
 } from '@carbon/react';
 import {
+  Analytics,
   Asleep,
+  Building,
   Compare,
   Dashboard,
   DocumentImport,
+  Grid,
   Light,
   Logout,
   QrCode,
   Restaurant,
   Settings,
+  Store,
   Version,
 } from '@carbon/icons-react';
 import { useAuth } from '@/context/AuthContext';
@@ -147,11 +151,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <SideNavItems>
                 <SideNavLink
                   as={Link}
+                  href="/dashboard/restaurants"
+                  renderIcon={Store}
+                  isActive={pathname === '/dashboard/restaurants'}
+                >
+                  All Restaurants
+                </SideNavLink>
+                <SideNavLink
+                  as={Link}
                   href="/dashboard"
                   renderIcon={Dashboard}
                   isActive={pathname === '/dashboard'}
                 >
                   Overview
+                </SideNavLink>
+                <SideNavLink
+                  as={Link}
+                  href="/dashboard/profile"
+                  renderIcon={Building}
+                  isActive={pathname === '/dashboard/profile'}
+                >
+                  Restaurant Profile
                 </SideNavLink>
                 {canManageMenus && (
                   <SideNavLink
@@ -191,11 +211,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </SideNavLink>
                 <SideNavLink
                   as={Link}
+                  href="/dashboard/tables"
+                  renderIcon={Grid}
+                  isActive={pathname === '/dashboard/tables'}
+                >
+                  Tables
+                </SideNavLink>
+                <SideNavLink
+                  as={Link}
                   href="/dashboard/qr"
                   renderIcon={QrCode}
                   isActive={pathname === '/dashboard/qr'}
                 >
-                  QR Code
+                  QR Codes
+                </SideNavLink>
+                <SideNavLink
+                  as={Link}
+                  href="/dashboard/analytics"
+                  renderIcon={Analytics}
+                  isActive={pathname === '/dashboard/analytics'}
+                >
+                  Analytics
                 </SideNavLink>
                 {canManageSettings && (
                   <SideNavLink
