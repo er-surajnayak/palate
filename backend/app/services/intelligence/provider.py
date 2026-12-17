@@ -185,7 +185,7 @@ class GroqIntelligenceProvider:
         self,
         *,
         api_key: str,
-        model_name: str = "llama-3.3-70b-versatile",
+        model_name: str = "openai/gpt-oss-20b",
         max_retries: int = 2,
     ) -> None:
         if not api_key:
