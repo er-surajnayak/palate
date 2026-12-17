@@ -236,12 +236,14 @@ class GroqIntelligenceProvider:
                     timeout=12.0,
                 )
                 if resp.status_code in {429, 502, 503, 504}:
+                    logging.getLogger(__name__).warning("Groq transient HTTP %s (attempt %d)", resp.status_code, attempt)
                     last_exc = ProviderUnavailableError(f"Groq HTTP {resp.status_code}")
                     if attempt < self.max_retries:
                         time.sleep(0.35 * attempt)
                         continue
                     break
                 if resp.status_code >= 400:
+                    logging.getLogger(__name__).warning("Groq HTTP %s", resp.status_code)
                     raise ProviderUnavailableError(f"Groq HTTP {resp.status_code}")
                 data = resp.json()
                 content = data["choices"][0]["message"]["content"]
@@ -258,6 +260,7 @@ class GroqIntelligenceProvider:
             except ProviderUnavailableError:
                 raise
             except Exception as exc:
+                logging.getLogger(__name__).warning("Groq exception %s (attempt %d)", type(exc).__name__, attempt)
                 last_exc = exc
                 if attempt < self.max_retries:
                     time.sleep(0.35 * attempt)
