@@ -863,7 +863,23 @@ No commit, push or cloud deployment was made.
 ## R1 & R2 — Restaurant Workspace and Intelligent QR Management (2026-12-18)
 
 - **Baseline Commit:** `cb117b7`
-- **Status:** **Complete Locally (Awaiting Approval for Hosted Migration, Commit, Push & Deployment).**
+- **Status:** **Complete & Deployed to Staging (R1 & R2.1 Release Validation Passed).**
+
+### R1 & R2.1 Release Validation & Hosted Deployment (2026-12-18)
+
+- **Deployed Commit:** `3f2fc276cadb182b4bdde389049e07d01857bdf8` (`main`)
+- **Hardening Fixes Applied (`3f2fc27`):**
+  - `backend/app/api/routers/public.py`: Validated `menu_id` ownership and publication status on `POST /events`; prevented invalid, inactive, and archived table codes from attributing to active table engagement; added 15-minute server-side event deduplication (`recorded=True/False`) alongside sliding-window rate limiting; allowlisted `PublicRestaurantResponse.branding_metadata` to `primary_color`, `accent_color`, and `tagline`.
+  - `render.yaml`: Removed accidental leading indentation on `services:`.
+  - `tests/test_supabase_live.py` & `tests/test_r1_r2_workspace_tables_qr.py`: Updated hosted migration/RLS assertions to `0005_r1_r2_workspace` (`>= 15` RLS tables) and added regression coverage for server-side deduplication, foreign `menu_id` rejection, post-archival attribution, and public profile allowlisting.
+- **Hosted Infrastructure & Migration:**
+  - **Pre-Migration Backup:** `/tmp/palate_hosted_backup_pre_0005.dump` (`356K`, `pg_dump` 17.12 custom format).
+  - **Supabase (`sshcnvnhtcmxeyxuwnru`):** Applied `0005_r1_r2_workspace (head)` via `make cloud-migrate`; verified RLS `True` on all `15` public tables; `make cloud-test` passed **4/4** in `10.45s`.
+  - **Render Free (`srv-dci2rp2fngtc73fo05jg`):** Deployed `dep-dci3hlvrs1qs738gtso0` (`status: live`) at `https://palate-staging-api-sukk.onrender.com`.
+  - **Cloudflare Workers Free (`palate-staging`):** Deployed Version ID `568bc55c-66dd-4607-ad6f-e23e48ec1295` (`6,133.41 KiB` / `1,279.01 KiB` gzipped, `127 ms` startup) at `https://palate-staging.nayaklabs-ai.workers.dev`.
+- **Live Staging Acceptance Results:**
+  - Render `/health` (`200`), `/ready` (`200`, `database: connected`), direct backend without proxy token (`403`), and legacy `/m/staging-bistro?table=T1` (`200`).
+  - Owner registration/login, multi-restaurant creation, Supabase Storage logo upload & public asset serving (`200`), bulk creation of 20 tables (`Table 01`..`Table 20`), PNG (`jsQR` decoded), SVG, ZIP (21 files), and printable A4 PDF (6 pages) downloads, QR permanence after table rename, server-deduplicated analytics, cross-tenant `403` isolation, and `staging-bistro` AI + SSE streaming (`event: status`, `event: validated_response`, `event: done`).
 
 ### Implemented Features
 
