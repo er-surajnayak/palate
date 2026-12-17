@@ -12,6 +12,7 @@ from typing import Any, Protocol, Type, TypeVar
 
 from google import genai
 from google.genai import errors, types
+import httpx
 from pydantic import BaseModel
 
 T = TypeVar("T", bound=BaseModel)
@@ -175,3 +176,95 @@ class GeminiIntelligenceProvider:
         elapsed = (time.perf_counter() - t0) * 1000.0
         logging.getLogger(__name__).info("embedding count=%d latency_ms=%.2f", len(vectors), elapsed)
         return vectors, elapsed
+
+
+class GroqIntelligenceProvider:
+    """Lightweight Groq OpenAI-compatible provider for structured conversational AI."""
+
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        model_name: str = "llama-3.3-70b-versatile",
+        max_retries: int = 2,
+    ) -> None:
+        if not api_key:
+            raise ProviderUnavailableError("GROQ_API_KEY is not configured.")
+        self.api_key = api_key
+        self.model_name = model_name
+        self.embedding_model = "none"
+        self.max_retries = max(1, min(2, max_retries))
+
+    def generate_structured(
+        self,
+        *,
+        system_instruction: str,
+        prompt: str,
+        schema: Type[T],
+        cache_namespace: str,
+        max_output_tokens: int = 1024,
+    ) -> ProviderCallResult:
+        del cache_namespace
+        schema_json = json.dumps(schema.model_json_schema(), separators=(",", ":"))
+        sys_msg = (
+            f"{system_instruction}\n\n"
+            "Return ONLY valid JSON matching this JSON Schema (no markdown fences):\n"
+            f"{schema_json}"
+        )
+        payload = {
+            "model": self.model_name,
+            "messages": [
+                {"role": "system", "content": sys_msg},
+                {"role": "user", "content": prompt},
+            ],
+            "temperature": 0.1,
+            "max_tokens": max_output_tokens,
+            "response_format": {"type": "json_object"},
+        }
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+        }
+        last_exc: Exception | None = None
+        for attempt in range(1, self.max_retries + 1):
+            t0 = time.perf_counter()
+            try:
+                resp = httpx.post(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    headers=headers,
+                    json=payload,
+                    timeout=12.0,
+                )
+                if resp.status_code in {429, 502, 503, 504}:
+                    last_exc = ProviderUnavailableError(f"Groq HTTP {resp.status_code}")
+                    if attempt < self.max_retries:
+                        time.sleep(0.35 * attempt)
+                        continue
+                    break
+                if resp.status_code >= 400:
+                    raise ProviderUnavailableError(f"Groq HTTP {resp.status_code}")
+                data = resp.json()
+                content = data["choices"][0]["message"]["content"]
+                parsed = schema.model_validate_json(content)
+                usage = data.get("usage") or {}
+                return ProviderCallResult(
+                    parsed=parsed,
+                    input_tokens=int(usage.get("prompt_tokens") or 0),
+                    output_tokens=int(usage.get("completion_tokens") or 0),
+                    latency_ms=round((time.perf_counter() - t0) * 1000, 2),
+                    cache_hit=False,
+                    attempts=attempt,
+                )
+            except ProviderUnavailableError:
+                raise
+            except Exception as exc:
+                last_exc = exc
+                if attempt < self.max_retries:
+                    time.sleep(0.35 * attempt)
+        raise ProviderUnavailableError(
+            f"Groq provider unavailable: {type(last_exc).__name__ if last_exc else 'unknown'}"
+        )
+
+    def embed_texts(self, texts: list[str]) -> tuple[list[list[float]], float]:
+        del texts
+        raise ProviderUnavailableError("Groq does not support embeddings; lexical retrieval active.")

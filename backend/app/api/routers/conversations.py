@@ -13,7 +13,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from backend.app.auth.dependencies import get_db_session
-from backend.app.services.intelligence.provider import GeminiIntelligenceProvider, IntelligenceProvider, ProviderUnavailableError
+from backend.app.services.intelligence.provider import (
+    GeminiIntelligenceProvider,
+    GroqIntelligenceProvider,
+    IntelligenceProvider,
+    ProviderUnavailableError,
+)
 from backend.app.services.intelligence.schemas import ConversationalTurnResponse, DiningPreferences
 from backend.app.services.intelligence.service import (
     ConversationalIntelligenceService,
@@ -65,12 +70,19 @@ def _get_provider(request: Request) -> IntelligenceProvider | None:
         return injected
     cfg = request.app.state.settings
     try:
-        provider = GeminiIntelligenceProvider(
-            api_key=cfg.gemini_api_key,
-            model_name=cfg.gemini_model,
-            cache_dir=cfg.palate_cache_dir / "intelligence",
-            max_retries=min(cfg.palate_max_retries, 3),
-        )
+        if cfg.groq_api_key:
+            provider: IntelligenceProvider = GroqIntelligenceProvider(
+                api_key=cfg.groq_api_key,
+                model_name=cfg.groq_model_name,
+                max_retries=min(cfg.palate_max_retries, 3),
+            )
+        else:
+            provider = GeminiIntelligenceProvider(
+                api_key=cfg.gemini_api_key,
+                model_name=cfg.gemini_model,
+                cache_dir=cfg.palate_cache_dir / "intelligence",
+                max_retries=min(cfg.palate_max_retries, 3),
+            )
         request.app.state.intelligence_provider = provider
         return provider
     except ProviderUnavailableError:
