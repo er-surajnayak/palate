@@ -839,3 +839,9 @@ No commit, push or cloud deployment was made.
 - **AI Baseline & SSE:** Verified `POST /conversations` (`201`, `2.43s`), `X-Palate-Session-Token` enforcement (`401` when missing), deterministic `direct_budget` (`3.95s`) and `direct_compare` (`3.99s`) with `llm_attempts=0`, SSE framing (`event: status`, `event: validated_response`, `event: done` at `3.85s`), `client_request_id` idempotency, and graceful `503` recovery when `GEMINI_API_KEY` is unset (including single-dish price phrasing that fell through to LLM).
 - **TLS Security (`scripts/start_staging.py`):** Confirmed `aws-1-ap-south-1.pooler.supabase.com:5432` uses `Supabase Intermediate 2021 CA` (`prod-ca-2021.crt`), explaining why `sslmode=verify-full` with system/certifi CAs failed in `88b7d9e`. Updated `scripts/start_staging.py` to enforce `sslmode=verify-full` whenever `sslrootcert` / `PGSSLROOTCERT` is configured.
 - **Artifacts & Report:** Added [docs/PHASE6_2_ACCEPTANCE_REPORT.md](PHASE6_2_ACCEPTANCE_REPORT.md), journey screenshots, and `docs/assets/phase6_2/staging-bistro-qr.png`.
+
+### Public Access Update (2026-12-17)
+
+- Removed temporary `PALATE_STAGING_PASSWORD` Basic Authentication and `__Host-palate-staging` cookie gate from `frontend/staging-gateway.mjs`, `frontend/staging-gateway.test.mjs`, and `frontend/test-workers-preview.sh`.
+- Preserved `X-Palate-Staging-Proxy-Token` injection, `Bearer` / `X-Palate-Session-Token` forwarding, same-origin enforcement on state-changing `/api/` requests, and `Cache-Control: private, no-store` on API responses.
+- `node --test staging-gateway.test.mjs` passed (2/2).

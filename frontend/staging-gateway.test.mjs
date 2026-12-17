@@ -3,30 +3,26 @@ import test from 'node:test';
 import { handleStaging } from './staging-gateway.mjs';
 
 const env = {
-  PALATE_STAGING_PASSWORD: 'synthetic-password-only-for-tests',
   PALATE_STAGING_PROXY_TOKEN: 'synthetic-proxy-token-only-for-tests',
   PALATE_STAGING_API_ORIGIN: 'https://backend.example',
   PALATE_STAGING_PUBLIC_ORIGIN: 'https://web.example',
 };
 const application = () => new Response('application');
-const basic = 'Basic ' + btoa('tester:' + env.PALATE_STAGING_PASSWORD);
 
-test('staging fails closed and denies direct page and asset requests', async () => {
+test('gateway fails closed on missing config and allows anonymous public routes', async () => {
   assert.equal((await handleStaging(new Request('https://web.example/login'), {}, application)).status, 503);
-  for (const path of ['/login', '/m/demo', '/sw.js']) {
-    assert.equal((await handleStaging(new Request('https://web.example' + path), env, application)).status, 401);
+  for (const path of ['/', '/login', '/m/demo', '/sw.js']) {
+    const res = await handleStaging(new Request('https://web.example' + path), env, application);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('set-cookie'), null);
   }
+  assert.equal((await handleStaging(new Request('https://other.example/'), env, application)).status, 403);
 });
 
-test('tester cookie gates the proxy and the streaming body is passed through', async () => {
-  const page = await handleStaging(new Request('https://web.example/login', {
-    headers: { Authorization: basic },
-  }), env, application);
-  const cookie = page.headers.get('set-cookie').split(';')[0];
-  assert.match(page.headers.get('set-cookie'), /Secure; HttpOnly/);
+test('gateway injects proxy token, strips cookies, forwards Bearer/session headers, and blocks cross-origin POST', async () => {
   const request = new Request('https://web.example/api/v1/public/restaurants/test/conversations/messages/stream', {
     method: 'POST', body: '{}', headers: {
-      Cookie: cookie, Origin: 'https://web.example', Authorization: 'Bearer fixture',
+      Cookie: 'session=ignored', Origin: 'https://web.example', Authorization: 'Bearer fixture',
       'X-Palate-Session-Token': 'fixture', 'X-Palate-Staging-Proxy-Token': 'forged',
     },
   });
@@ -44,7 +40,7 @@ test('tester cookie gates the proxy and the streaming body is passed through', a
   assert.match(await response.text(), /event: done/);
 
   const blocked = await handleStaging(new Request('https://web.example/api/v1/auth/login', {
-    method: 'POST', headers: { Cookie: cookie, Origin: 'https://other.example' },
+    method: 'POST', headers: { Origin: 'https://other.example' },
   }), env, application, () => assert.fail('Cross-origin request reached backend'));
   assert.equal(blocked.status, 403);
 });
