@@ -7,12 +7,19 @@ import json
 from typing import Iterator
 import uuid
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.auth.dependencies import get_db_session
+from backend.app.db.models import ConversationSession, EmbeddingSyncJob, Menu, MenuRevision
+from backend.app.schemas.menu import RestaurantMenu
+from backend.app.services.intelligence.embedding_sync import (
+    enqueue_embedding_sync_job,
+    run_embedding_sync_background,
+)
 from backend.app.services.intelligence.provider import (
     GeminiIntelligenceProvider,
     GroqIntelligenceProvider,
@@ -159,12 +166,60 @@ def get_conversation_session_by_header(
     )
 
 
+def _schedule_lazy_embedding_recovery(
+    *,
+    session: Session,
+    session_token: str,
+    request: Request,
+    background_tasks: BackgroundTasks | None,
+) -> None:
+    if background_tasks is None:
+        return
+    settings = getattr(request.app.state, "settings", None)
+    session_factory = getattr(request.app.state, "session_factory", None)
+    if settings is None or session_factory is None or not getattr(settings, "gemini_api_key", ""):
+        return
+    conv = session.scalar(
+        select(ConversationSession).where(ConversationSession.session_token == session_token)
+    )
+    if conv is None:
+        return
+    menu_row = session.get(Menu, conv.menu_id)
+    if menu_row is None or menu_row.current_published_revision_id is None:
+        return
+    active_job = session.scalar(
+        select(EmbeddingSyncJob).where(
+            EmbeddingSyncJob.menu_id == menu_row.id,
+            EmbeddingSyncJob.revision_id == menu_row.current_published_revision_id,
+            EmbeddingSyncJob.status.in_(["queued", "running"]),
+        )
+    )
+    if active_job is not None:
+        if active_job.status == "queued":
+            background_tasks.add_task(run_embedding_sync_background, session_factory, active_job.id, settings)
+        return
+    rev = session.get(MenuRevision, menu_row.current_published_revision_id)
+    if rev is None:
+        return
+    job, _ = enqueue_embedding_sync_job(
+        session,
+        restaurant_id=menu_row.restaurant_id,
+        menu_id=menu_row.id,
+        revision_id=rev.id,
+        revision_number=rev.revision_number,
+        menu=RestaurantMenu.model_validate(rev.snapshot),
+    )
+    if job is not None and job.status == "queued":
+        background_tasks.add_task(run_embedding_sync_background, session_factory, job.id, settings)
+
+
 @router.post("/{slug}/conversations/messages", response_model=ConversationalTurnResponse)
 def send_conversation_message_by_header(
     slug: str,
     body: SendConversationMessageRequest,
     request: Request,
     response: Response,
+    background_tasks: BackgroundTasks,
     x_palate_session_token: str | None = Header(default=None),
     session: Session = Depends(get_db_session, scope="function"),
 ):
@@ -174,6 +229,7 @@ def send_conversation_message_by_header(
         body=body,
         request=request,
         response=response,
+        background_tasks=background_tasks,
         session=session,
     )
 
@@ -183,6 +239,7 @@ def stream_conversation_message_by_header(
     slug: str,
     body: SendConversationMessageRequest,
     request: Request,
+    background_tasks: BackgroundTasks,
     x_palate_session_token: str | None = Header(default=None),
     session: Session = Depends(get_db_session, scope="function"),
 ):
@@ -191,6 +248,7 @@ def stream_conversation_message_by_header(
         session_token=_require_header_token(x_palate_session_token),
         body=body,
         request=request,
+        background_tasks=background_tasks,
         session=session,
     )
 
@@ -252,6 +310,7 @@ def send_conversation_message(
     body: SendConversationMessageRequest,
     request: Request,
     response: Response,
+    background_tasks: BackgroundTasks,
     session: Session = Depends(get_db_session, scope="function"),
 ):
     _enforce_chat_rate_limit(request, session_token)
@@ -260,13 +319,20 @@ def send_conversation_message(
     svc = ConversationalIntelligenceService(session, provider=provider)
     arch = request.app.state.settings.palate_ai_architecture
     try:
-        return svc.send_message(
+        result = svc.send_message(
             slug=slug,
             session_token=session_token,
             message_text=body.message,
             architecture=arch,
             client_request_id=body.client_request_id,
         )
+        _schedule_lazy_embedding_recovery(
+            session=session,
+            session_token=session_token,
+            request=request,
+            background_tasks=background_tasks,
+        )
+        return result
     except SessionNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except SessionExpiredError as exc:
@@ -284,6 +350,7 @@ def stream_conversation_message(
     session_token: str,
     body: SendConversationMessageRequest,
     request: Request,
+    background_tasks: BackgroundTasks,
     session: Session = Depends(get_db_session, scope="function"),
 ):
     """SSE stream emitting ONLY deterministically validated recommendations (never raw LLM tokens)."""
@@ -298,6 +365,12 @@ def stream_conversation_message(
             message_text=body.message,
             architecture=arch,
             client_request_id=body.client_request_id,
+        )
+        _schedule_lazy_embedding_recovery(
+            session=session,
+            session_token=session_token,
+            request=request,
+            background_tasks=background_tasks,
         )
     except SessionNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc

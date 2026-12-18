@@ -22,6 +22,11 @@ export type PublicTableResolutionResponse = ApiSchemas['PublicTableResolutionRes
 export type RestaurantAnalyticsSummaryResponse = ApiSchemas['RestaurantAnalyticsSummaryResponse'];
 export type TableAnalyticsSummary = ApiSchemas['TableAnalyticsSummary'];
 export type DailyAnalyticsPoint = ApiSchemas['DailyAnalyticsPoint'];
+export type StudioSessionResponse = ApiSchemas['StudioSessionResponse'];
+export type StudioProposal = ApiSchemas['StudioProposal'];
+export type StudioApplyResponse = ApiSchemas['StudioApplyResponse'];
+export type StudioIngestResponse = ApiSchemas['StudioIngestResponse'];
+export type TranscriptionResponse = ApiSchemas['TranscriptionResponse'];
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_PALATE_STAGING === "true" ? "" :
   process.env.NEXT_PUBLIC_API_BASE_URL ||

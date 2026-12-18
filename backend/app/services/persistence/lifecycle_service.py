@@ -21,6 +21,7 @@ from backend.app.schemas.updates import ChangeAvailabilityOp, ManualUpdateOp, Me
 from backend.app.services.ingestion.change_applier import apply_change_set
 from backend.app.services.ingestion.manual_updates import apply_manual_operations
 from backend.app.services.ingestion.reviewer import mark_menu_reviewed
+from backend.app.services.intelligence.embedding_sync import enqueue_embedding_sync_job
 
 
 class ConcurrencyConflictError(RuntimeError):
@@ -350,6 +351,15 @@ class MenuLifecycleService:
         menu.current_published_revision_id = rev.id
         self.session.flush()
 
+        enqueue_embedding_sync_job(
+            self.session,
+            restaurant_id=restaurant_id,
+            menu_id=menu_id,
+            revision_id=rev.id,
+            revision_number=rev.revision_number,
+            menu=snapshot,
+        )
+
         self.audit.record(
             restaurant_id=restaurant_id,
             menu_id=menu_id,
@@ -409,6 +419,14 @@ class MenuLifecycleService:
         if publish and new_rev.review_status == MenuReviewStatus.REVIEWED.value:
             menu.current_published_revision_id = new_rev.id
             self.session.flush()
+            enqueue_embedding_sync_job(
+                self.session,
+                restaurant_id=restaurant_id,
+                menu_id=menu_id,
+                revision_id=new_rev.id,
+                revision_number=new_rev.revision_number,
+                menu=restored_snapshot,
+            )
 
         self.audit.record(
             restaurant_id=restaurant_id,
@@ -477,6 +495,14 @@ class MenuLifecycleService:
             menu_snapshot=updated_pub,
         )
         menu.current_published_revision_id = new_pub_rev.id
+        enqueue_embedding_sync_job(
+            self.session,
+            restaurant_id=restaurant_id,
+            menu_id=menu_id,
+            revision_id=new_pub_rev.id,
+            revision_number=new_pub_rev.revision_number,
+            menu=updated_pub,
+        )
 
         # If no separate draft exists, keep draft pointer aligned; otherwise sync availability onto the pending draft
         if menu.current_draft_revision_id == pub_rev.id or menu.current_draft_revision_id is None:

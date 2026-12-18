@@ -29,6 +29,7 @@ import {
   Grid,
   Light,
   Logout,
+  MagicWand,
   QrCode,
   Restaurant,
   Settings,
@@ -165,6 +166,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 >
                   Overview
                 </SideNavLink>
+                {canManageMenus && (
+                  <SideNavLink
+                    as={Link}
+                    href="/dashboard/studio"
+                    renderIcon={MagicWand}
+                    isActive={pathname === '/dashboard/studio'}
+                  >
+                    AI Menu Studio
+                  </SideNavLink>
+                )}
                 <SideNavLink
                   as={Link}
                   href="/dashboard/profile"

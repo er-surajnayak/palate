@@ -881,6 +881,51 @@ No commit, push or cloud deployment was made.
   - Render `/health` (`200`), `/ready` (`200`, `database: connected`), direct backend without proxy token (`403`), and legacy `/m/staging-bistro?table=T1` (`200`).
   - Owner registration/login, multi-restaurant creation, Supabase Storage logo upload & public asset serving (`200`), bulk creation of 20 tables (`Table 01`..`Table 20`), PNG (`jsQR` decoded), SVG, ZIP (21 files), and printable A4 PDF (6 pages) downloads, QR permanence after table rename, server-deduplicated analytics, cross-tenant `403` isolation, and `staging-bistro` AI + SSE streaming (`event: status`, `event: validated_response`, `event: done`).
 
+---
+
+## R3 — AI Menu Studio, Voice Dictation and Automated Intelligence (2026-12-18)
+
+- **Baseline Commit:** `85864f1`
+- **Status:** **Complete Locally (Awaiting Approval for Hosted Migration `0006_r3_studio_emb`, Commit, Push & Deployment).**
+
+### Implemented Features
+
+1. **Automated Embedding Lifecycle & Retrieval Quality (`0006_r3_studio_emb`, `embedding_sync.py`, `retrieval.py`):**
+   - Added PostgreSQL-backed `embedding_sync_jobs` table (with partial unique index `uq_emb_sync_active_menu`, leases, bounded retries, stale-revision protection, and RLS enabled).
+   - `MenuLifecycleService.publish_revision`, `rollback_to_revision(publish=True)`, and `publish_availability_updates` atomically enqueue deduplicated `EmbeddingSyncJob` records inside the publish transaction (`15.19 ms` publish latency), and `menus.py` triggers bounded `BackgroundTasks` execution without blocking the response.
+   - `conversations.py` triggers non-blocking lazy embedding recovery on Ask Palate requests whenever published coverage is missing or stale.
+   - Price-only and availability-only edits preserve `content_fingerprint` and generate **0** new embedding API calls; obsolete dish vectors are pruned on sync.
+   - Expanded `_FOOD_SYNONYMS` and multi-word cuisine/style phrase expansion (`"south indian"`, `"north indian"`, `"breakfast"`, `"refreshing"`, `"milk"`, `"fried"`, `"light"`) and enabled partial-embedding semantic fallback in `retrieval.py`.
+2. **AI Menu Studio Backend (`studio/engine.py`, `routers/studio.py`, `menu_studio_sessions`):**
+   - Added restaurant-scoped `menu_studio_sessions` table with RLS enabled.
+   - Built structured `StudioOperationPlan` → deterministic `ManualUpdateOp` compiler (`create_item`, `update_price`, `bulk_price_adjust`, `change_availability`, `rename_item`, `move_category`, `edit_variants`, `update_details`, `archive_item`, `restore_item`) with minor-unit `Decimal` rounding, clarification prompts on ambiguous dish references, before-and-after diff previews (`StudioProposal`), optimistic concurrency (`409` on stale revision), and owner approval/rejection endpoints.
+   - Integrated multimodal file/camera ingestion (`POST /studio/sessions/{id}/ingest`) reusing `ObjectStorage`, `IngestionJob`, and `IngestionJobWorker` (using `GeminiMenuExtractor` for vision files and deterministic adapters for CSV/XLSX/JSON—never assuming Groq supports vision).
+3. **Reusable Voice Dictation (`speech/stt_provider.py`, `routers/audio.py`, `VoiceDictationButton.tsx`):**
+   - Added `SpeechToTextProvider` protocol + `GroqWhisperProvider` (`whisper-large-v3-turbo`) behind authenticated `POST /api/v1/audio/transcribe` (strictly in-memory processing, 5 MB limit, zero raw audio persistence, rate-limited).
+   - Built reusable `VoiceDictationButton` using browser `MediaRecorder` with runtime MIME detection (`webm`, `mp4`, `ogg`), live `AudioContext` waveform bars, 60s timer, cancel/confirm controls, and full `MediaStreamTrack` cleanup. Transcribed text appends to existing composer content and never auto-submits.
+4. **AI Menu Studio Frontend (`frontend/src/app/dashboard/studio/page.tsx`, `AppShell.tsx`):**
+   - Added **AI Menu Studio** to `AppShell` sidebar with session history, suggested prompts, multiline composer, file & camera attachments, voice dictation with language selector (`Auto`, `English`, `Hindi`, `Kannada`), before-and-after diff preview cards (`Approve & Apply`, `Modify`, `Reject`), and AI Search readiness badge.
+   - Regenerated `frontend/openapi.json` and `frontend/src/lib/api-types.ts`.
+
+### Actual Verification & Performance Results
+
+- **Backend & PostgreSQL Integration (`make test-integration`):** **99 passed, 4 skipped** (`test_supabase_live.py`), including `tests/test_r3_embedding_lifecycle.py` (2/2 passed) and `tests/test_r3_studio_and_voice.py` (2/2 passed).
+- **Cloudflare Gateway (`node --test frontend/staging-gateway.test.mjs`):** **2/2 passed**.
+- **Frontend Lint & Production Build (`cd frontend && npm run lint && npm run build`):** **0 errors, 0 warnings**, 19/19 routes built with Serwist `/sw.js`.
+- **Playwright Full-Stack E2E (`npx playwright test`):** **7/7 passed in 49.7s** (including `tests/ai-menu-studio.spec.ts` with screenshot `datasets/processed/cafe-stories/screenshots/r3-ai-menu-studio.png`).
+- **Live Provider Latency Measurements:**
+  - Menu publication (`enqueue_embedding_sync_job` only): `15.19 ms` (`< 500 ms` target).
+  - Gemini embedding sync (`gemini-embedding-001`, 3072-dim, 3 items, 1 API call): `736.89 ms`.
+  - Groq Studio planning (`openai/gpt-oss-20b`, bulk 10% price adjust): `575.36 ms`.
+  - Groq Whisper STT (`whisper-large-v3-turbo`, synthesized audio): English `439.27 ms` (`"Add masala dosa for ₹90 and 3 vegetarian starters under 150."`), Hindi/Hinglish `323.29 ms` (Devanagari output).
+
+### Known Limitations & Next Steps
+
+- **Render Free Sleep:** Continuous background embedding loops do not run while Render Free is asleep; durable `embedding_sync_jobs` recover automatically on the next active request (lazy recovery on Ask Palate or manual sync).
+- **Voice Dictation:** Physical-device iPhone Safari / Android Chrome microphone testing was not executed in headless Playwright (browser `MediaRecorder` / `getUserMedia` compatibility is implemented via runtime MIME detection; Kannada spoken accuracy remains unverified with live audio).
+- **Pending Approval:** Hosted Supabase migration (`0006_r3_studio_emb`), `make cloud-test`, Git commit/push, and Render/Cloudflare staging deployment await explicit approval.
+- **Recommended Next Phase:** **R4 — Real-Time Conversational Voice & Advanced Analytics** (pending approval).
+
 ### Implemented Features
 
 1. **Database Schema & Alembic Migration (`0005_r1_r2_workspace`):**

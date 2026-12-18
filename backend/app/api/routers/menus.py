@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.api.schemas import (
@@ -24,9 +25,39 @@ from backend.app.auth.dependencies import (
     get_db_session,
     require_restaurant_role,
 )
+from backend.app.db.models import EmbeddingSyncJob, Menu, MenuRevision
 from backend.app.schemas.menu import RestaurantMenu
 from backend.app.schemas.updates import ChangeAvailabilityOp
+from backend.app.services.intelligence.embedding_sync import (
+    enqueue_embedding_sync_job,
+    get_embedding_observability,
+    run_embedding_sync_background,
+)
 from backend.app.services.persistence import MenuLifecycleService
+
+
+def _schedule_active_embedding_job(
+    *,
+    session: Session,
+    menu_id: uuid.UUID,
+    revision_id: uuid.UUID | None,
+    request: Request,
+    background_tasks: BackgroundTasks,
+) -> None:
+    if revision_id is None:
+        return
+    job = session.scalar(
+        select(EmbeddingSyncJob).where(
+            EmbeddingSyncJob.menu_id == menu_id,
+            EmbeddingSyncJob.revision_id == revision_id,
+            EmbeddingSyncJob.status == "queued",
+        )
+    )
+    if job is not None:
+        session_factory = getattr(request.app.state, "session_factory", None)
+        settings = getattr(request.app.state, "settings", None)
+        if session_factory is not None and settings is not None:
+            background_tasks.add_task(run_embedding_sync_background, session_factory, job.id, settings)
 
 router = APIRouter(prefix="/restaurants/{restaurant_id}/menus", tags=["menus"])
 
@@ -255,6 +286,8 @@ def publish_revision(
     restaurant_id: uuid.UUID,
     menu_id: uuid.UUID,
     revision_id: uuid.UUID,
+    request: Request,
+    background_tasks: BackgroundTasks,
     access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
     session: Session = Depends(get_db_session),
 ):
@@ -264,6 +297,13 @@ def publish_revision(
         menu_id=menu_id,
         revision_id=revision_id,
         actor=access.user.email,
+    )
+    _schedule_active_embedding_job(
+        session=session,
+        menu_id=menu.id,
+        revision_id=menu.current_published_revision_id,
+        request=request,
+        background_tasks=background_tasks,
     )
     return MenuResponse(
         id=menu.id,
@@ -280,6 +320,8 @@ def rollback_menu(
     restaurant_id: uuid.UUID,
     menu_id: uuid.UUID,
     body: RollbackRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
     access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
     session: Session = Depends(get_db_session),
 ):
@@ -291,6 +333,14 @@ def rollback_menu(
         actor=access.user.email,
         publish=body.publish,
     )
+    if body.publish:
+        _schedule_active_embedding_job(
+            session=session,
+            menu_id=menu_id,
+            revision_id=rev.id,
+            request=request,
+            background_tasks=background_tasks,
+        )
     return RevisionSummaryResponse(
         id=rev.id,
         menu_id=rev.menu_id,
@@ -355,3 +405,54 @@ def list_menu_audit_logs(
         )
         for l in reversed(logs[-limit:])
     ]
+
+
+@router.get("/{menu_id}/embedding-status")
+def get_menu_embedding_status(
+    restaurant_id: uuid.UUID,
+    menu_id: uuid.UUID,
+    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.STAFF)),
+    session: Session = Depends(get_db_session),
+):
+    return get_embedding_observability(session, restaurant_id=restaurant_id, menu_id=menu_id)
+
+
+@router.post("/{menu_id}/embedding-sync")
+def trigger_menu_embedding_sync(
+    restaurant_id: uuid.UUID,
+    menu_id: uuid.UUID,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    session: Session = Depends(get_db_session),
+):
+    menu_row = session.scalar(
+        select(Menu).where(Menu.id == menu_id, Menu.restaurant_id == restaurant_id)
+    )
+    if menu_row is None or menu_row.current_published_revision_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No published menu revision found to synchronize.",
+        )
+    rev = session.get(MenuRevision, menu_row.current_published_revision_id)
+    if rev is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Published revision not found.")
+    job, created = enqueue_embedding_sync_job(
+        session,
+        restaurant_id=restaurant_id,
+        menu_id=menu_id,
+        revision_id=rev.id,
+        revision_number=rev.revision_number,
+        menu=RestaurantMenu.model_validate(rev.snapshot),
+    )
+    if job is not None and job.status == "queued":
+        session_factory = getattr(request.app.state, "session_factory", None)
+        settings = getattr(request.app.state, "settings", None)
+        if session_factory is not None and settings is not None:
+            background_tasks.add_task(run_embedding_sync_background, session_factory, job.id, settings)
+    return {
+        "queued": job is not None,
+        "created_new": created,
+        "job_id": str(job.id) if job else None,
+        "status": job.status if job else "up_to_date",
+    }

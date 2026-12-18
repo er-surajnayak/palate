@@ -18,6 +18,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from backend.app.api.rate_limit import SlidingWindowRateLimiter
 from backend.app.api.routers import (
+    audio,
     auth,
     changesets,
     conversations,
@@ -26,6 +27,7 @@ from backend.app.api.routers import (
     public,
     qr,
     restaurants,
+    studio,
     tables,
 )
 from backend.app.api.schemas import ErrorResponse, HealthResponse
@@ -289,7 +291,9 @@ def create_app(
 
     api_v1_prefix = "/api/v1"
     app.include_router(auth.router, prefix=api_v1_prefix)
+    app.include_router(audio.router, prefix=api_v1_prefix)
     app.include_router(restaurants.router, prefix=api_v1_prefix)
+    app.include_router(studio.router, prefix=api_v1_prefix)
     app.include_router(tables.router, prefix=api_v1_prefix)
     app.include_router(qr.router, prefix=api_v1_prefix)
     app.include_router(menus.router, prefix=api_v1_prefix)

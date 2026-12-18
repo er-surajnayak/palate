@@ -27,17 +27,26 @@ _STOPWORDS = {
 _FOOD_SYNONYMS: dict[str, set[str]] = {
     "tea": {"chai", "tea"},
     "chai": {"tea", "chai"},
-    "beverage": {"drink", "tea", "coffee", "shake", "milkshake", "mojito", "juice"},
-    "drink": {"beverage", "tea", "coffee", "shake", "milkshake", "mojito", "juice"},
-    "drinks": {"beverage", "tea", "coffee", "shake", "milkshake", "mojito", "juice"},
-    "mocktail": {"mojito", "mocktail", "cooler"},
-    "mojito": {"mojito", "mocktail"},
+    "beverage": {"drink", "tea", "coffee", "shake", "milkshake", "mojito", "juice", "lassi", "cooler"},
+    "drink": {"beverage", "tea", "coffee", "shake", "milkshake", "mojito", "juice", "lassi", "cooler"},
+    "drinks": {"beverage", "tea", "coffee", "shake", "milkshake", "mojito", "juice", "lassi", "cooler"},
+    "refreshing": {"iced", "mojito", "lemonade", "cooler", "juice", "mint", "soda", "lassi", "cold"},
+    "mocktail": {"mojito", "mocktail", "cooler", "lemonade"},
+    "mojito": {"mojito", "mocktail", "mint"},
     "milkshake": {"milkshake", "milk shake", "shake"},
     "shake": {"shake", "milkshake", "milk shake"},
-    "dessert": {"chocolate", "brownie", "ice cream", "cake", "dessert"},
-    "snack": {"fries", "wings", "nuggets", "sandwich", "burger", "starter"},
-    "spicy": {"chilli", "schezwan", "pepper", "peri-peri", "masala", "spicy"},
-    "lighter": {"tea", "salad", "soup", "mojito", "lemon", "sandwich", "iced"},
+    "dessert": {"chocolate", "brownie", "ice cream", "cake", "dessert", "sweet", "gulab", "halwa", "kheer"},
+    "snack": {"fries", "wings", "nuggets", "sandwich", "burger", "starter", "vada", "samosa", "pakora"},
+    "starter": {"fries", "wings", "nuggets", "tikka", "kebab", "pakora", "samosa", "chilli", "manchurian"},
+    "spicy": {"chilli", "schezwan", "pepper", "peri-peri", "masala", "spicy", "tandoori", "madras", "chettinad"},
+    "lighter": {"tea", "salad", "soup", "mojito", "lemon", "sandwich", "iced", "idli", "poha", "upma"},
+    "light": {"salad", "soup", "idli", "upma", "poha", "sandwich", "tea", "steamed", "grilled"},
+    "breakfast": {"idli", "dosa", "vada", "uttapam", "upma", "poha", "pongal", "paratha", "omelette", "toast", "pancake", "coffee", "tea", "chai"},
+    "south indian": {"idli", "dosa", "vada", "uttapam", "upma", "pongal", "sambar", "rasam", "appam", "medu", "rava", "filter coffee", "south indian"},
+    "north indian": {"paneer", "naan", "roti", "kulcha", "dal", "biryani", "tikka", "butter", "masala", "paratha", "tandoori", "north indian"},
+    "fried": {"fried", "crispy", "fries", "pakora", "bhajji", "samosa", "vada", "nuggets", "tempura", "manchurian"},
+    "milk": {"milk", "paneer", "cheese", "butter", "cream", "curd", "yogurt", "lassi", "milkshake", "kheer", "malai"},
+    "dairy": {"milk", "paneer", "cheese", "butter", "cream", "curd", "yogurt", "lassi", "milkshake", "kheer", "malai"},
 }
 
 
@@ -172,6 +181,13 @@ def expand_query_tokens(query: str, prefs: DiningPreferences, intent: ExtractedT
         raw.extend(normalize_text(t).split())
     expanded: list[str] = []
     seen: set[str] = set()
+    # Expand multi-word food/cuisine phrases first (e.g. "south indian", "north indian")
+    for phrase, syns in _FOOD_SYNONYMS.items():
+        if " " in phrase and phrase in norm:
+            for syn in syns:
+                if syn not in seen:
+                    seen.add(syn)
+                    expanded.append(syn)
     for tok in raw:
         for cand in (tok, _stem_token(tok)):
             if cand not in seen:
@@ -293,7 +309,8 @@ def retrieve_candidates(
         item_vecs, _ = sync_menu_embeddings(
             session, restaurant_id=restaurant_id, menu_id=menu_id, menu=menu, provider=provider, batch_limit=0
         )
-        if not all(row[0].item_id in item_vecs for row in eligible):
+        eligible_with_vecs = sum(1 for row in eligible if row[0].item_id in item_vecs)
+        if eligible_with_vecs == 0:
             return lex_top, "lexical_index_pending", 0
         q_vecs, _ = provider.embed_texts([query])
         q_vec = q_vecs[0] if q_vecs else []
@@ -305,7 +322,10 @@ def retrieve_candidates(
                 + (0.35 * lex_rank.get(row[0].item_id, 0.0) if architecture == "adaptive_hybrid" else 0.0)
             ),
         )
-        strategy = "semantic" if architecture == "hybrid" else ("combined" if max_lex > 0 else "semantic_fallback")
+        if eligible_with_vecs < len(eligible):
+            strategy = "partial_semantic_fallback"
+        else:
+            strategy = "semantic" if architecture == "hybrid" else ("combined" if max_lex > 0 else "semantic_fallback")
         return combined[:top_k], strategy, 1
     except ProviderUnavailableError:
         return lex_top, "lexical_fallback_on_emb_error", 0
