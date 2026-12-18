@@ -77,19 +77,19 @@ def _get_provider(request: Request) -> IntelligenceProvider | None:
         return injected
     cfg = request.app.state.settings
     try:
-        if cfg.groq_api_key:
-            provider: IntelligenceProvider = GroqIntelligenceProvider(
-                api_key=cfg.groq_api_key,
-                model_name=cfg.groq_model_name,
-                max_retries=min(cfg.palate_max_retries, 3),
-                gemini_api_key=cfg.gemini_api_key,
-            )
-        else:
-            provider = GeminiIntelligenceProvider(
+        if cfg.gemini_api_key:
+            provider: IntelligenceProvider = GeminiIntelligenceProvider(
                 api_key=cfg.gemini_api_key,
                 model_name=cfg.gemini_model,
                 cache_dir=cfg.palate_cache_dir / "intelligence",
                 max_retries=min(cfg.palate_max_retries, 3),
+            )
+        else:
+            provider = GroqIntelligenceProvider(
+                api_key=cfg.groq_api_key,
+                model_name=cfg.groq_model_name,
+                max_retries=min(cfg.palate_max_retries, 3),
+                gemini_api_key=cfg.gemini_api_key,
             )
         request.app.state.intelligence_provider = provider
         return provider
