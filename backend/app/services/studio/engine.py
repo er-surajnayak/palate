@@ -9,7 +9,7 @@ import re
 from typing import Any, Literal
 import uuid
 
-from pydantic import BaseModel, Field, TypeAdapter
+from pydantic import BaseModel, Field, TypeAdapter, field_validator
 from sqlalchemy.orm import Session
 
 from backend.app.schemas.menu import (
@@ -84,13 +84,31 @@ class StudioIntentOp(BaseModel):
     percent_delta: Decimal | None = None
     amount_delta: Decimal | None = None
 
+    @field_validator("variants", "combo_items", mode="before")
+    @classmethod
+    def _none_to_empty_list(cls, v: Any) -> Any:
+        return [] if v is None else v
+
+    @field_validator("price", "percent_delta", "amount_delta", mode="before")
+    @classmethod
+    def _clean_numeric_str(cls, v: Any) -> Any:
+        if isinstance(v, str):
+            cleaned = re.sub(r"[^\d.\-]", "", v)
+            return cleaned or None
+        return v
+
 
 class StudioOperationPlan(BaseModel):
-    assistant_message: str
+    assistant_message: str = "Here is the proposed menu update."
     clarification_needed: bool = False
     clarification_question: str | None = None
     operations: list[StudioIntentOp] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+
+    @field_validator("operations", "warnings", mode="before")
+    @classmethod
+    def _none_to_empty_list(cls, v: Any) -> Any:
+        return [] if v is None else v
 
 
 class StudioDiffItem(BaseModel):
