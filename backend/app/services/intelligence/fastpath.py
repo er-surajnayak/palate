@@ -44,6 +44,8 @@ def route(message, menu, prefs):
     if len(ids) == 1:
         return "lookup", ExtractedTurnIntent(), ids
     if lookup:
+        if any(tok in f" {text.lower()} " for tok in (" all ", " items ", " dishes ", " options ")):
+            return None
         possible = [item_id for name, item_id in names if target in name or fuzz.ratio(target, name) >= 86]
         if not ids and len(possible) == 1 and len(target) >= 5:
             return "possible_match", ExtractedTurnIntent(), possible
