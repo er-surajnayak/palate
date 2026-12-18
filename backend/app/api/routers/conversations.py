@@ -76,7 +76,6 @@ def _get_provider(request: Request) -> IntelligenceProvider | None:
                 model_name=cfg.groq_model_name,
                 max_retries=min(cfg.palate_max_retries, 3),
                 gemini_api_key=cfg.gemini_api_key,
-                embedding_model=cfg.gemini_embedding_model,
             )
         else:
             provider = GeminiIntelligenceProvider(
