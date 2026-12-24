@@ -46,6 +46,12 @@ make status
 
 ## Documentation
 
+- [Product Requirements Document](docs/PRD.md)
+- [System Architecture](docs/architecture/SYSTEM_ARCHITECTURE.md)
+- [Database Architecture](docs/architecture/DATABASE_ARCHITECTURE.md)
+- [AI and RAG Architecture](docs/architecture/AI_AND_RAG_ARCHITECTURE.md)
+- [User Flows](docs/architecture/USER_FLOWS.md)
+- [Documentation Index](docs/README.md)
 - [AGENTS.md](AGENTS.md) — Permanent CLI-first & security rules
 - [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md) — Phase-by-phase engineering log & actual test results
 - [docs/phase1-architecture.md](docs/phase1-architecture.md) — Ingestion & update engine architecture
