@@ -961,3 +961,10 @@ No commit, push or cloud deployment was made.
 - Hosted Supabase migration (`make cloud-migrate`), Git commit/push, and Render/Cloudflare staging deployment are pending explicit user approval.
 - Live hosted Supabase tests (`make cloud-test`) were not re-run in this turn pending hosted migration approval.
 - Recommended next phase: **R3 — Customer Menu & AI Menu Studio** (conversational menu creation/editing, camera/voice/file ingestion studio, and advanced restaurant analytics).
+
+## 2026-12-25 — D1 Foundations + Homepage (Sasuke, cloud branch feat/phase1-homepage-foundations)
+- Implemented semantic design tokens (Modern Gastronomy), Fraunces/Manrope via next/font, Button component, marketing homepage at / (hero/Ask Palate, how it works, three interfaces, About Nayak Labs, CTA/footer), homepage images in frontend/public/images.
+- No backend, database schema, env or deployment config changes. CTAs route to existing /login until D2 auth routes land.
+- Verified: tsc --noEmit pass, eslint pass, next build pass (19 routes), local start HTTP 200, desktop/mobile screenshots checked.
+- Limitations: signup/reset routes pending D2; signed-in homepage CTA state pending auth wiring; images are Pexels shortlist assets, confirm licensing/credit before production.
+- Status: awaiting Suraj approval before commit/push/PR.
