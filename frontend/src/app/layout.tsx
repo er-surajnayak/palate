@@ -1,5 +1,10 @@
 import type { Metadata, Viewport } from 'next';
+import { Fraunces, Manrope } from 'next/font/google';
 import { QueryProvider } from '@/components/QueryProvider';
+import '@/styles/tokens.css';
+
+const fraunces = Fraunces({ subsets: ['latin'], variable: '--font-fraunces' });
+const manrope = Manrope({ subsets: ['latin'], variable: '--font-manrope' });
 
 export const metadata: Metadata = {
   title: 'Palate — Digital Dining Platform',
@@ -27,7 +32,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${fraunces.variable} ${manrope.variable}`}>
       <body>
         <QueryProvider>{children}</QueryProvider>
       </body>
