@@ -968,3 +968,10 @@ No commit, push or cloud deployment was made.
 - Verified: tsc --noEmit pass, eslint pass, next build pass (19 routes), local start HTTP 200, desktop/mobile screenshots checked.
 - Limitations: signup/reset routes pending D2; signed-in homepage CTA state pending auth wiring; images are Pexels shortlist assets, confirm licensing/credit before production.
 - Status: awaiting Suraj approval before commit/push/PR.
+
+## 2026-12-25 — D2 Auth design (Sasuke, cloud branch feat/d2-auth-design)
+- Rebuilt /login in Modern Gastronomy (Fraunces + Manrope, porcelain/espresso/paprika/oat/marigold): split brand panel with restaurant interior on desktop, form-only on mobile per Figma 03/03c/02b; Sign in / Register / Recover tabs, validation + error + loading states, forgot-password and add-restaurant links.
+- Removed IBM Carbon from auth route: login layout no longer loads PortalProviders Carbon stylesheet/theme (its unlayered reset was overriding Tailwind utilities); ToastContext de-Carboned to token-styled toasts. Dashboard still on Carbon pending D4.
+- Preserved all auth wiring (liveLogin/liveSignUp/recoverPassword/devLogin/Google OAuth), dev-mode fixture, and e2e hooks ("Palate Restaurant Portal", "Sign in (Development Mode)").
+- Verified: tsc --noEmit pass, eslint pass, next build pass, local HTTP 200, desktop/mobile screenshots checked.
+- Limitations: terms checkbox still an open product decision (not added); Google OAuth readiness depends on backend config.

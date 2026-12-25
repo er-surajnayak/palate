@@ -1,7 +1,6 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useState } from 'react';
-import { ToastNotification } from '@carbon/react';
 
 export interface ToastItem {
   id: string;
@@ -15,6 +14,13 @@ interface ToastContextValue {
 }
 
 const ToastContext = createContext<ToastContextValue>({ notify: () => {} });
+
+const kindStyles: Record<ToastItem['kind'], string> = {
+  success: 'border-herb/60',
+  error: 'border-paprika/60',
+  info: 'border-marigold/70',
+  warning: 'border-marigold/70',
+};
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -30,18 +36,31 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={{ notify }}>
       {children}
-      <div className="palate-toast-stack" aria-live="polite">
+      <div
+        aria-live="polite"
+        className="pointer-events-none fixed bottom-5 right-5 z-50 flex w-[min(22rem,calc(100vw-2.5rem))] flex-col gap-3 font-sans"
+      >
         {toasts.map((t) => (
-          <ToastNotification
+          <div
             key={t.id}
-            kind={t.kind}
-            title={t.title}
-            subtitle={t.subtitle}
-            onClose={() => {
-              setToasts((prev) => prev.filter((item) => item.id !== t.id));
-              return true;
-            }}
-          />
+            role="status"
+            className={`pointer-events-auto rounded-card border bg-surface p-4 text-espresso shadow-lg ${kindStyles[t.kind]}`}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-sm font-bold">{t.title}</p>
+                {t.subtitle && <p className="mt-1 text-sm leading-6 text-text-muted">{t.subtitle}</p>}
+              </div>
+              <button
+                type="button"
+                aria-label="Dismiss notification"
+                onClick={() => setToasts((prev) => prev.filter((item) => item.id !== t.id))}
+                className="text-lg leading-none text-text-muted hover:text-espresso"
+              >
+                ×
+              </button>
+            </div>
+          </div>
         ))}
       </div>
     </ToastContext.Provider>
