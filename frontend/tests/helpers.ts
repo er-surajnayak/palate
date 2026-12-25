@@ -26,11 +26,12 @@ export async function createRestaurantAndMenu(
   await page.locator('#new-rest-name').fill(name);
   await page.locator('#new-rest-slug').fill(slug);
   await page.getByRole('button', { name: /^Create$/ }).click();
+  await expect(page.locator('#new-rest-name')).toBeHidden({ timeout: 10_000 });
   await expect(page.getByRole('heading', { name })).toBeVisible({ timeout: 15_000 });
 
   await page.getByRole('button', { name: /New Menu/i }).click();
   await page.locator('#new-menu-name').fill(menuName);
-  await page.getByRole('button', { name: /^Create$/ }).click();
+  await page.locator('.cds--modal').filter({ has: page.locator('#new-menu-name') }).getByRole('button', { name: /^Create$/ }).click();
   await expect(page.locator('#new-menu-name')).toBeHidden({ timeout: 10_000 });
   await expect(page.locator('option', { hasText: menuName }).first()).toBeAttached({ timeout: 10_000 });
 }
