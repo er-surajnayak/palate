@@ -1,320 +1,283 @@
-/* eslint-disable @next/next/no-img-element */
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
-import {
-  Button,
-  Form,
-  InlineNotification,
-  Modal,
-  Stack,
-  Tag,
-  TextInput,
-  Tile,
-} from '@carbon/react';
-import { Add, ArrowRight, Location, QrCode, Restaurant as RestaurantIcon } from '@carbon/icons-react';
+import { ChevronRight, Plus, Store } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { useToast } from '@/context/ToastContext';
-import { API_BASE_URL, ApiError, apiFetch, type RestaurantResponse } from '@/lib/api-client';
+import { API_BASE_URL, type RestaurantResponse } from '@/lib/api-client';
 
-const createRestaurantSchema = z.object({
-  name: z.string().min(2, 'Restaurant name is required'),
-  slug: z
-    .string()
-    .min(2, 'Slug is required')
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, numbers, and hyphens only'),
-  currency: z.string().length(3, 'Use 3-letter ISO currency (e.g. INR)'),
-  city: z.string().optional(),
-  country: z.string().optional(),
-});
+/**
+ * D3 restaurant portfolio + empty state (Figma frames 13/14/22).
+ * Standalone Modern Gastronomy screen: the dashboard layout bypasses the
+ * Carbon AppShell for this route, so this page renders its own top bar.
+ * "Add a restaurant" links to /dashboard/onboarding (Antigravity's D3 slice).
+ */
 
-function formatLocation(r: RestaurantResponse): string {
-  const parts = [r.city, r.country].filter(Boolean);
-  if (parts.length > 0) return parts.join(', ');
-  if (r.address) return r.address;
-  return 'Location not set';
+function formatMeta(r: RestaurantResponse): string {
+  const location =
+    [r.city, r.country].filter(Boolean).join(', ') || r.address?.trim() || '';
+  const tables =
+    typeof r.table_count === 'number'
+      ? `${r.table_count} ${r.table_count === 1 ? 'table' : 'tables'}`
+      : '';
+  return [location, tables].filter(Boolean).join(' · ');
 }
 
-function publicationTag(status: string): { label: string; type: 'green' | 'warm-gray' | 'gray' } {
-  if (status === 'published') return { label: 'Published', type: 'green' };
-  if (status === 'draft') return { label: 'Draft Only', type: 'warm-gray' };
-  return { label: 'No Menu', type: 'gray' };
+function publicationLabel(status: string | null | undefined): string | null {
+  if (status === 'published') return 'Published';
+  if (status === 'draft') return 'Draft';
+  if (status === 'none') return 'No menu yet';
+  return null;
 }
 
-export default function RestaurantSelectionPage() {
+function TopBar({ onSignOut }: { onSignOut: () => void }) {
+  return (
+    <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
+      <div className="flex items-baseline gap-3">
+        <span className="font-display text-2xl font-semibold tracking-tight text-espresso">
+          palate.
+        </span>
+        <span className="text-sm text-text-muted">Restaurant setup</span>
+      </div>
+      <button
+        type="button"
+        onClick={onSignOut}
+        className="min-h-11 rounded-full px-3 text-sm font-semibold text-espresso transition hover:text-paprika focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-espresso"
+      >
+        Sign out
+      </button>
+    </header>
+  );
+}
+
+function SignedInFooter({
+  email,
+  onSignOut,
+}: {
+  email: string;
+  onSignOut: () => void;
+}) {
+  return (
+    <p className="mt-10 text-center text-sm text-text-muted">
+      Signed in as {email}{' '}
+      <button
+        type="button"
+        onClick={onSignOut}
+        className="font-semibold text-paprika transition hover:text-paprika-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-espresso"
+      >
+        Sign out
+      </button>
+    </p>
+  );
+}
+
+function LoadingState() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading your restaurants"
+      className="mx-auto w-full max-w-xl px-5 pt-10 sm:px-8"
+    >
+      <div className="h-3 w-32 animate-pulse rounded-full bg-oat" />
+      <div className="mt-4 h-10 w-72 max-w-full animate-pulse rounded-xl bg-oat" />
+      <div className="mt-3 h-4 w-56 max-w-full animate-pulse rounded-full bg-oat" />
+      <div className="mt-10 space-y-3">
+        <div className="h-20 animate-pulse rounded-2xl bg-surface" />
+        <div className="h-20 animate-pulse rounded-2xl bg-surface" />
+      </div>
+    </div>
+  );
+}
+
+export default function RestaurantPortfolioPage() {
   const router = useRouter();
-  const { restaurants, activeRestaurant, setActiveRestaurantId, refreshWorkspaces } = useAuth();
-  const { notify } = useToast();
-  const [modalOpen, setModalOpen] = useState(false);
+  const { ready, user, restaurants, setActiveRestaurantId, refreshWorkspaces, logout } =
+    useAuth();
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const refreshedOnce = useRef(false);
 
-  const form = useForm<z.infer<typeof createRestaurantSchema>>({
-    resolver: zodResolver(createRestaurantSchema),
-    defaultValues: { name: '', slug: '', currency: 'INR', city: '', country: '' },
-  });
+  const signOut = useCallback(() => {
+    logout();
+    router.push('/login');
+  }, [logout, router]);
 
-  const handleCreate = form.handleSubmit(async (values) => {
-    try {
-      const created = await apiFetch<RestaurantResponse>('/api/v1/restaurants', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: values.name.trim(),
-          slug: values.slug.trim(),
-          currency: values.currency.trim().toUpperCase(),
-          city: values.city?.trim() || null,
-          country: values.country?.trim() || null,
-        }),
-      });
-      await refreshWorkspaces();
-      setActiveRestaurantId(created.id);
-      setModalOpen(false);
-      form.reset();
-      notify('success', `Restaurant "${created.name}" created`);
-      router.push('/dashboard');
-    } catch (err) {
-      notify(
-        'error',
-        'Could not create restaurant',
-        err instanceof ApiError ? err.message : undefined
-      );
+  // Unauthenticated -> /login (AppShell normally does this; bypassed here).
+  useEffect(() => {
+    if (ready && !user) {
+      router.replace('/login');
     }
-  });
+  }, [ready, user, router]);
+
+  // Refresh once on entry so counts/locations are current; failures surface
+  // as a retryable banner instead of silently showing stale/empty data.
+  useEffect(() => {
+    if (!ready || !user || refreshedOnce.current) return;
+    refreshedOnce.current = true;
+    refreshWorkspaces().catch(() => {
+      setLoadError('We could not load your restaurants. Check your connection and try again.');
+    });
+  }, [ready, user, refreshWorkspaces]);
+
+  const retry = useCallback(async () => {
+    setRetrying(true);
+    try {
+      await refreshWorkspaces();
+      setLoadError(null);
+    } catch {
+      setLoadError('We could not load your restaurants. Check your connection and try again.');
+    } finally {
+      setRetrying(false);
+    }
+  }, [refreshWorkspaces]);
+
+  if (!ready || !user) {
+    return (
+      <div className="min-h-dvh bg-porcelain font-sans text-espresso">
+        <TopBar onSignOut={signOut} />
+        <LoadingState />
+      </div>
+    );
+  }
+
+  const isEmpty = restaurants.length === 0;
 
   return (
-    <div>
-      <div className="palate-page-header">
-        <div>
-          <h1 className="cds--type-productive-heading-04">Your Restaurants</h1>
-          <p className="cds--type-body-compact-01" style={{ color: 'var(--cds-text-secondary)' }}>
-            Select a restaurant to open its dedicated workspace, or add a new property.
-          </p>
-        </div>
-        <Button renderIcon={Add} onClick={() => setModalOpen(true)}>
-          Add Restaurant
-        </Button>
-      </div>
+    <div className="min-h-dvh bg-porcelain font-sans text-espresso">
+      <TopBar onSignOut={signOut} />
+      <main className="mx-auto w-full max-w-xl px-5 pb-16 pt-6 sm:px-8 sm:pt-10">
+        {loadError && (
+          <div
+            role="alert"
+            className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-paprika/30 bg-surface px-4 py-3 text-sm text-espresso"
+          >
+            <span>{loadError}</span>
+            <button
+              type="button"
+              onClick={retry}
+              disabled={retrying}
+              className="min-h-11 rounded-full px-3 font-semibold text-paprika transition hover:text-paprika-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-espresso disabled:opacity-50"
+            >
+              {retrying ? 'Retrying…' : 'Retry'}
+            </button>
+          </div>
+        )}
 
-      {restaurants.length === 0 ? (
-        <Tile style={{ padding: '2.5rem', textAlign: 'center' }}>
-          <Stack gap={4}>
-            <h2 className="cds--type-productive-heading-03">No restaurants yet</h2>
-            <p className="cds--type-body-compact-01" style={{ color: 'var(--cds-text-secondary)' }}>
-              Create your first restaurant to manage menus, dining tables, and permanent QR codes.
+        {isEmpty ? (
+          <section aria-labelledby="empty-heading" className="pt-4 text-center sm:pt-10">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-border bg-surface text-espresso">
+              <Store size={24} strokeWidth={1.75} aria-hidden />
+            </div>
+            <p className="mt-6 text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">
+              Welcome to Palate
             </p>
-            <div>
-              <Button renderIcon={Add} onClick={() => setModalOpen(true)}>
-                Create Your First Restaurant
-              </Button>
-            </div>
-          </Stack>
-        </Tile>
-      ) : (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
-            gap: '1rem',
-          }}
-        >
-          {restaurants.map((r) => {
-            const isSelected = activeRestaurant?.id === r.id;
-            const pub = publicationTag(r.menu_publication_status ?? 'none');
-            return (
-              <Tile
-                key={r.id}
-                style={{
-                  padding: '1.25rem',
-                  border: isSelected
-                    ? '2px solid var(--cds-border-interactive)'
-                    : '1px solid var(--cds-border-subtle)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  gap: '1rem',
-                }}
-              >
-                <Stack gap={3}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                    {r.logo_url ? (
-                      <img
-                        src={`${API_BASE_URL}${r.logo_url}`}
-                        alt={`${r.name} logo`}
-                        style={{
-                          width: '3rem',
-                          height: '3rem',
-                          borderRadius: '6px',
-                          objectFit: 'cover',
-                          border: '1px solid var(--cds-border-subtle)',
-                        }}
+            <h1
+              id="empty-heading"
+              className="mt-3 font-display text-4xl font-semibold tracking-tight sm:text-5xl"
+            >
+              Add your first restaurant
+            </h1>
+            <p className="mx-auto mt-4 max-w-md text-base leading-relaxed text-text-muted">
+              Set up your tables and menu in a few minutes. Guests scan a QR code to
+              order from their table.
+            </p>
+            <Link
+              href="/dashboard/onboarding"
+              className="mt-8 inline-flex min-h-12 w-full items-center justify-center rounded-full bg-paprika px-6 py-3 text-sm font-semibold text-white transition hover:bg-paprika-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-espresso"
+            >
+              Add a restaurant
+            </Link>
+          </section>
+        ) : (
+          <section aria-labelledby="portfolio-heading">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">
+              Your restaurants
+            </p>
+            <h1
+              id="portfolio-heading"
+              className="mt-3 font-display text-4xl font-semibold tracking-tight sm:text-5xl"
+            >
+              Choose a restaurant
+            </h1>
+            <p className="mt-3 text-base text-text-muted">
+              Pick a workspace, or add another restaurant.
+            </p>
+
+            <ul className="mt-8 space-y-3">
+              {restaurants.map((r) => {
+                const meta = formatMeta(r);
+                const status = publicationLabel(r.menu_publication_status);
+                return (
+                  <li key={r.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveRestaurantId(r.id);
+                        router.push('/dashboard');
+                      }}
+                      className="flex min-h-20 w-full items-center gap-4 rounded-2xl border border-border bg-surface px-4 py-4 text-left shadow-[0_1px_2px_rgba(36,28,24,0.04)] transition hover:border-espresso/30 hover:bg-oat/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-espresso sm:px-5"
+                    >
+                      {r.logo_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={`${API_BASE_URL}${r.logo_url}`}
+                          alt=""
+                          className="h-12 w-12 shrink-0 rounded-xl border border-border object-cover"
+                        />
+                      ) : (
+                        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-border bg-porcelain text-espresso">
+                          <Store size={20} strokeWidth={1.75} aria-hidden />
+                        </span>
+                      )}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-base font-semibold text-espresso">
+                          {r.name}
+                        </span>
+                        {meta && (
+                          <span className="mt-0.5 block truncate text-sm text-text-muted">
+                            {meta}
+                          </span>
+                        )}
+                        {status && (
+                          <span className="mt-1 block text-xs font-medium text-herb">
+                            {status}
+                          </span>
+                        )}
+                      </span>
+                      <ChevronRight
+                        size={20}
+                        className="shrink-0 text-text-muted"
+                        aria-hidden
                       />
-                    ) : (
-                      <div
-                        style={{
-                          width: '3rem',
-                          height: '3rem',
-                          borderRadius: '6px',
-                          background: 'var(--cds-layer-accent-01)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontWeight: 600,
-                          fontSize: '1.1rem',
-                        }}
-                      >
-                        {r.name.slice(0, 2).toUpperCase()}
-                      </div>
-                    )}
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <h2
-                        className="cds--type-productive-heading-02"
-                        style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                      >
-                        {r.name}
-                      </h2>
-                      <p
-                        className="cds--type-caption-01"
-                        style={{ color: 'var(--cds-text-secondary)', display: 'flex', alignItems: 'center', gap: '0.25rem' }}
-                      >
-                        <Location size={14} /> {formatLocation(r)}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
-                    <Tag size="sm" type={r.status === 'active' ? 'teal' : 'red'}>
-                      {r.status}
-                    </Tag>
-                    <Tag size="sm" type={pub.type}>
-                      {pub.label}
-                    </Tag>
-                    {r.role && (
-                      <Tag size="sm" type="blue">
-                        {r.role.toUpperCase()}
-                      </Tag>
-                    )}
-                  </div>
-
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(3, 1fr)',
-                      gap: '0.5rem',
-                      paddingTop: '0.5rem',
-                      borderTop: '1px solid var(--cds-border-subtle)',
-                    }}
-                  >
-                    <div>
-                      <div className="cds--type-caption-01" style={{ color: 'var(--cds-text-secondary)' }}>
-                        Menu Items
-                      </div>
-                      <div className="cds--type-productive-heading-02" style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                        <RestaurantIcon size={16} /> {r.menu_item_count ?? 0}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="cds--type-caption-01" style={{ color: 'var(--cds-text-secondary)' }}>
-                        Tables
-                      </div>
-                      <div className="cds--type-productive-heading-02">{r.table_count ?? 0}</div>
-                    </div>
-                    <div>
-                      <div className="cds--type-caption-01" style={{ color: 'var(--cds-text-secondary)' }}>
-                        Active QRs
-                      </div>
-                      <div className="cds--type-productive-heading-02" style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                        <QrCode size={16} /> {r.active_qr_count ?? 0}
-                      </div>
-                    </div>
-                  </div>
-                </Stack>
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '0.25rem' }}>
-                  <span className="cds--type-caption-01" style={{ color: 'var(--cds-text-secondary)' }}>
-                    /{r.slug}
+                    </button>
+                  </li>
+                );
+              })}
+              <li>
+                <Link
+                  href="/dashboard/onboarding"
+                  className="flex min-h-20 w-full items-center gap-4 rounded-2xl border border-dashed border-espresso/30 bg-transparent px-4 py-4 transition hover:border-paprika hover:bg-oat/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-espresso sm:px-5"
+                >
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-dashed border-espresso/30 text-paprika">
+                    <Plus size={20} strokeWidth={2} aria-hidden />
                   </span>
-                  <Button
-                    size="sm"
-                    kind={isSelected ? 'secondary' : 'primary'}
-                    renderIcon={ArrowRight}
-                    onClick={() => {
-                      setActiveRestaurantId(r.id);
-                      router.push('/dashboard');
-                    }}
-                  >
-                    {isSelected ? 'Open Workspace' : 'Select Restaurant'}
-                  </Button>
-                </div>
-              </Tile>
-            );
-          })}
-        </div>
-      )}
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-base font-semibold text-espresso">
+                      Add a restaurant
+                    </span>
+                    <span className="mt-0.5 block text-sm text-text-muted">
+                      Set up tables and menus in a few minutes
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            </ul>
+          </section>
+        )}
 
-      {restaurants.length > 0 && (
-        <div style={{ marginTop: '1.5rem' }}>
-          <InlineNotification
-            kind="info"
-            lowContrast
-            hideCloseButton
-            title="Independent Tenant Workspaces"
-            subtitle="Each restaurant maintains isolated menus, dining tables, permanent QR codes, and engagement analytics."
-          />
-        </div>
-      )}
-
-      <Modal
-        open={modalOpen}
-        modalHeading="Add Restaurant"
-        primaryButtonText="Create Restaurant"
-        secondaryButtonText="Cancel"
-        onRequestClose={() => setModalOpen(false)}
-        onRequestSubmit={handleCreate}
-      >
-        <Form onSubmit={handleCreate}>
-          <Stack gap={4}>
-            <TextInput
-              id="portfolio-rest-name"
-              labelText="Restaurant Name"
-              placeholder="e.g. Saffron Courtyard"
-              {...form.register('name')}
-              invalid={Boolean(form.formState.errors.name)}
-              invalidText={form.formState.errors.name?.message}
-            />
-            <TextInput
-              id="portfolio-rest-slug"
-              labelText="URL Slug"
-              placeholder="e.g. saffron-courtyard"
-              {...form.register('slug')}
-              invalid={Boolean(form.formState.errors.slug)}
-              invalidText={form.formState.errors.slug?.message}
-            />
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-              <TextInput
-                id="portfolio-rest-city"
-                labelText="City (optional)"
-                placeholder="Bengaluru"
-                {...form.register('city')}
-              />
-              <TextInput
-                id="portfolio-rest-country"
-                labelText="Country (optional)"
-                placeholder="India"
-                {...form.register('country')}
-              />
-            </div>
-            <TextInput
-              id="portfolio-rest-currency"
-              labelText="Currency (3-letter ISO)"
-              {...form.register('currency')}
-              invalid={Boolean(form.formState.errors.currency)}
-              invalidText={form.formState.errors.currency?.message}
-            />
-          </Stack>
-        </Form>
-      </Modal>
+        <SignedInFooter email={user.email} onSignOut={signOut} />
+      </main>
     </div>
   );
 }
