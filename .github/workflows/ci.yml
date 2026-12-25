@@ -53,14 +53,14 @@ jobs:
       - name: Run database migrations
         run: alembic upgrade head
 
-      - name: Run backend tests
-        run: pytest -v
-
       - name: Install frontend dependencies and Playwright Chromium
         working-directory: frontend
         run: |
           npm ci
           npx playwright install --with-deps chromium
+
+      - name: Run backend tests
+        run: pytest -v
 
       - name: Lint and build frontend
         working-directory: frontend
