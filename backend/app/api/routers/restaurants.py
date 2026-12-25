@@ -24,8 +24,8 @@ from backend.app.auth.dependencies import (
     AuthenticatedUser,
     RestaurantAccessContext,
     RestaurantRole,
-    get_current_user,
     get_db_session,
+    require_non_chef_user,
     require_restaurant_role,
 )
 from backend.app.db.models import (
@@ -156,7 +156,7 @@ def _build_restaurant_responses(
 @router.post("", response_model=RestaurantResponse, status_code=status.HTTP_201_CREATED)
 def create_restaurant(
     body: RestaurantCreateRequest,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(require_non_chef_user),
     session: Session = Depends(get_db_session),
 ):
     svc = MenuLifecycleService(session)
@@ -197,7 +197,7 @@ def create_restaurant(
 
 @router.get("", response_model=list[RestaurantResponse])
 def list_my_restaurants(
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(require_non_chef_user),
     session: Session = Depends(get_db_session),
 ):
     stmt = (

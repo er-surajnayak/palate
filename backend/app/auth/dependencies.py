@@ -21,9 +21,11 @@ class RestaurantRole(str, Enum):
     OWNER = "owner"
     MANAGER = "manager"
     STAFF = "staff"
+    CHEF = "chef"
 
 
 ROLE_LEVEL: dict[RestaurantRole, int] = {
+    RestaurantRole.CHEF: 0,
     RestaurantRole.STAFF: 1,
     RestaurantRole.MANAGER: 2,
     RestaurantRole.OWNER: 3,
@@ -34,6 +36,7 @@ ROLE_LEVEL: dict[RestaurantRole, int] = {
 class AuthenticatedUser:
     user_id: uuid.UUID
     email: str
+    account_role: str = "standard"
 
 
 @dataclass(frozen=True)
@@ -95,6 +98,7 @@ def get_current_user(
             full_name=claims.raw_claims.get("user_metadata", {}).get("full_name")
             if isinstance(claims.raw_claims.get("user_metadata"), dict)
             else None,
+            account_role="standard",
         )
         session.add(profile)
         session.flush()
@@ -105,7 +109,60 @@ def get_current_user(
             detail="User account is inactive.",
         )
 
-    return AuthenticatedUser(user_id=profile.id, email=profile.email)
+    return AuthenticatedUser(
+        user_id=profile.id,
+        email=profile.email,
+        account_role=profile.account_role or "standard",
+    )
+
+
+def require_non_chef_user(
+    user: AuthenticatedUser = Depends(get_current_user),
+) -> AuthenticatedUser:
+    """Block dedicated chef accounts from accessing Owner/Management endpoints."""
+    if getattr(user, "account_role", "standard") == "chef":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: kitchen chef accounts cannot access owner resources.",
+        )
+    return user
+
+
+def require_chef_user(
+    user: AuthenticatedUser = Depends(get_current_user),
+) -> AuthenticatedUser:
+    """Allow only dedicated chef accounts."""
+    if user.account_role != "chef":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: requires a dedicated chef account.",
+        )
+    return user
+
+
+def require_chef_restaurant_access(
+    restaurant_id: uuid.UUID,
+    user: AuthenticatedUser = Depends(require_chef_user),
+    session: Session = Depends(get_db_session),
+) -> RestaurantAccessContext:
+    """Verify the authenticated user is a chef assigned to the requested restaurant."""
+    membership = session.scalar(
+        select(RestaurantMembership).where(
+            RestaurantMembership.restaurant_id == restaurant_id,
+            RestaurantMembership.user_id == user.user_id,
+            RestaurantMembership.role == RestaurantRole.CHEF.value,
+        )
+    )
+    if membership is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: chef is not assigned to this restaurant.",
+        )
+    return RestaurantAccessContext(
+        user=user,
+        restaurant_id=restaurant_id,
+        role=RestaurantRole.CHEF,
+    )
 
 
 def require_restaurant_role(minimum_role: RestaurantRole):
@@ -113,7 +170,7 @@ def require_restaurant_role(minimum_role: RestaurantRole):
 
     def _dependency(
         restaurant_id: uuid.UUID,
-        user: AuthenticatedUser = Depends(get_current_user),
+        user: AuthenticatedUser = Depends(require_non_chef_user),
         session: Session = Depends(get_db_session),
     ) -> RestaurantAccessContext:
         stmt = select(RestaurantMembership).where(

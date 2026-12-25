@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.api.schemas import (
@@ -13,9 +14,10 @@ from backend.app.api.schemas import (
     SignUpRequest,
     UserProfileResponse,
 )
-from backend.app.auth.dependencies import AuthenticatedUser, get_current_user, get_db_session
+from backend.app.auth.dependencies import AuthenticatedUser, RestaurantRole, get_current_user, get_db_session
+from backend.app.auth.password_auth import verify_password
 from backend.app.auth.supabase_auth_client import AuthClientError, AuthProviderClient
-from backend.app.db.models import UserProfile
+from backend.app.db.models import Restaurant, RestaurantMembership, UserProfile
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -100,13 +102,76 @@ def auth_mode(request: Request):
     }
 
 
+@router.post("/chef-login")
+def chef_login(
+    body: LoginRequest,
+    request: Request,
+    session: Session = Depends(get_db_session),
+):
+    """Dedicated password-authenticated login for kitchen chef accounts only."""
+    norm_email = body.email.strip().lower()
+    profile = session.scalar(select(UserProfile).where(UserProfile.email == norm_email))
+    if (
+        profile is None
+        or profile.account_role != "chef"
+        or not profile.is_active
+        or not verify_password(body.password, profile.password_hash)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid chef email or password.",
+        )
+
+    issuer = getattr(request.app.state, "dev_auth_manager", None) or getattr(
+        request.app.state, "chef_auth_manager", None
+    )
+    if issuer is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Chef token issuer is not configured.",
+        )
+
+    token_data = issuer.issue_token(
+        email=profile.email,
+        full_name=profile.full_name,
+        user_id=profile.id,
+    )
+    restaurants = session.execute(
+        select(Restaurant)
+        .join(RestaurantMembership, RestaurantMembership.restaurant_id == Restaurant.id)
+        .where(
+            RestaurantMembership.user_id == profile.id,
+            RestaurantMembership.role == RestaurantRole.CHEF.value,
+            Restaurant.status == "active",
+        )
+        .order_by(Restaurant.created_at.asc())
+    ).scalars().all()
+    token_data["user"]["account_role"] = "chef"
+    token_data["restaurants"] = [
+        {"id": str(r.id), "name": r.name, "slug": r.slug} for r in restaurants
+    ]
+    return token_data
+
+
 @router.post("/dev-login")
-def dev_login(body: DevLoginRequest, request: Request):
+def dev_login(
+    body: DevLoginRequest,
+    request: Request,
+    session: Session = Depends(get_db_session),
+):
     """Development-only login endpoint (404 outside PALATE_ENV=local + PALATE_ENABLE_DEV_AUTH=true)."""
     settings = request.app.state.settings
     dev_mgr = getattr(request.app.state, "dev_auth_manager", None)
     if settings.palate_env != "local" or dev_mgr is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found.")
+    existing = session.scalar(
+        select(UserProfile).where(UserProfile.email == body.email.strip().lower())
+    )
+    if existing is not None and existing.account_role == "chef":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Chef accounts must sign in through the dedicated Chef Login.",
+        )
     return dev_mgr.issue_token(email=body.email, full_name=body.full_name)
 
 
@@ -123,4 +188,5 @@ def get_me(
         email=profile.email,
         full_name=profile.full_name,
         is_active=profile.is_active,
+        account_role=profile.account_role or "standard",
     )

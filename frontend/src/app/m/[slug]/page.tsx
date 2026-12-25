@@ -15,7 +15,12 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { apiFetch, type PublicTableResolutionResponse } from '@/lib/api-client';
+import {
+  apiFetch,
+  type OwnerOrderResponse,
+  type PublicOrderCreatePayload,
+  type PublicTableResolutionResponse,
+} from '@/lib/api-client';
 import {
   calculateUnitPriceMinor,
   formatMinorUnits,
@@ -928,6 +933,41 @@ function PublicMenuContent({
         onRemove={(key) => saveShortlist(shortlist.filter((x) => x.key !== key))}
         onClear={() => saveShortlist([])}
         onAskAboutShortlist={handleAskAboutShortlist}
+        onPlaceOrder={async ({ tableNumber: chosenTable, customerNotes, itemSpecs }) => {
+          const payload: PublicOrderCreatePayload = {
+            table_number: chosenTable,
+            menu_id: activeMenu.menu_id,
+            table_code: tableCode || undefined,
+            customer_notes: customerNotes || undefined,
+            client_request_id:
+              typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+                ? crypto.randomUUID()
+                : `ord-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+            items: shortlist.map((entry) => ({
+              item_id: entry.itemId,
+              quantity: entry.quantity,
+              variant_id: entry.variantId,
+              addon_ids: entry.addonIds,
+              combo_selections: entry.comboSelections,
+              specifications: itemSpecs[entry.key]?.trim() || undefined,
+            })),
+          };
+          const created = await apiFetch<OwnerOrderResponse>(
+            `/api/v1/public/restaurants/${slug}/orders`,
+            {
+              method: 'POST',
+              skipAuth: true,
+              body: JSON.stringify(payload),
+            }
+          );
+          saveShortlist([]);
+          return {
+            orderNumber: created.order_number,
+            tableNumber: created.table_number,
+            totalMinor: created.total_minor,
+            currency: created.currency,
+          };
+        }}
       />
     </div>
   );

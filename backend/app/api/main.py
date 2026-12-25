@@ -24,12 +24,14 @@ from backend.app.api.routers import (
     conversations,
     ingestion,
     menus,
+    orders,
     public,
     qr,
     restaurants,
     studio,
     tables,
 )
+from backend.app.services.orders import OrderEventBroker
 from backend.app.api.schemas import ErrorResponse, HealthResponse
 from backend.app.auth.dev_auth import DevAuthManager
 from backend.app.auth.jwt_verifier import SupabaseJWKSValidator, TokenVerifier
@@ -93,6 +95,7 @@ def create_app(
     app.state.chat_rate_limiter = SlidingWindowRateLimiter(
         max_requests=cfg.palate_rate_limit_chat_per_min, window_seconds=60
     )
+    app.state.order_broker = OrderEventBroker()
     app.state.intelligence_provider = intelligence_provider
 
     app.state.dev_auth_manager = None
@@ -300,6 +303,7 @@ def create_app(
     app.include_router(ingestion.router, prefix=api_v1_prefix)
     app.include_router(changesets.router, prefix=api_v1_prefix)
     app.include_router(public.router, prefix=api_v1_prefix)
+    app.include_router(orders.router, prefix=api_v1_prefix)
     app.include_router(conversations.router, prefix=api_v1_prefix)
 
     return app

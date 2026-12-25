@@ -62,10 +62,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (ready && !user) {
       router.replace('/login');
+    } else if (ready && user?.account_role === 'chef') {
+      router.replace('/chef');
     }
   }, [ready, user, router]);
 
-  if (!ready || !user) {
+  if (!ready || !user || user.account_role === 'chef') {
     return (
       <div style={{ padding: '4rem 2rem' }}>
         <SkeletonText paragraph lineCount={4} />

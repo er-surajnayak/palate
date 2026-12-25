@@ -22,6 +22,7 @@ import {
   Tile,
 } from '@carbon/react';
 import { Add, Compare, DocumentImport, Launch, Restaurant } from '@carbon/icons-react';
+import { CurrentOrdersPanel } from '@/components/CurrentOrdersPanel';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import {
@@ -284,6 +285,8 @@ export default function DashboardOverviewPage() {
               </Button>
             </div>
           </Tile>
+
+          <CurrentOrdersPanel restaurantId={restId} />
 
           <Tile>
             <h2 className="cds--type-productive-heading-02" style={{ marginBottom: '1rem' }}>

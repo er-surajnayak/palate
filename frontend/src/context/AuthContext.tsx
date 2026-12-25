@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   apiFetch,
   configureApiAuth,
+  type ChefRestaurantSummary,
   type MenuResponse,
   type RestaurantResponse,
   type UserProfileResponse,
@@ -22,6 +23,8 @@ interface AuthContextValue {
   authMode: AuthModeInfo | null;
   accessToken: string | null;
   user: UserProfileResponse | null;
+  isChef: boolean;
+  chefRestaurants: ChefRestaurantSummary[];
   restaurants: RestaurantResponse[];
   activeRestaurant: RestaurantResponse | null;
   menus: MenuResponse[];
@@ -30,6 +33,7 @@ interface AuthContextValue {
   setActiveMenuId: (id: string) => void;
   refreshWorkspaces: () => Promise<void>;
   devLogin: (email: string, fullName?: string) => Promise<void>;
+  chefLogin: (email: string, password: string) => Promise<void>;
   liveLogin: (email: string, password: string) => Promise<void>;
   liveSignUp: (email: string, password: string, fullName?: string) => Promise<void>;
   recoverPassword: (email: string) => Promise<void>;
@@ -52,6 +56,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authMode, setAuthMode] = useState<AuthModeInfo | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [user, setUser] = useState<UserProfileResponse | null>(null);
+  const [chefRestaurants, setChefRestaurants] = useState<ChefRestaurantSummary[]>([]);
   const [restaurants, setRestaurants] = useState<RestaurantResponse[]>([]);
   const [activeRestaurantId, setActiveRestaurantIdState] = useState<string | null>(null);
   const [menus, setMenus] = useState<MenuResponse[]>([]);
@@ -71,6 +76,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     setAccessToken(null);
     setUser(null);
+    setChefRestaurants([]);
     setRestaurants([]);
     setMenus([]);
     setActiveRestaurantIdState(null);
@@ -137,6 +143,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const hdrs = tokenOverride ? { Authorization: `Bearer ${tokenOverride}` } : undefined;
     const me = await apiFetch<UserProfileResponse>('/api/v1/auth/me', { headers: hdrs });
     setUser(me);
+    if (me.account_role === 'chef') {
+      const assigned = await apiFetch<ChefRestaurantSummary[]>('/api/v1/chef/restaurants', {
+        headers: hdrs,
+      });
+      setChefRestaurants(assigned);
+      setRestaurants([]);
+      setMenus([]);
+      setActiveRestaurantIdState(null);
+      setActiveMenuIdState(null);
+      return;
+    }
+    setChefRestaurants([]);
     const rests = await apiFetch<RestaurantResponse[]>('/api/v1/restaurants', { headers: hdrs });
     setRestaurants(rests);
 
@@ -236,6 +254,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await loadWorkspaces(res.access_token);
   };
 
+  const chefLogin = async (email: string, password: string) => {
+    const res = await apiFetch<{
+      access_token: string;
+      refresh_token?: string;
+      restaurants?: ChefRestaurantSummary[];
+    }>('/api/v1/auth/chef-login', {
+      method: 'POST',
+      skipAuth: true,
+      body: JSON.stringify({ email, password }),
+    });
+    sessionStorage.setItem(TOKEN_STORAGE_KEY, res.access_token);
+    if (res.refresh_token) sessionStorage.setItem(REFRESH_STORAGE_KEY, res.refresh_token);
+    setAccessToken(res.access_token);
+    await loadWorkspaces(res.access_token);
+  };
+
   const liveLogin = async (email: string, password: string) => {
     const res = await apiFetch<{ access_token: string; refresh_token?: string }>(
       '/api/v1/auth/login',
@@ -278,6 +312,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         authMode,
         accessToken,
         user,
+        isChef: user?.account_role === 'chef',
+        chefRestaurants,
         restaurants,
         activeRestaurant,
         menus,
@@ -286,6 +322,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setActiveMenuId,
         refreshWorkspaces: () => loadWorkspaces(),
         devLogin,
+        chefLogin,
         liveLogin,
         liveSignUp,
         recoverPassword,

@@ -273,6 +273,15 @@ export default function LoginPage() {
               </TabPanel>
             </TabPanels>
           </Tabs>
+          <div style={{ paddingTop: '0.75rem', borderTop: '1px solid var(--cds-border-subtle)', textAlign: 'center' }}>
+            <a
+              href="/chef/login"
+              className="cds--link"
+              style={{ fontSize: '0.875rem' }}
+            >
+              Kitchen staff? Open Chef Login →
+            </a>
+          </div>
         </Stack>
       </Tile>
     </div>
