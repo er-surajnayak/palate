@@ -24,10 +24,15 @@ test('R1 & R2: Multi-restaurant workspace, profile, bulk tables, QR cards, and a
   await page.getByRole('button', { name: /Confirm & Publish/i }).click();
   await expect(page.getByText('Menu published')).toBeVisible({ timeout: 15_000 });
 
-  // Visit Restaurant Selection page
+  // Visit Restaurant Selection page (D3 portfolio: standalone, no dashboard shell)
   await page.getByRole('link', { name: 'All Restaurants' }).click();
-  await expect(page.getByRole('heading', { name: `Saffron Courtyard ${suffix}` })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Choose a restaurant' })).toBeVisible();
+  await expect(page.getByText(`Saffron Courtyard ${suffix}`)).toBeVisible();
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r1-restaurants-selection.png') });
+
+  // Selecting the card returns to the dashboard shell
+  await page.getByRole('button', { name: new RegExp(`Saffron Courtyard ${suffix}`) }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
 
   // Visit Restaurant Profile & update description + city
   await page.getByRole('link', { name: 'Restaurant Profile' }).click();
