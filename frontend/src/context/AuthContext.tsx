@@ -12,9 +12,16 @@ import {
 import { getSupabaseClient } from '@/lib/supabase';
 
 export interface AuthModeInfo {
-  mode: 'live' | 'development';
+  // Backend has returned 'live', 'development' and (on Render) 'production';
+  // only 'development' changes UI behaviour, so tolerate any string.
+  mode: string;
   dev_auth_enabled: boolean;
   google_oauth_ready: boolean;
+}
+
+export interface SignUpResult {
+  /** True when signup returned a session immediately (email confirmation off). */
+  hasSession: boolean;
 }
 
 interface AuthContextValue {
@@ -31,7 +38,10 @@ interface AuthContextValue {
   refreshWorkspaces: () => Promise<void>;
   devLogin: (email: string, fullName?: string) => Promise<void>;
   liveLogin: (email: string, password: string) => Promise<void>;
-  liveSignUp: (email: string, password: string, fullName?: string) => Promise<void>;
+  liveSignUp: (email: string, password: string, fullName?: string) => Promise<SignUpResult>;
+  /** Error from an OAuth redirect return (e.g. Google sign-in failed/expired). */
+  authError: string | null;
+  clearAuthError: () => void;
   recoverPassword: (email: string) => Promise<void>;
   logout: () => void;
   canManageMenus: boolean;
@@ -51,6 +61,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [authMode, setAuthMode] = useState<AuthModeInfo | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [user, setUser] = useState<UserProfileResponse | null>(null);
   const [restaurants, setRestaurants] = useState<RestaurantResponse[]>([]);
   const [activeRestaurantId, setActiveRestaurantIdState] = useState<string | null>(null);
@@ -171,14 +182,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (active) setAuthMode({ mode: 'live', dev_auth_enabled: false, google_oauth_ready: false });
       }
 
+      // OAuth return (e.g. Google via Supabase): tokens or an error arrive in
+      // the URL hash. Consume them here so both /login and legacy /dashboard
+      // returns complete sign-in, then clean the hash from the URL.
+      let oauthToken: string | null = null;
+      if (typeof window !== 'undefined' && window.location.hash.length > 1) {
+        const hash = new URLSearchParams(window.location.hash.slice(1));
+        const hashError = hash.get('error_description') || hash.get('error');
+        const hashAccess = hash.get('access_token');
+        const hashRefresh = hash.get('refresh_token');
+        if (hashError || hashAccess) {
+          window.history.replaceState(
+            null,
+            '',
+            `${window.location.pathname}${window.location.search}`
+          );
+        }
+        if (hashError && active) {
+          setAuthError(
+            'Google sign-in did not complete. Please try again, or sign in with your email and password.'
+          );
+        } else if (hashAccess) {
+          sessionStorage.setItem(TOKEN_STORAGE_KEY, hashAccess);
+          if (hashRefresh) sessionStorage.setItem(REFRESH_STORAGE_KEY, hashRefresh);
+          oauthToken = hashAccess;
+        }
+      }
+
       const stored =
-        typeof window !== 'undefined' ? sessionStorage.getItem(TOKEN_STORAGE_KEY) : null;
+        oauthToken ??
+        (typeof window !== 'undefined' ? sessionStorage.getItem(TOKEN_STORAGE_KEY) : null);
       if (stored && active) {
         setAccessToken(stored);
         try {
           await loadWorkspaces(stored);
         } catch {
           logout();
+          if (oauthToken && active) {
+            setAuthError(
+              'That sign-in link had expired or was invalid. Please sign in again.'
+            );
+          }
         }
       }
       if (active) setReady(true);
@@ -251,12 +295,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await loadWorkspaces(res.access_token);
   };
 
-  const liveSignUp = async (email: string, password: string, fullName?: string) => {
-    await apiFetch('/api/v1/auth/signup', {
-      method: 'POST',
-      skipAuth: true,
-      body: JSON.stringify({ email, password, full_name: fullName }),
-    });
+  const liveSignUp = async (
+    email: string,
+    password: string,
+    fullName?: string
+  ): Promise<SignUpResult> => {
+    const res = await apiFetch<{ access_token?: string; refresh_token?: string }>(
+      '/api/v1/auth/signup',
+      {
+        method: 'POST',
+        skipAuth: true,
+        body: JSON.stringify({ email, password, full_name: fullName }),
+      }
+    );
+    // When email confirmation is disabled Supabase returns a session right
+    // away; store it so the new owner lands signed-in. Otherwise the caller
+    // routes them to Sign in to verify first.
+    if (res?.access_token) {
+      sessionStorage.setItem(TOKEN_STORAGE_KEY, res.access_token);
+      if (res.refresh_token) sessionStorage.setItem(REFRESH_STORAGE_KEY, res.refresh_token);
+      setAccessToken(res.access_token);
+      await loadWorkspaces(res.access_token);
+      return { hasSession: true };
+    }
+    return { hasSession: false };
   };
 
   const recoverPassword = async (email: string) => {
@@ -288,6 +350,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         devLogin,
         liveLogin,
         liveSignUp,
+        authError,
+        clearAuthError: () => setAuthError(null),
         recoverPassword,
         logout,
         canManageMenus: role === 'owner' || role === 'manager',

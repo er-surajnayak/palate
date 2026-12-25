@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm, type UseFormRegisterReturn } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -104,11 +104,60 @@ function SubmitButton({
   );
 }
 
-export default function LoginPage() {
+
+function GoogleMark() {
+  return (
+    <svg aria-hidden viewBox="0 0 48 48" className="h-5 w-5 shrink-0">
+      <path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/>
+      <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
+      <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
+      <path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/>
+    </svg>
+  );
+}
+
+function GoogleButton({ onClick, loading }: { onClick: () => void; loading?: boolean }) {
+  return (
+    <>
+      <div className="flex items-center gap-3" aria-hidden>
+        <span className="h-px flex-1 bg-border" />
+        <span className="text-xs font-semibold uppercase tracking-[0.14em] text-text-muted">or</span>
+        <span className="h-px flex-1 bg-border" />
+      </div>
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={loading}
+        className="inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-full border border-espresso/30 bg-surface px-6 py-3 text-sm font-semibold transition hover:bg-oat focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-espresso disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <GoogleMark />
+        {loading ? 'Redirecting to Google…' : 'Continue with Google'}
+      </button>
+    </>
+  );
+}
+
+function LoginPageInner() {
   const router = useRouter();
-  const { authMode, devLogin, liveLogin, liveSignUp, recoverPassword } = useAuth();
+  const searchParams = useSearchParams();
+  const {
+    authMode,
+    accessToken,
+    user,
+    ready,
+    authError,
+    clearAuthError,
+    devLogin,
+    liveLogin,
+    liveSignUp,
+    recoverPassword,
+  } = useAuth();
   const { notify } = useToast();
-  const [tab, setTab] = useState<Tab>('signin');
+  const requestedTab = searchParams.get('tab');
+  const [tab, setTab] = useState<Tab>(
+    requestedTab === 'register' || requestedTab === 'recover' ? requestedTab : 'signin'
+  );
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -129,10 +178,20 @@ export default function LoginPage() {
 
   const isDev = authMode?.mode === 'development';
 
+  // Already signed in (including a just-completed Google OAuth return,
+  // whose hash tokens AuthProvider consumes): go to the workspace.
+  useEffect(() => {
+    if (ready && accessToken && user) {
+      router.replace('/dashboard');
+    }
+  }, [ready, accessToken, user, router]);
+
+
   const switchTab = (next: Tab) => {
     setTab(next);
     setErrorMsg(null);
     setInfoMsg(null);
+    clearAuthError();
   };
 
   const handleDevLogin = async (values: z.infer<typeof devLoginSchema>) => {
@@ -170,8 +229,18 @@ export default function LoginPage() {
     setInfoMsg(null);
     setSubmitting(true);
     try {
-      await liveSignUp(values.email, values.password, values.fullName);
-      setInfoMsg('Registration submitted. Check your inbox to verify your email address.');
+      const result = await liveSignUp(values.email, values.password, values.fullName);
+      if (result.hasSession) {
+        notify('success', 'Account created — welcome to Palate');
+        router.push('/dashboard/restaurants');
+        return;
+      }
+      // Sign up first, then sign in: verify email, land on Sign in prefilled.
+      loginForm.setValue('email', values.email);
+      setTab('signin');
+      setInfoMsg(
+        'Account created. Check your inbox to verify your email, then sign in below.'
+      );
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? err.message : 'Registration failed.');
     } finally {
@@ -194,15 +263,34 @@ export default function LoginPage() {
   };
 
   const handleGoogleOAuth = async () => {
+    setErrorMsg(null);
+    setInfoMsg(null);
+    // Only block when the backend has actually told us Google is not ready;
+    // while auth mode is still loading, let the request decide (no
+    // "(Not Configured)" flash).
+    if (authMode && !authMode.google_oauth_ready && !isDev) {
+      setErrorMsg(
+        'Google sign-in is not available yet. Please sign in with your email and password.'
+      );
+      return;
+    }
+    setGoogleLoading(true);
     try {
-      const redirectTo = `${window.location.origin}/dashboard`;
+      // Return to /login: AuthProvider consumes the hash tokens there and
+      // this page then routes to /dashboard.
+      const redirectTo = `${window.location.origin}/login`;
       const resp = await fetch(
         `${API_BASE_URL}/api/v1/auth/google-url?redirect_to=${encodeURIComponent(redirectTo)}`
       );
+      if (!resp.ok) throw new Error(`google-url ${resp.status}`);
       const data = await resp.json();
-      if (data.url) window.location.href = data.url;
+      if (!data?.url) throw new Error('google-url missing url');
+      window.location.href = data.url;
     } catch {
-      setErrorMsg('Google OAuth is not configured in this environment.');
+      setGoogleLoading(false);
+      setErrorMsg(
+        'Google sign-in could not start. Please try again, or sign in with your email and password.'
+      );
     }
   };
 
@@ -242,7 +330,7 @@ export default function LoginPage() {
       </section>
 
       <section className="flex items-center justify-center px-5 py-10 sm:px-8">
-        <div className="w-full max-w-md">
+        <div className="w-full max-w-md md:max-w-lg">
           <Link href="/" className="inline-block leading-none">
             <span className="font-display text-4xl font-semibold">palate.</span>
             <span className="mt-1 block text-[10px] font-bold tracking-[0.22em] text-text-muted">
@@ -294,12 +382,12 @@ export default function LoginPage() {
             </div>
           )}
 
-          {errorMsg && (
+          {(errorMsg || authError) && (
             <div
               role="alert"
               className="mt-6 rounded-card border border-paprika/50 bg-paprika/10 p-4 text-sm font-medium leading-6 text-paprika-dark"
             >
-              {errorMsg}
+              {errorMsg || authError}
             </div>
           )}
           {infoMsg && (
@@ -368,14 +456,7 @@ export default function LoginPage() {
               <SubmitButton disabled={isDev} loading={submitting}>
                 {submitting ? 'Signing in…' : 'Sign in'}
               </SubmitButton>
-              <button
-                type="button"
-                disabled={!authMode?.google_oauth_ready}
-                onClick={handleGoogleOAuth}
-                className="inline-flex min-h-12 w-full items-center justify-center rounded-full border border-espresso/30 px-6 py-3 text-sm font-semibold transition hover:bg-oat focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-espresso disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Continue with Google{authMode?.google_oauth_ready ? '' : ' (Not Configured)'}
-              </button>
+              <GoogleButton onClick={handleGoogleOAuth} loading={googleLoading} />
               <p className="pt-2 text-center text-sm text-text-muted">
                 New to Palate?{' '}
                 <button
@@ -420,6 +501,7 @@ export default function LoginPage() {
               <SubmitButton disabled={isDev} loading={submitting}>
                 {submitting ? 'Creating account…' : 'Create account'}
               </SubmitButton>
+              <GoogleButton onClick={handleGoogleOAuth} loading={googleLoading} />
               <p className="pt-2 text-center text-sm text-text-muted">
                 Already have an account?{' '}
                 <button
@@ -462,5 +544,13 @@ export default function LoginPage() {
         </div>
       </section>
     </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginPageInner />
+    </Suspense>
   );
 }
