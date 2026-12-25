@@ -541,6 +541,11 @@ function LoginPageInner() {
               </p>
             </form>
           )}
+          <p className="mt-10 text-center text-xs text-text-muted">
+            <Link href="/privacy" className="font-medium hover:text-paprika">
+              Privacy Policy
+            </Link>
+          </p>
         </div>
       </section>
     </main>
