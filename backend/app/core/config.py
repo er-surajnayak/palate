@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = Field(default="", alias="GEMINI_API_KEY")
     groq_api_key: str = Field(default="", alias="GROQ_API_KEY")
     groq_model_name: str = Field(default="openai/gpt-oss-20b", alias="GROQ_MODEL_NAME")
+    groq_whisper_model: str = Field(default="whisper-large-v3", alias="GROQ_WHISPER_MODEL")
     gemini_model: str = Field(default="gemini-2.5-flash", alias="GEMINI_MODEL")
 
     database_url: str = Field(default="", alias="DATABASE_URL")

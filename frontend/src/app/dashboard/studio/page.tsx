@@ -29,7 +29,11 @@ import {
 } from '@carbon/icons-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { VoiceDictationButton } from '@/components/VoiceDictationButton';
+import {
+  VoiceDictationButton,
+  useAudioInputDevices,
+  type VoiceDictationState,
+} from '@/components/VoiceDictationButton';
 import {
   ApiError,
   apiFetch,
@@ -54,7 +58,19 @@ export default function AiMenuStudioPage() {
 
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [composer, setComposer] = useState('');
-  const [dictationLang, setDictationLang] = useState('auto');
+  const [dictationLang, setDictationLang] = useState('en');
+  const [dictationState, setDictationState] = useState<VoiceDictationState>('idle');
+  const {
+    devices: micDevices,
+    selectedDeviceId: selectedMicId,
+    setSelectedDeviceId: setSelectedMicId,
+    refreshDevices: refreshMicDevices,
+  } = useAudioInputDevices();
+  const isDictating =
+    dictationState === 'initializing' ||
+    dictationState === 'ready' ||
+    dictationState === 'recording' ||
+    dictationState === 'processing';
   const [ingestMode, setIngestMode] = useState<'merge_update' | 'create_new' | 'full_replacement'>('merge_update');
   const [busyAction, setBusyAction] = useState<'sending' | 'applying' | 'uploading' | null>(null);
 
@@ -587,13 +603,30 @@ export default function AiMenuStudioPage() {
                     labelText=""
                     aria-label="Dictation language"
                     size="sm"
+                    disabled={isDictating}
                     value={dictationLang}
                     onChange={(e) => setDictationLang(e.target.value)}
                   >
-                    <SelectItem value="auto" text="Mic: Auto" />
-                    <SelectItem value="en" text="Mic: English" />
-                    <SelectItem value="hi" text="Mic: Hindi" />
-                    <SelectItem value="kn" text="Mic: Kannada" />
+                    <SelectItem value="auto" text="Lang: Auto" />
+                    <SelectItem value="en" text="Lang: English" />
+                    <SelectItem value="hi" text="Lang: Hindi" />
+                    <SelectItem value="kn" text="Lang: Kannada" />
+                  </Select>
+                </div>
+                <div style={{ width: '11rem' }}>
+                  <Select
+                    id="studio-mic-device"
+                    labelText=""
+                    aria-label="Microphone device"
+                    size="sm"
+                    disabled={isDictating}
+                    value={selectedMicId}
+                    onChange={(e) => setSelectedMicId(e.target.value)}
+                  >
+                    <SelectItem value="" text="Mic: System Default" />
+                    {micDevices.map((d) => (
+                      <SelectItem key={d.deviceId} value={d.deviceId} text={d.label} />
+                    ))}
                   </Select>
                 </div>
               </div>
@@ -609,7 +642,7 @@ export default function AiMenuStudioPage() {
                     value={composer}
                     onChange={(e) => setComposer(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !isDictating) {
                         e.preventDefault();
                         handleSend();
                       }
@@ -618,13 +651,27 @@ export default function AiMenuStudioPage() {
                 </div>
                 <VoiceDictationButton
                   language={dictationLang}
+                  deviceId={selectedMicId || undefined}
                   disabled={busyAction !== null}
+                  onStateChange={setDictationState}
+                  onDeviceListRefresh={refreshMicDevices}
+                  onFallbackToDefault={() => {
+                    setSelectedMicId('');
+                    notify('warning', 'Microphone switched', 'Selected microphone was unavailable; using system default.');
+                  }}
+                  onDeviceMismatch={(actualLabel) => {
+                    notify(
+                      'warning',
+                      'Active microphone changed',
+                      `Browser used "${actualLabel}" instead of the selected microphone.`
+                    );
+                  }}
                   onTranscript={handleTranscript}
                   onError={(msg) => notify('error', 'Dictation error', msg)}
                 />
                 <Button
                   renderIcon={SendFilled}
-                  disabled={!composer.trim() || busyAction !== null}
+                  disabled={!composer.trim() || busyAction !== null || isDictating}
                   onClick={() => handleSend()}
                 >
                   {busyAction === 'sending' ? 'Thinking…' : 'Send'}
