@@ -12,19 +12,26 @@ const DashboardShell = dynamic(() => import('@/components/DashboardShell'), {
   ssr: false,
 });
 
-// D3: restaurant selection (frames 13/14/22) and onboarding (frames
-// 15/16/23/24) are standalone Modern Gastronomy screens with their own
-// top bar, so they bypass the Carbon AppShell and PortalProviders'
-// Carbon stylesheet (whose unlayered reset overrides Tailwind utilities,
-// as on /login). The pages handle their own unauthenticated redirect.
+// D3/D4: restaurant selection (13/14/22), onboarding (15/16/23/24), and
+// manager overview (/dashboard, 17–21/25–29) are Modern Gastronomy screens
+// that bypass the Carbon AppShell and PortalProviders' Carbon stylesheet
+// (whose unlayered reset overrides Tailwind utilities, as on /login).
+// /dashboard matches exactly so sub-routes (menu, tables, analytics, etc.)
+// keep using the Carbon DashboardShell unchanged.
 const STANDALONE_ROUTES = ['/dashboard/restaurants', '/dashboard/onboarding'];
+
+function isNonCarbonRoute(pathname: string | null): boolean {
+  if (!pathname) return false;
+  if (pathname === '/dashboard' || pathname === '/dashboard/') return true;
+  return (
+    STANDALONE_ROUTES.includes(pathname) ||
+    STANDALONE_ROUTES.some((route) => pathname.startsWith(`${route}/`))
+  );
+}
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  if (
-    STANDALONE_ROUTES.includes(pathname) ||
-    STANDALONE_ROUTES.some((route) => pathname?.startsWith(`${route}/`))
-  ) {
+  if (isNonCarbonRoute(pathname)) {
     return (
       <ToastProvider>
         <AuthProvider>{children}</AuthProvider>

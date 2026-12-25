@@ -9,7 +9,7 @@ test.beforeAll(() => {
 test('R1 & R2: Multi-restaurant workspace, profile, bulk tables, QR cards, and analytics', async ({ page }) => {
   page.on('pageerror', (err) => console.error('BROWSER_PAGEERROR:', err.message));
   const suffix = Date.now().toString(36);
-  const slugA = `palate-r1-${suffix}`;
+  const slugA = `saffron-courtyard-${suffix}`;
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/login');
@@ -35,14 +35,14 @@ test('R1 & R2: Multi-restaurant workspace, profile, bulk tables, QR cards, and a
   await expect(page).toHaveURL(/\/dashboard$/);
 
   // Visit Restaurant Profile & update description + city
-  await page.getByRole('link', { name: 'Restaurant Profile' }).click();
+  await page.goto('/dashboard/profile');
   await page.locator('#profile-desc').fill('Seasonal plates & wood-fired sourdough');
   await page.locator('#profile-city').fill('Bengaluru');
   await page.getByRole('button', { name: /Save Profile/i }).click();
   await expect(page.getByText(/Restaurant profile saved/i)).toBeVisible();
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r1-restaurant-profile.png') });
 
-  // Visit Tables & bulk create Table 01 .. Table 04
+  // Visit Tables & bulk create Table 01 .. Table 04 (3 created during onboarding)
   await page.getByRole('link', { name: 'Tables' }).click();
   await page.getByRole('button', { name: /Bulk Create Tables/i }).click();
   await page.locator('#bulk-tbl-count').fill('4');
@@ -53,9 +53,9 @@ test('R1 & R2: Multi-restaurant workspace, profile, bulk tables, QR cards, and a
   await expect(page.getByText('Table 04').first()).toBeVisible();
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r2-tables-management.png') });
 
-  // Visit QR Codes & verify table cards + copyable URL
+  // Visit QR Codes & verify table cards + copyable URL (3 onboarding + 4 bulk = 7)
   await page.getByRole('link', { name: 'QR Codes' }).click();
-  await expect(page.getByText('Active Table QR Cards (4)')).toBeVisible();
+  await expect(page.getByText('Active Table QR Cards (7)')).toBeVisible();
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r2-qr-management.png') });
 
   // Select Table 01 in dropdown, extract ?t= public_code, and visit public menu
