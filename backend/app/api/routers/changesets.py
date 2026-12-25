@@ -120,6 +120,8 @@ def approve_all(
     )
     if rec is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Change set not found.")
+    if rec.applied:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Change set has already been applied.")
     cs = MenuChangeSet.model_validate(rec.payload)
     approve_all_valid(cs)
     rec.payload = cs.model_dump(mode="json")
@@ -142,6 +144,8 @@ def approve_one(
     )
     if rec is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Change set not found.")
+    if rec.applied:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Change set has already been applied.")
     cs = MenuChangeSet.model_validate(rec.payload)
     approve_change(cs, change_id)
     rec.payload = cs.model_dump(mode="json")
@@ -164,6 +168,8 @@ def reject_one(
     )
     if rec is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Change set not found.")
+    if rec.applied:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Change set has already been applied.")
     cs = MenuChangeSet.model_validate(rec.payload)
     reject_change(cs, change_id)
     rec.payload = cs.model_dump(mode="json")
@@ -187,6 +193,8 @@ def resolve_one(
     )
     if rec is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Change set not found.")
+    if rec.applied:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Change set has already been applied.")
     cs = MenuChangeSet.model_validate(rec.payload)
     resolve_change_conflict(cs, change_id, body.action, body.selected_existing_item_id)
     rec.payload = cs.model_dump(mode="json")
@@ -203,12 +211,15 @@ def apply_one(
     session: Session = Depends(get_db_session),
 ):
     svc = MenuLifecycleService(session)
-    rev, _ = svc.apply_persisted_change_set(
-        restaurant_id=restaurant_id,
-        menu_id=menu_id,
-        change_set_record_id=change_set_id,
-        actor=access.user.email,
-    )
+    try:
+        rev, _ = svc.apply_persisted_change_set(
+            restaurant_id=restaurant_id,
+            menu_id=menu_id,
+            change_set_record_id=change_set_id,
+            actor=access.user.email,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return RevisionSummaryResponse(
         id=rev.id,
         menu_id=rev.menu_id,

@@ -30,7 +30,7 @@ import {
 } from '@/lib/api-client';
 
 export default function ChangeReviewPage() {
-  const { activeRestaurant, activeMenu, canManageMenus } = useAuth();
+  const { activeRestaurant, activeMenu, canManageMenus, refreshWorkspaces } = useAuth();
   const { notify } = useToast();
   const queryClient = useQueryClient();
 
@@ -67,6 +67,7 @@ export default function ChangeReviewPage() {
   const activeCs = list.find((c) => c.id === selectedCsId) ?? list.find((c) => !c.applied) ?? list[0] ?? null;
 
   const refreshAll = async () => {
+    await refreshWorkspaces();
     await queryClient.invalidateQueries({ queryKey: ['change-sets', restId, menuId] });
     await queryClient.invalidateQueries({ queryKey: ['menu-draft', restId, menuId] });
     await queryClient.invalidateQueries({ queryKey: ['menu-revisions', restId, menuId] });
@@ -103,6 +104,9 @@ export default function ChangeReviewPage() {
   };
 
   const changes = activeCs?.change_set.changes ?? [];
+  const approvedCount = changes.filter((c) => c.approval_status === 'approved').length;
+  const pendingCount = changes.filter((c) => c.approval_status === 'pending').length;
+  const rejectedCount = changes.filter((c) => c.approval_status === 'rejected').length;
   const unresolvedConflicts = changes.filter(
     (c) => (c.change_type === 'conflict' || c.change_type === 'ambiguous_match') && !c.resolution_action
   );
@@ -178,14 +182,25 @@ export default function ChangeReviewPage() {
                   </Button>
                   <Button
                     size="sm"
-                    disabled={unresolvedConflicts.length > 0}
+                    disabled={unresolvedConflicts.length > 0 || approvedCount === 0}
                     onClick={() => setConfirmApplyOpen(true)}
                   >
-                    Apply Approved Changes
+                    Apply Approved Changes ({approvedCount})
                   </Button>
                 </div>
               )}
             </div>
+            {!activeCs.applied && approvedCount === 0 && pendingCount > 0 && (
+              <div style={{ marginTop: '1rem' }}>
+                <InlineNotification
+                  kind="info"
+                  lowContrast
+                  hideCloseButton
+                  title="No changes approved yet"
+                  subtitle="Click 'Approve All Valid' or approve individual items below before applying."
+                />
+              </div>
+            )}
             {unresolvedConflicts.length > 0 && (
               <div style={{ marginTop: '1rem' }}>
                 <InlineNotification
@@ -273,14 +288,26 @@ export default function ChangeReviewPage() {
                       <Tag
                         size="sm"
                         type={
-                          chg.approval_status === 'approved'
+                          activeCs.applied
+                            ? chg.approval_status === 'approved'
+                              ? 'green'
+                              : chg.approval_status === 'rejected'
+                              ? 'red'
+                              : 'warm-gray'
+                            : chg.approval_status === 'approved'
                             ? 'green'
                             : chg.approval_status === 'rejected'
                             ? 'red'
                             : 'cool-gray'
                         }
                       >
-                        {chg.approval_status}
+                        {activeCs.applied
+                          ? chg.approval_status === 'approved'
+                            ? 'Applied'
+                            : chg.approval_status === 'rejected'
+                            ? 'Rejected'
+                            : 'Skipped'
+                          : chg.approval_status}
                       </Tag>
                     </StructuredListCell>
                     <StructuredListCell>
@@ -392,7 +419,8 @@ export default function ChangeReviewPage() {
           {approvedRemovals.length > 0
             ? `Warning: ${approvedRemovals.length} item(s) will be removed from the draft menu. `
             : ''}
-          Applying approved changes will create a new draft revision without altering your live published menu until you publish.
+          Apply {approvedCount} approved change(s) to draft? ({pendingCount} pending will be skipped, {rejectedCount} rejected).
+          Applying creates a new draft revision without altering your live published menu until you publish.
         </p>
       </Modal>
     </div>

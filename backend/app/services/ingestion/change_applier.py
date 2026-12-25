@@ -334,6 +334,15 @@ def apply_change_set(
             error=f"Atomic application failed; original menu preserved: {exc}",
         )
 
+    if applied_count == 0:
+        return ChangeApplicationResult(
+            success=False,
+            applied_count=0,
+            rejected_count=rejected_count,
+            skipped_count=skipped_count,
+            error="No approved changes to apply. Approve at least one change before applying.",
+        )
+
     change_set.applied = True
     change_set.applied_at = datetime.now(timezone.utc)
     change_set.applied_result_hash = new_menu.compute_content_hash()

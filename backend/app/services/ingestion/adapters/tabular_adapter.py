@@ -37,7 +37,26 @@ _FIELD_ALIASES: dict[str, set[str]] = {
     "item_name": {"item_name", "item", "dish", "dish_name", "name", "menu_item", "product", "title"},
     "category": {"category", "section", "menu_category", "group", "course"},
     "subcategory": {"subcategory", "sub_category", "sub_section", "subgroup"},
-    "price": {"price", "base_price", "rate", "cost", "amount", "mrp", "inr", "rs"},
+    "price": {
+        "price",
+        "base_price",
+        "rate",
+        "cost",
+        "amount",
+        "mrp",
+        "inr",
+        "rs",
+        "price_inr",
+        "price_rs",
+        "price_usd",
+        "unit_price",
+        "item_price",
+        "selling_price",
+        "menu_price",
+        "mrp_inr",
+        "cost_inr",
+        "rate_inr",
+    },
     "dietary_type": {"dietary_type", "dietary", "diet", "veg_nonveg", "veg", "food_type"},
     "variants": {"variants", "variant", "portion", "portions", "size", "sizes", "price_variants"},
     "addons": {"addons", "add_ons", "extras", "toppings", "surcharges"},
@@ -119,6 +138,12 @@ def _detect_columns(
         if field in suggested:
             continue
         candidates = [h for h in headers if _norm_header(h) in aliases]
+        if not candidates and field == "price":
+            candidates = [
+                h
+                for h in headers
+                if re.fullmatch(r"(?:base_)?price_(?:in_)?[a-z]{2,4}", _norm_header(h))
+            ]
         if len(candidates) == 1:
             suggested[field] = candidates[0]
             mapped_headers.add(candidates[0])

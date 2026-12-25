@@ -348,6 +348,18 @@ class MenuLifecycleService:
         if not snapshot.extraction_complete:
             raise ValueError("Cannot publish an incomplete extraction revision.")
 
+        active_item_count = sum(1 for item in snapshot.all_items() if not item.is_archived)
+        indexed_rows = self.item_index.list_for_revision(
+            restaurant_id=restaurant_id, revision_id=rev.id
+        ) if hasattr(self.item_index, "list_for_revision") else None
+        if indexed_rows is None or len([r for r in indexed_rows if not r.is_archived]) != active_item_count:
+            self.item_index.rebuild_for_revision(
+                restaurant_id=restaurant_id,
+                menu_id=menu_id,
+                revision_id=rev.id,
+                menu_snapshot=snapshot,
+            )
+
         menu.current_published_revision_id = rev.id
         self.session.flush()
 
@@ -366,7 +378,10 @@ class MenuLifecycleService:
             revision_id=rev.id,
             action="revision_published",
             actor=actor,
-            details={"revision_number": rev.revision_number},
+            details={
+                "revision_number": rev.revision_number,
+                "active_item_count": active_item_count,
+            },
         )
         return menu
 

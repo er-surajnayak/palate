@@ -114,6 +114,20 @@ export default function RevisionsAndPublishPage() {
     }
   };
 
+  const countActiveItems = (snap?: { categories?: Array<{ items?: Array<{ is_archived?: boolean }>; subcategories?: Array<{ items?: Array<{ is_archived?: boolean }> }> }> } | null): number => {
+    if (!snap?.categories) return 0;
+    let total = 0;
+    for (const cat of snap.categories) {
+      total += (cat.items ?? []).filter((i) => !i.is_archived).length;
+      for (const sub of cat.subcategories ?? []) {
+        total += (sub.items ?? []).filter((i) => !i.is_archived).length;
+      }
+    }
+    return total;
+  };
+
+  const draftItemCount = countActiveItems(draftQuery.data?.snapshot);
+  const pubItemCount = countActiveItems(pubQuery.data?.snapshot);
   const revisions = [...(revisionsQuery.data ?? [])].sort((a, b) => b.revision_number - a.revision_number);
 
   return (
@@ -151,7 +165,8 @@ export default function RevisionsAndPublishPage() {
             ) : draftQuery.data ? (
               <>
                 <p className="cds--type-body-01">
-                  Revision <strong>#{draftQuery.data.revision_number}</strong> · Status:{' '}
+                  Revision <strong>#{draftQuery.data.revision_number}</strong> ·{' '}
+                  <strong>{draftItemCount}</strong> items · Status:{' '}
                   <strong>{draftQuery.data.review_status}</strong>
                 </p>
                 {canManageMenus && (
@@ -180,7 +195,8 @@ export default function RevisionsAndPublishPage() {
               <SkeletonText lineCount={2} />
             ) : pubQuery.data ? (
               <p className="cds--type-body-01">
-                Revision <strong>#{pubQuery.data.revision_number}</strong> · Published{' '}
+                Revision <strong>#{pubQuery.data.revision_number}</strong> ·{' '}
+                <strong>{pubItemCount}</strong> items · Published{' '}
                 {new Date(pubQuery.data.created_at).toLocaleString()}
               </p>
             ) : (

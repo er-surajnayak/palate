@@ -305,6 +305,7 @@ def publish_revision(
         request=request,
         background_tasks=background_tasks,
     )
+    session.commit()
     return MenuResponse(
         id=menu.id,
         restaurant_id=menu.restaurant_id,
