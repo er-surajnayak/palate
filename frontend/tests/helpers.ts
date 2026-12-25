@@ -31,7 +31,7 @@ export async function createRestaurantAndMenu(
 
   await page.getByRole('button', { name: /New Menu/i }).click();
   await page.locator('#new-menu-name').fill(menuName);
-  await page.locator('.cds--modal').filter({ has: page.locator('#new-menu-name') }).getByRole('button', { name: /^Create$/ }).click();
+  await page.getByRole('dialog', { name: 'Create Menu' }).getByRole('button', { name: /^Create$/ }).click();
   await expect(page.locator('#new-menu-name')).toBeHidden({ timeout: 10_000 });
   await expect(page.locator('option', { hasText: menuName }).first()).toBeAttached({ timeout: 10_000 });
 }
