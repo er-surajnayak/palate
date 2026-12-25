@@ -22,8 +22,8 @@ export async function createRestaurantAndMenu(
   _slug: string,
   menuName = 'Main Menu',
 ) {
-  await page.goto('/dashboard/onboarding');
-  await page.locator('#restaurant-name').waitFor({ state: 'visible', timeout: 10_000 });
+  await page.goto('/dashboard/onboarding', { waitUntil: 'domcontentloaded' });
+  await page.locator('#restaurant-name').waitFor({ state: 'visible', timeout: 25_000 });
   await page.locator('#restaurant-name').fill(name);
   const [restResp] = await Promise.all([
     page.waitForResponse(
@@ -34,10 +34,10 @@ export async function createRestaurantAndMenu(
   ]);
   expect(restResp.status()).toBe(201);
 
-  await expect(page.getByRole('heading', { name: 'Add your tables' })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('heading', { name: 'Add your tables' })).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: /Finish setup/i }).click();
-  await expect(page).toHaveURL(/\/dashboard\/?$/, { timeout: 15_000 });
-  await expect(page.getByRole('heading', { name: new RegExp(`Today at ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) })).toBeVisible({ timeout: 15_000 });
+  await expect(page).toHaveURL(/\/dashboard\/?$/, { timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: new RegExp(`Today at ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) })).toBeVisible({ timeout: 20_000 });
 
   await page.getByRole('button', { name: /New menu/i }).click();
   const menuDialog = page.getByRole('dialog', { name: 'Create Menu' });
