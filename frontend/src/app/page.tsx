@@ -174,7 +174,10 @@ export default function HomePage() {
       <footer className="border-t border-border py-8">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 text-sm text-text-muted sm:px-8">
           <p><span className="font-display text-xl font-semibold text-espresso">palate.</span> A NayakLabs product</p>
-          <p>@nayaklabs.si</p>
+          <div className="flex items-center gap-6">
+            <Link href="/privacy" className="font-medium hover:text-paprika">Privacy</Link>
+            <p>@nayaklabs.si</p>
+          </div>
         </div>
       </footer>
     </main>
