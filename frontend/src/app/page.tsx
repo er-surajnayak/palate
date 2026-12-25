@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
+import { AddRestaurantButton, HeaderAuthActions } from "@/components/HomeAuthCtas";
 
 const steps = [
   {
@@ -57,11 +58,7 @@ export default function HomePage() {
           <a href="#about" className="hover:text-paprika">About Nayak Labs</a>
         </nav>
         <div className="flex items-center gap-3">
-          <Link href="/login" className="text-sm font-semibold hover:text-paprika">
-            Sign in
-          </Link>
-          <span className="hidden sm:inline-flex"><Button href="/login">
-            Add your restaurant</Button></span>
+          <HeaderAuthActions />
         </div>
       </header>
 
@@ -79,7 +76,7 @@ export default function HomePage() {
             places the order.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Button href="/login">Add your restaurant</Button>
+            <AddRestaurantButton />
             <Button href="#how" variant="secondary">See how it works</Button>
           </div>
         </div>
@@ -170,7 +167,7 @@ export default function HomePage() {
           Good food starts with a conversation.
         </h2>
         <div className="mt-8">
-          <Button href="/login">Add your restaurant</Button>
+          <AddRestaurantButton />
         </div>
       </section>
 

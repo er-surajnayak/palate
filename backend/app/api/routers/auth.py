@@ -91,12 +91,21 @@ def google_oauth_url(redirect_to: str, request: Request):
 
 @router.get("/mode")
 def auth_mode(request: Request):
-    settings = request.app.state.settings
     dev_mgr = getattr(request.app.state, "dev_auth_manager", None)
+    # Truthful readiness: Google must be enabled in Supabase, not merely
+    # configured with a URL + anon key. Same response shape as before.
+    client = getattr(request.app.state, "auth_client", None)
+    google_ready = False
+    checker = getattr(client, "google_provider_enabled", None)
+    if callable(checker):
+        try:
+            google_ready = bool(checker())
+        except Exception:
+            google_ready = False
     return {
         "mode": "development" if dev_mgr is not None else "live",
         "dev_auth_enabled": dev_mgr is not None,
-        "google_oauth_ready": bool(settings.supabase_url and settings.supabase_anon_key),
+        "google_oauth_ready": google_ready,
     }
 
 
