@@ -1,640 +1,331 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
+import React, { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Button,
-  InlineLoading,
-  InlineNotification,
-  Select,
-  SelectItem,
-  SkeletonText,
-  Stack,
-  Tag,
-  TextArea,
-  Tile,
-} from '@carbon/react';
-import {
-  Add,
-  Attachment,
-  Camera,
-  Checkmark,
-  Close,
-  Edit,
-  Launch,
-  Reset,
-  SendFilled,
-  TrashCan,
-} from '@carbon/icons-react';
+import { Check, Mic, Send, Sparkles, Trash2, Upload, X } from 'lucide-react';
+import { ManagerShell } from '@/components/ManagerShell';
+import { MenuSubNav } from '@/components/menu/MenuSubNav';
+import { VoiceDictationSheet } from '@/components/menu/VoiceDictationSheet';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { VoiceDictationButton } from '@/components/VoiceDictationButton';
 import {
-  ApiError,
   apiFetch,
-  type StudioApplyResponse,
+  ApiError,
   type StudioIngestResponse,
   type StudioSessionResponse,
 } from '@/lib/api-client';
 
-const SUGGESTED_PROMPTS = [
-  'Create a South Indian breakfast menu with Masala Dosa ₹90 and Idli Sambar ₹60',
-  'Increase all pizza prices by 10%',
-  'Mark all chicken dishes unavailable today',
-  'Create a breakfast combo with Idli, Vada and Filter Coffee for ₹140',
-  'Add three vegetarian starters under ₹150',
-];
-
-export default function AiMenuStudioPage() {
+function StudioContent() {
   const queryClient = useQueryClient();
-  const { activeRestaurant, activeMenu, canManageMenus, refreshWorkspaces } = useAuth();
+  const { activeRestaurant, activeMenu } = useAuth();
   const { notify } = useToast();
   const restId = activeRestaurant?.id;
+  const menuId = activeMenu?.id;
 
-  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
-  const [composer, setComposer] = useState('');
-  const [dictationLang, setDictationLang] = useState('auto');
-  const [ingestMode, setIngestMode] = useState<'merge_update' | 'create_new' | 'full_replacement'>('merge_update');
-  const [busyAction, setBusyAction] = useState<'sending' | 'applying' | 'uploading' | null>(null);
-
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [message, setMessage] = useState('');
+  const [sending, setSending] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   const sessionsQuery = useQuery({
     queryKey: ['studio-sessions', restId],
-    enabled: Boolean(restId && canManageMenus),
+    enabled: Boolean(restId),
     queryFn: ({ signal }) =>
-      apiFetch<StudioSessionResponse[]>(`/api/v1/restaurants/${restId}/studio/sessions`, { signal }),
+      apiFetch<StudioSessionResponse[]>(`/api/v1/restaurants/${restId}/studio/sessions`, {
+        signal,
+      }),
   });
 
   const sessions = useMemo(() => sessionsQuery.data ?? [], [sessionsQuery.data]);
-  const activeSession = useMemo(() => {
-    if (selectedSessionId) {
-      return sessions.find((s) => s.id === selectedSessionId) ?? sessions[0] ?? null;
-    }
-    return sessions[0] ?? null;
-  }, [sessions, selectedSessionId]);
+  const activeSession = useMemo(
+    () => sessions.find((s) => s.id === activeSessionId) ?? sessions[0] ?? null,
+    [sessions, activeSessionId]
+  );
 
-  const embeddingStatusQuery = useQuery({
-    queryKey: ['embedding-status', restId, activeMenu?.id],
-    enabled: Boolean(restId && activeMenu?.id && activeMenu?.current_published_revision_id),
-    queryFn: ({ signal }) =>
-      apiFetch<{
-        total_eligible: number;
-        valid_embeddings: number;
-        pending_jobs: number;
-      }>(`/api/v1/restaurants/${restId}/menus/${activeMenu?.id}/embedding-status`, { signal }),
-  });
-
-  const ensureSession = async (): Promise<StudioSessionResponse> => {
-    if (activeSession) return activeSession;
+  const ensureSession = async (): Promise<string> => {
+    if (activeSession) return activeSession.id;
     const created = await apiFetch<StudioSessionResponse>(
       `/api/v1/restaurants/${restId}/studio/sessions`,
       {
         method: 'POST',
-        body: JSON.stringify({ menu_id: activeMenu?.id ?? null }),
+        body: JSON.stringify({ menu_id: menuId || null, title: 'Menu Studio Session' }),
       }
     );
-    setSelectedSessionId(created.id);
-    await queryClient.invalidateQueries({ queryKey: ['studio-sessions', restId] });
-    return created;
+    setActiveSessionId(created.id);
+    await sessionsQuery.refetch();
+    return created.id;
   };
 
-  const handleCreateSession = async () => {
-    if (!restId) return;
+  const handleSend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!restId || !message.trim()) return;
+    setSending(true);
     try {
-      const created = await apiFetch<StudioSessionResponse>(
-        `/api/v1/restaurants/${restId}/studio/sessions`,
+      const sid = await ensureSession();
+      const updated = await apiFetch<StudioSessionResponse>(
+        `/api/v1/restaurants/${restId}/studio/sessions/${sid}/messages`,
         {
           method: 'POST',
-          body: JSON.stringify({ menu_id: activeMenu?.id ?? null }),
+          body: JSON.stringify({ message: message.trim(), menu_id: menuId || null }),
         }
       );
-      setSelectedSessionId(created.id);
-      await queryClient.invalidateQueries({ queryKey: ['studio-sessions', restId] });
+      setMessage('');
+      // The POST returns the full updated session (incl. pending proposal);
+      // apply it directly instead of refetching the list, which can race
+      // and briefly render the pre-message session without the proposal.
+      setActiveSessionId(updated.id);
+      queryClient.setQueryData<StudioSessionResponse[]>(['studio-sessions', restId], (old) => {
+        const list = old ?? [];
+        if (list.some((s) => s.id === updated.id)) {
+          return list.map((s) => (s.id === updated.id ? updated : s));
+        }
+        return [updated, ...list.filter((s) => s.id !== sid)];
+      });
     } catch (err) {
-      notify('error', 'Could not create Studio session', err instanceof ApiError ? err.message : undefined);
+      notify('error', 'Studio error', err instanceof ApiError ? err.message : undefined);
+    } finally {
+      setSending(false);
     }
   };
 
-  const handleArchiveSession = async (sessionId: string) => {
+  const handleApplyProposal = async () => {
+    if (!restId || !activeSession?.pending_proposal) return;
+    try {
+      await apiFetch(
+        `/api/v1/restaurants/${restId}/studio/sessions/${activeSession.id}/proposals/${activeSession.pending_proposal.proposal_id}/apply`,
+        { method: 'POST' }
+      );
+      queryClient.invalidateQueries({ queryKey: ['menu-draft', restId, menuId] });
+      await sessionsQuery.refetch();
+      notify('success', 'Changes added to draft');
+    } catch (err) {
+      notify('error', 'Apply failed', err instanceof ApiError ? err.message : undefined);
+    }
+  };
+
+  const handleRejectProposal = async () => {
+    if (!restId || !activeSession?.pending_proposal) return;
+    try {
+      await apiFetch(
+        `/api/v1/restaurants/${restId}/studio/sessions/${activeSession.id}/proposals/${activeSession.pending_proposal.proposal_id}/reject`,
+        { method: 'POST' }
+      );
+      await sessionsQuery.refetch();
+    } catch (err) {
+      notify('error', 'Could not discard proposal', err instanceof ApiError ? err.message : undefined);
+    }
+  };
+
+  const handleFileIngest = async (file: File) => {
+    if (!restId) return;
+    setUploading(true);
+    try {
+      const sid = await ensureSession();
+      const fd = new FormData();
+      fd.append('files', file);
+      if (menuId) fd.append('menu_id', menuId);
+      const res = await apiFetch<StudioIngestResponse>(
+        `/api/v1/restaurants/${restId}/studio/sessions/${sid}/ingest`,
+        { method: 'POST', isFormData: true, body: fd }
+      );
+      await sessionsQuery.refetch();
+      queryClient.invalidateQueries({ queryKey: ['menu-draft', restId, menuId] });
+      notify('success', `Extracted ${res.items_extracted} items`, 'Staged in draft for review.');
+    } catch (err) {
+      notify('error', 'Upload failed', err instanceof ApiError ? err.message : undefined);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleDeleteSession = async (sid: string) => {
     if (!restId) return;
     try {
-      await apiFetch(`/api/v1/restaurants/${restId}/studio/sessions/${sessionId}`, {
+      await apiFetch(`/api/v1/restaurants/${restId}/studio/sessions/${sid}`, {
         method: 'DELETE',
       });
-      if (selectedSessionId === sessionId) setSelectedSessionId(null);
-      await queryClient.invalidateQueries({ queryKey: ['studio-sessions', restId] });
-      notify('success', 'Studio session cleared');
+      if (activeSessionId === sid) setActiveSessionId(null);
+      await sessionsQuery.refetch();
+      notify('success', 'Session deleted');
     } catch (err) {
-      notify('error', 'Failed to reset session', err instanceof ApiError ? err.message : undefined);
+      notify('error', 'Could not delete session', err instanceof ApiError ? err.message : undefined);
     }
   };
 
-  const handleSend = async (overrideText?: string) => {
-    const text = (overrideText ?? composer).trim();
-    if (!restId || !text || busyAction) return;
-    setBusyAction('sending');
-    try {
-      const sess = await ensureSession();
-      const updated = await apiFetch<StudioSessionResponse>(
-        `/api/v1/restaurants/${restId}/studio/sessions/${sess.id}/messages`,
-        {
-          method: 'POST',
-          body: JSON.stringify({ message: text, menu_id: activeMenu?.id ?? sess.menu_id ?? null }),
-        }
-      );
-      if (!overrideText) setComposer('');
-      setSelectedSessionId(updated.id);
-      queryClient.setQueryData<StudioSessionResponse[]>(['studio-sessions', restId], (old = []) => {
-        const filtered = old.filter((s) => s.id !== updated.id);
-        return [updated, ...filtered];
-      });
-    } catch (err) {
-      notify('error', 'AI Studio request failed', err instanceof ApiError ? err.message : undefined);
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleApplyProposal = async (proposalId: string) => {
-    if (!restId || !activeSession) return;
-    setBusyAction('applying');
-    try {
-      const res = await apiFetch<StudioApplyResponse>(
-        `/api/v1/restaurants/${restId}/studio/sessions/${activeSession.id}/proposals/${proposalId}/apply`,
-        { method: 'POST' }
-      );
-      queryClient.setQueryData<StudioSessionResponse[]>(['studio-sessions', restId], (old = []) =>
-        old.map((s) => (s.id === res.session.id ? res.session : s))
-      );
-      await refreshWorkspaces();
-      queryClient.invalidateQueries({ queryKey: ['menu-draft', restId] });
-      notify('success', `Draft Revision #${res.new_revision_number} updated`);
-    } catch (err) {
-      notify('error', 'Could not apply changes', err instanceof ApiError ? err.message : undefined);
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleRejectProposal = async (proposalId: string) => {
-    if (!restId || !activeSession) return;
-    setBusyAction('applying');
-    try {
-      const updated = await apiFetch<StudioSessionResponse>(
-        `/api/v1/restaurants/${restId}/studio/sessions/${activeSession.id}/proposals/${proposalId}/reject`,
-        { method: 'POST' }
-      );
-      queryClient.setQueryData<StudioSessionResponse[]>(['studio-sessions', restId], (old = []) =>
-        old.map((s) => (s.id === updated.id ? updated : s))
-      );
-      notify('info', 'Proposal rejected; menu unchanged');
-    } catch (err) {
-      notify('error', 'Failed to reject proposal', err instanceof ApiError ? err.message : undefined);
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleFilesSelected = async (fileList: FileList | null) => {
-    if (!fileList || fileList.length === 0 || !restId) return;
-    setBusyAction('uploading');
-    try {
-      const sess = await ensureSession();
-      const formData = new FormData();
-      Array.from(fileList).forEach((f) => formData.append('files', f));
-      formData.append('mode', ingestMode);
-      if (composer.trim()) formData.append('instruction', composer.trim());
-
-      const res = await apiFetch<StudioIngestResponse>(
-        `/api/v1/restaurants/${restId}/studio/sessions/${sess.id}/ingest`,
-        { method: 'POST', isFormData: true, body: formData }
-      );
-      setComposer('');
-      queryClient.setQueryData<StudioSessionResponse[]>(['studio-sessions', restId], (old = []) => {
-        const filtered = old.filter((s) => s.id !== res.session.id);
-        return [res.session, ...filtered];
-      });
-      await refreshWorkspaces();
-      notify('success', `Processed upload (${res.items_extracted} item(s))`);
-    } catch (err) {
-      notify('error', 'File upload failed', err instanceof ApiError ? err.message : undefined);
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleTranscript = (transcript: string) => {
-    // Preserve existing typed text and NEVER auto-submit
-    setComposer((prev) => {
-      const trimmed = prev.trimEnd();
-      return trimmed ? `${trimmed} ${transcript}` : transcript;
-    });
-  };
-
-  if (!activeRestaurant) {
-    return (
-      <InlineNotification
-        kind="info"
-        lowContrast
-        hideCloseButton
-        title="No Restaurant Selected"
-        subtitle="Create or select a restaurant first."
-      />
-    );
-  }
-
-  if (!canManageMenus) {
-    return (
-      <InlineNotification
-        kind="warning"
-        lowContrast
-        hideCloseButton
-        title="Manager Role Required"
-        subtitle="Only Owners and Managers can modify menus in AI Menu Studio."
-      />
-    );
-  }
-
-  const embStat = embeddingStatusQuery.data;
-  const embLabel = !activeMenu?.current_published_revision_id
-    ? 'Draft (not published)'
-    : !embStat
-      ? 'Checking AI Search…'
-      : embStat.pending_jobs > 0
-        ? `AI Search Syncing (${embStat.valid_embeddings}/${embStat.total_eligible})`
-        : embStat.total_eligible > 0 && embStat.valid_embeddings >= embStat.total_eligible
-          ? `AI Search Ready (${embStat.valid_embeddings})`
-          : 'AI Search Recovery Pending';
+  if (!activeRestaurant) return null;
 
   return (
-    <div>
-      <div className="palate-page-header">
-        <div>
-          <h1 className="cds--type-productive-heading-04">AI Menu Studio</h1>
-          <p className="cds--type-body-compact-01" style={{ color: 'var(--cds-text-secondary)' }}>
-            Create, edit, dictate, and import menus for {activeRestaurant.name} with verified before-and-after previews.
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-          <Tag size="sm" type={embStat?.pending_jobs ? 'warm-gray' : 'teal'}>
-            {embLabel}
-          </Tag>
-          <Button as={Link} href="/dashboard/menu" kind="secondary" size="sm" renderIcon={Edit}>
-            Manual Editor
-          </Button>
-          <Button as={Link} href="/dashboard/revisions" kind="ghost" size="sm" renderIcon={Launch}>
-            Publish &amp; History
-          </Button>
-        </div>
-      </div>
-
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(220px, 260px) 1fr',
-          gap: '1rem',
-          alignItems: 'start',
-        }}
-      >
-        {/* Left Session History Panel */}
-        <Tile style={{ padding: '1rem' }}>
-          <Stack gap={3}>
-            <Button size="sm" renderIcon={Add} onClick={handleCreateSession} style={{ width: '100%' }}>
-              New Studio Chat
-            </Button>
-
-            {sessionsQuery.isLoading ? (
-              <SkeletonText paragraph lineCount={3} />
-            ) : sessions.length === 0 ? (
-              <p className="cds--type-caption-01" style={{ color: 'var(--cds-text-secondary)' }}>
-                No Studio sessions yet. Send an instruction or upload a menu file to begin.
-              </p>
-            ) : (
-              <Stack gap={2}>
-                {sessions.map((s) => {
-                  const isCurrent = activeSession?.id === s.id;
-                  return (
-                    <div
-                      key={s.id}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: '0.25rem',
-                        padding: '0.5rem',
-                        borderRadius: '4px',
-                        background: isCurrent ? 'var(--cds-layer-selected-01)' : 'transparent',
-                        border: isCurrent
-                          ? '1px solid var(--cds-border-interactive)'
-                          : '1px solid var(--cds-border-subtle)',
-                      }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setSelectedSessionId(s.id)}
-                        style={{
-                          flex: 1,
-                          textAlign: 'left',
-                          background: 'none',
-                          border: 'none',
-                          color: 'inherit',
-                          cursor: 'pointer',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                          fontSize: '0.85rem',
-                        }}
-                      >
-                        {s.title}
-                      </button>
-                      <Button
-                        size="sm"
-                        kind="ghost"
-                        hasIconOnly
-                        renderIcon={TrashCan}
-                        iconDescription="Reset session"
-                        onClick={() => handleArchiveSession(s.id)}
-                      />
-                    </div>
-                  );
-                })}
-              </Stack>
-            )}
-          </Stack>
-        </Tile>
-
-        {/* Main Studio Workspace */}
-        <Tile style={{ padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          {/* Messages */}
-          <div style={{ minHeight: '280px', maxHeight: '520px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-            {(!activeSession || (activeSession.messages ?? []).length === 0) ? (
-              <div style={{ padding: '1rem 0' }}>
-                <h2 className="cds--type-productive-heading-02" style={{ marginBottom: '0.5rem' }}>
-                  What would you like to update on {activeMenu?.name ?? 'your menu'}?
-                </h2>
-                <p className="cds--type-body-compact-01" style={{ color: 'var(--cds-text-secondary)', marginBottom: '1rem' }}>
-                  Type an instruction, dictate with your microphone, or attach a menu photo/PDF/CSV/Excel. Changes always preview before saving to your draft.
-                </p>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-                  {SUGGESTED_PROMPTS.map((p) => (
-                    <Button
-                      key={p}
-                      size="sm"
-                      kind="tertiary"
-                      onClick={() => setComposer(p)}
-                    >
-                      {p}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              (activeSession.messages ?? []).map((m, idx) => {
-                const role = String(m.role ?? 'assistant');
-                const isUser = role === 'user';
-                const isSystem = role === 'system';
-                return (
-                  <div
-                    key={idx}
-                    style={{
-                      alignSelf: isUser ? 'flex-end' : 'flex-start',
-                      maxWidth: '85%',
-                      padding: '0.75rem 1rem',
-                      borderRadius: '8px',
-                      background: isUser
-                        ? 'var(--cds-background-brand)'
-                        : isSystem
-                          ? 'var(--cds-layer-accent-01)'
-                          : 'var(--cds-layer-02)',
-                      color: isUser ? '#fff' : 'var(--cds-text-primary)',
-                      whiteSpace: 'pre-wrap',
-                    }}
-                  >
-                    <div className="cds--type-caption-01" style={{ opacity: 0.75, marginBottom: '0.25rem' }}>
-                      {isUser ? 'You' : isSystem ? 'Status' : 'AI Menu Studio'}
-                    </div>
-                    <div className="cds--type-body-compact-01">{String(m.text ?? '')}</div>
-                  </div>
-                );
-              })
-            )}
+    <div className="space-y-6">
+      <header className="space-y-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="font-display text-3xl font-medium tracking-tight text-espresso sm:text-4xl">
+              AI Menu Studio
+            </h1>
+            <p className="mt-1.5 text-sm text-text-muted">
+              Chat or dictate to build and update your menu — every change waits in draft.
+            </p>
           </div>
-
-          {/* Pending Before-and-After Proposal Card */}
-          {activeSession?.pending_proposal && (() => {
-            const prop = activeSession.pending_proposal;
-            const propId = prop.proposal_id ?? '';
-            return (
-            <Tile
-              style={{
-                padding: '1rem',
-                border: '2px solid var(--cds-border-interactive)',
-                background: 'var(--cds-layer-02)',
-              }}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setVoiceOpen(true)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-marigold px-5 text-sm font-semibold text-espresso hover:brightness-95"
             >
-              <Stack gap={3}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-                  <div>
-                    <Tag size="sm" type="blue">
-                      Pending Draft Preview (Rev #{prop.base_revision_number})
-                    </Tag>
-                    <h3 className="cds--type-productive-heading-02" style={{ marginTop: '0.25rem' }}>
-                      {prop.summary}
-                    </h3>
-                  </div>
-                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                    <Button
-                      size="sm"
-                      kind="ghost"
-                      renderIcon={Reset}
-                      disabled={busyAction !== null}
-                      onClick={() => {
-                        setComposer(prop.summary ?? '');
-                      }}
-                    >
-                      Modify
-                    </Button>
-                    <Button
-                      size="sm"
-                      kind="danger--tertiary"
-                      renderIcon={Close}
-                      disabled={busyAction !== null}
-                      onClick={() => handleRejectProposal(propId)}
-                    >
-                      Reject
-                    </Button>
-                    <Button
-                      size="sm"
-                      renderIcon={Checkmark}
-                      disabled={busyAction !== null}
-                      onClick={() => handleApplyProposal(propId)}
-                    >
-                      {busyAction === 'applying' ? 'Applying…' : 'Approve & Apply'}
-                    </Button>
-                  </div>
-                </div>
-
-                {(prop.warnings ?? []).length > 0 && (
-                  <InlineNotification
-                    kind="warning"
-                    lowContrast
-                    hideCloseButton
-                    title="Verification Notice"
-                    subtitle={(prop.warnings ?? []).join(' ')}
-                  />
-                )}
-
-                <div style={{ display: 'grid', gap: '0.5rem' }}>
-                  {(prop.diffs ?? []).map((d, idx) => (
-                    <div
-                      key={`${d.item_id}-${idx}`}
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: '1fr 1fr 1fr',
-                        gap: '0.5rem',
-                        padding: '0.5rem 0.75rem',
-                        borderRadius: '4px',
-                        border: '1px solid var(--cds-border-subtle)',
-                        fontSize: '0.82rem',
-                      }}
-                    >
-                      <div>
-                        <strong>{d.item_name}</strong>{' '}
-                        <Tag size="sm" type="cool-gray">
-                          {d.action}
-                        </Tag>
-                      </div>
-                      <div style={{ color: 'var(--cds-text-secondary)' }}>
-                        Before: {Object.keys(d.before ?? {}).length ? JSON.stringify(d.before) : '—'}
-                      </div>
-                      <div>
-                        After: <strong>{JSON.stringify(d.after)}</strong>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </Stack>
-            </Tile>
-            );
-          })()}
-
-          {/* Composer & Tools */}
-          <div style={{ borderTop: '1px solid var(--cds-border-subtle)', paddingTop: '1rem' }}>
-            <Stack gap={3}>
-              <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  multiple
-                  accept=".png,.jpg,.jpeg,.webp,.pdf,.csv,.xlsx,.json"
-                  style={{ display: 'none' }}
-                  onChange={(e) => {
-                    handleFilesSelected(e.target.files);
-                    e.target.value = '';
-                  }}
-                />
-                <input
-                  ref={cameraInputRef}
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  style={{ display: 'none' }}
-                  onChange={(e) => {
-                    handleFilesSelected(e.target.files);
-                    e.target.value = '';
-                  }}
-                />
-                <Button
-                  size="sm"
-                  kind="secondary"
-                  renderIcon={Attachment}
-                  disabled={busyAction !== null}
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  Attach Photo / PDF / CSV
-                </Button>
-                <Button
-                  size="sm"
-                  kind="tertiary"
-                  renderIcon={Camera}
-                  disabled={busyAction !== null}
-                  onClick={() => cameraInputRef.current?.click()}
-                >
-                  Camera
-                </Button>
-                <div style={{ width: '10.5rem' }}>
-                  <Select
-                    id="studio-ingest-mode"
-                    labelText=""
-                    aria-label="Upload mode"
-                    size="sm"
-                    value={ingestMode}
-                    onChange={(e) =>
-                      setIngestMode(e.target.value as 'merge_update' | 'create_new' | 'full_replacement')
-                    }
-                  >
-                    <SelectItem value="merge_update" text="Mode: Merge" />
-                    <SelectItem value="create_new" text="Mode: Create New" />
-                    <SelectItem value="full_replacement" text="Mode: Replace All" />
-                  </Select>
-                </div>
-                <div style={{ width: '8.5rem' }}>
-                  <Select
-                    id="studio-dictation-lang"
-                    labelText=""
-                    aria-label="Dictation language"
-                    size="sm"
-                    value={dictationLang}
-                    onChange={(e) => setDictationLang(e.target.value)}
-                  >
-                    <SelectItem value="auto" text="Mic: Auto" />
-                    <SelectItem value="en" text="Mic: English" />
-                    <SelectItem value="hi" text="Mic: Hindi" />
-                    <SelectItem value="kn" text="Mic: Kannada" />
-                  </Select>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-end' }}>
-                <div style={{ flex: 1 }}>
-                  <TextArea
-                    id="studio-composer"
-                    labelText="Instruction"
-                    hideLabel
-                    placeholder="Tell AI Menu Studio what to create or update (or click the microphone to dictate)…"
-                    rows={2}
-                    value={composer}
-                    onChange={(e) => setComposer(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                        e.preventDefault();
-                        handleSend();
-                      }
-                    }}
-                  />
-                </div>
-                <VoiceDictationButton
-                  language={dictationLang}
-                  disabled={busyAction !== null}
-                  onTranscript={handleTranscript}
-                  onError={(msg) => notify('error', 'Dictation error', msg)}
-                />
-                <Button
-                  renderIcon={SendFilled}
-                  disabled={!composer.trim() || busyAction !== null}
-                  onClick={() => handleSend()}
-                >
-                  {busyAction === 'sending' ? 'Thinking…' : 'Send'}
-                </Button>
-              </div>
-              {busyAction === 'uploading' && <InlineLoading description="Uploading and processing menu file…" />}
-            </Stack>
+              <Mic className="h-4 w-4" aria-hidden />
+              Add by voice
+            </button>
+            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-espresso/25 bg-surface px-4 text-sm font-semibold text-espresso hover:bg-oat">
+              <Upload className="h-4 w-4 text-text-muted" aria-hidden />
+              {uploading ? 'Uploading…' : 'Upload file'}
+              <input
+                type="file"
+                accept=".jpg,.jpeg,.png,.webp,.pdf,.csv,.xlsx,.xls,.json"
+                className="sr-only"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void handleFileIngest(file);
+                }}
+              />
+            </label>
           </div>
-        </Tile>
-      </div>
+        </div>
+        <MenuSubNav active="studio" />
+      </header>
+
+      {sessions.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          {sessions.map((s) => {
+            const isActive = activeSession?.id === s.id;
+            return (
+              <div
+                key={s.id}
+                className={`inline-flex items-center gap-1 rounded-full border pl-3.5 pr-1.5 py-1 text-xs font-semibold transition ${
+                  isActive
+                    ? 'border-espresso bg-espresso text-porcelain'
+                    : 'border-border bg-surface text-text-muted'
+                }`}
+              >
+                <button type="button" onClick={() => setActiveSessionId(s.id)}>
+                  {s.title}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Delete session ${s.title}`}
+                  onClick={() => void handleDeleteSession(s.id)}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-full opacity-75 hover:opacity-100"
+                >
+                  <Trash2 className="h-3 w-3" aria-hidden />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <section className="flex min-h-[420px] flex-col rounded-3xl border border-border bg-surface">
+        <div className="flex-1 space-y-4 overflow-y-auto p-6">
+          {(activeSession?.messages ?? []).length === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center py-12 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-marigold/25 text-espresso">
+                <Sparkles className="h-6 w-6" aria-hidden />
+              </div>
+              <p className="mt-4 font-display text-2xl text-espresso">
+                Just say it — Palate writes the menu
+              </p>
+              <p className="mt-1 max-w-sm text-xs text-text-muted">
+                Try: “Add Masala Dosa at ₹140 veg south indian, and mark Cold Coffee sold out.”
+              </p>
+            </div>
+          ) : (
+            (activeSession?.messages ?? []).map((m, idx) => (
+              <div
+                key={idx}
+                className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
+              >
+                <div
+                  className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-6 ${
+                    m.role === 'user'
+                      ? 'bg-espresso text-porcelain'
+                      : 'bg-porcelain text-espresso border border-border'
+                  }`}
+                >
+                  {String(m.content ?? '')}
+                </div>
+              </div>
+            ))
+          )}
+
+          {activeSession?.pending_proposal && (
+            <div className="rounded-2xl border border-marigold/60 bg-marigold/10 p-4">
+              <p className="text-xs font-bold uppercase tracking-[0.08em] text-espresso">
+                Proposed draft changes
+              </p>
+              <p className="mt-1 text-sm font-semibold text-espresso">
+                {activeSession.pending_proposal.summary}
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleApplyProposal}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-herb px-4 text-xs font-semibold text-white"
+                >
+                  <Check className="h-3.5 w-3.5" aria-hidden />
+                  Apply to draft
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRejectProposal}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-surface px-4 text-xs font-semibold text-text-muted hover:text-espresso"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden />
+                  Discard
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <form onSubmit={handleSend} className="flex items-center gap-2 border-t border-border p-4">
+          <input
+            type="text"
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            placeholder="Describe a dish, price change, or upload instruction…"
+            className="min-h-11 flex-1 rounded-full border border-border bg-porcelain px-5 text-sm text-espresso focus:border-marigold focus:outline-2 focus:outline-offset-1 focus:outline-marigold/40"
+          />
+          <button
+            type="submit"
+            disabled={sending || !message.trim()}
+            aria-label="Send message"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-marigold text-espresso transition hover:brightness-95 disabled:opacity-50"
+          >
+            <Send className="h-4 w-4" aria-hidden />
+          </button>
+        </form>
+      </section>
+
+      {voiceOpen && restId && (
+        <VoiceDictationSheet
+          open={voiceOpen}
+          restaurantId={restId}
+          menuId={menuId}
+          onClose={() => setVoiceOpen(false)}
+          onApplied={() => {
+            queryClient.invalidateQueries({ queryKey: ['menu-draft', restId, menuId] });
+            void sessionsQuery.refetch();
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+export default function StudioPage() {
+  return (
+    <ManagerShell>
+      <StudioContent />
+    </ManagerShell>
   );
 }
