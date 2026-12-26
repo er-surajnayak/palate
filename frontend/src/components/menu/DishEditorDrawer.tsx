@@ -63,12 +63,11 @@ export function DishEditorDrawer({
     editingItem ? String((editingItem as Record<string, unknown>).spice_level ?? 'none') : 'none'
   );
   const [allergens, setAllergens] = useState<string[]>(() => {
-    const rawAllergens = editingItem ? (editingItem as Record<string, unknown>).allergens : null;
-    return Array.isArray(rawAllergens)
-      ? rawAllergens.map((a) =>
-          typeof a === 'string' ? a : String((a as { name?: string }).name ?? '')
-        )
-      : [];
+    const declared = editingItem?.allergen_info?.declared_allergens ?? [];
+    return declared.map((a) => {
+      const match = ALLERGEN_OPTIONS.find((o) => o.toLowerCase() === a.toLowerCase());
+      return match ?? a;
+    });
   });
   const [availability, setAvailability] = useState<'available' | 'unavailable' | 'unknown'>(
     editingItem?.availability === 'unavailable'

@@ -69,8 +69,6 @@ function MenuContent() {
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [savingDish, setSavingDish] = useState(false);
 
-  const [addingCategory, setAddingCategory] = useState(false);
-  const [newCategoryName, setNewCategoryName] = useState('');
 
   const draftQuery = useQuery({
     queryKey: ['menu-draft', restId, menuId],
@@ -208,10 +206,10 @@ function MenuContent() {
           label: v.name.trim(),
           price: v.price ? Number(v.price) : 0,
         }));
-      const allergenInfo =
-        values.allergens.length > 0
-          ? { contains: values.allergens.map((a) => a.toLowerCase()), source_explicit: true }
-          : undefined;
+      const allergenInfo = {
+        status: values.allergens.length > 0 ? 'stated' : 'unknown',
+        declared_allergens: values.allergens.map((a) => a.toLowerCase()),
+      };
 
       const ops: Array<Record<string, unknown>> = [];
       if (editingItem) {
@@ -244,7 +242,7 @@ function MenuContent() {
           item_id: itemId,
           description: values.description || null,
           dietary_type: values.dietary,
-          ...(allergenInfo ? { allergen_info: allergenInfo } : {}),
+          allergen_info: allergenInfo,
         });
         ops.push({
           op_type: 'edit_variants',
@@ -270,7 +268,8 @@ function MenuContent() {
             price_variants: normalizedVariants,
             dietary_type: values.dietary,
             availability: values.availability,
-            ...(allergenInfo ? { allergen_info: allergenInfo } : {}),
+            allergen_info: allergenInfo,
+            source: { image_filename: 'manual_dashboard', page_number: 1 },
           },
         });
       }
@@ -292,25 +291,6 @@ function MenuContent() {
     }
   };
 
-  const handleCreateCategory = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!restId || !menuId || !newCategoryName.trim()) return;
-    try {
-      await apiFetch(`/api/v1/restaurants/${restId}/menus/${menuId}/operations`, {
-        method: 'POST',
-        body: JSON.stringify({
-          change_reason: `Add category ${newCategoryName.trim()}`,
-          operations: [{ op_type: 'create_category', name: newCategoryName.trim() }],
-        }),
-      });
-      setNewCategoryName('');
-      setAddingCategory(false);
-      invalidateMenu();
-      notify('success', 'Category added to draft');
-    } catch (err) {
-      notify('error', 'Could not add category', err instanceof ApiError ? err.message : undefined);
-    }
-  };
 
   if (!activeRestaurant) return null;
 
@@ -530,45 +510,7 @@ function MenuContent() {
               <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-text-muted">
                 Categories
               </p>
-              {canManageMenus && (
-                <button
-                  type="button"
-                  aria-label="Add category"
-                  onClick={() => setAddingCategory((p) => !p)}
-                  className="text-paprika hover:text-paprika-dark"
-                >
-                  <Plus className="h-4 w-4" aria-hidden />
-                </button>
-              )}
             </div>
-
-            {addingCategory && (
-              <form onSubmit={handleCreateCategory} className="mb-2 space-y-1.5 px-1">
-                <input
-                  type="text"
-                  autoFocus
-                  value={newCategoryName}
-                  onChange={(e) => setNewCategoryName(e.target.value)}
-                  placeholder="New category…"
-                  className="min-h-9 w-full rounded-lg border border-border bg-porcelain px-2.5 text-xs text-espresso"
-                />
-                <div className="flex justify-end gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setAddingCategory(false)}
-                    className="px-2 py-1 text-[11px] font-semibold text-text-muted"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="rounded-full bg-paprika px-3 py-1 text-[11px] font-semibold text-white"
-                  >
-                    Add
-                  </button>
-                </div>
-              </form>
-            )}
 
             <ul className="space-y-0.5">
               <li>
