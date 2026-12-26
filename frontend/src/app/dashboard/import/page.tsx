@@ -24,7 +24,7 @@ function ImportContent() {
   const menuId = activeMenu?.id;
 
   const [files, setFiles] = useState<File[]>([]);
-  const [mode, setMode] = useState<'new_menu' | 'append_menu' | 'replace_menu'>('new_menu');
+  const [mode, setMode] = useState<'create_new' | 'merge_update' | 'full_replacement'>('create_new');
   const [uploading, setUploading] = useState(false);
 
   const jobsQuery = useQuery({
@@ -141,12 +141,12 @@ function ImportContent() {
                 <select
                   aria-label="Import mode"
                   value={mode}
-                  onChange={(e) => setMode(e.target.value as 'new_menu' | 'append_menu' | 'replace_menu')}
+                  onChange={(e) => setMode(e.target.value as 'create_new' | 'merge_update' | 'full_replacement')}
                   className="min-h-10 rounded-xl border border-border bg-porcelain px-3 text-xs font-semibold text-espresso"
                 >
-                  <option value="new_menu">New menu draft</option>
-                  <option value="append_menu">Add to existing menu</option>
-                  <option value="replace_menu">Full replacement</option>
+                  <option value="create_new">New menu draft</option>
+                  <option value="merge_update">Add to existing menu</option>
+                  <option value="full_replacement">Full replacement</option>
                 </select>
                 <button
                   type="button"
