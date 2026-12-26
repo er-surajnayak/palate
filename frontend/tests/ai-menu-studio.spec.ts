@@ -16,7 +16,8 @@ test('R3: AI Menu Studio workspace, before/after preview, CSV upload, and voice 
   await loginDev(page);
   await createRestaurantAndMenu(page, `Studio Bistro ${suffix}`, slug, 'All Day Menu');
 
-  await page.getByRole('link', { name: 'AI Menu Studio' }).click();
+  // D4 Manager shell nav groups Studio under Menu management; go direct.
+  await page.goto('/dashboard/studio');
   await expect(page.getByRole('heading', { name: 'AI Menu Studio' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Dictate with microphone/i })).toBeVisible();
 

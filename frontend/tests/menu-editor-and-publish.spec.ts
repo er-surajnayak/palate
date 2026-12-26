@@ -17,7 +17,7 @@ test('Menu Editor full schema editing, 409 modal retention, publish, QR, theme, 
 }) => {
   page.on('pageerror', (err) => console.error('BROWSER_PAGEERROR:', err.message));
   const suffix = Date.now().toString(36);
-  const slug = `editor-${suffix}`;
+  const slug = `editor-bistro-${suffix}`; // auto-slug from onboarding name
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await loginDev(page);
