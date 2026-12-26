@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import Link from 'next/link';
+import { BoundaryLink as Link } from '@/components/BoundaryLink';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertCircle,
