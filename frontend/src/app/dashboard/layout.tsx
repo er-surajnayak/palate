@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { AuthProvider } from '@/context/AuthContext';
 import { ToastProvider } from '@/context/ToastContext';
+import { isNonCarbonRoute } from '@/lib/navigation-boundary';
 
 // Lazy so standalone routes never load the Carbon stylesheet (see
 // DashboardShell). ssr:false keeps its CSS out of the standalone bundle.
@@ -18,16 +19,6 @@ const DashboardShell = dynamic(() => import('@/components/DashboardShell'), {
 // (whose unlayered reset overrides Tailwind utilities, as on /login).
 // /dashboard matches exactly so sub-routes (menu, tables, analytics, etc.)
 // keep using the Carbon DashboardShell unchanged.
-const STANDALONE_ROUTES = ['/dashboard/restaurants', '/dashboard/onboarding'];
-
-function isNonCarbonRoute(pathname: string | null): boolean {
-  if (!pathname) return false;
-  if (pathname === '/dashboard' || pathname === '/dashboard/') return true;
-  return (
-    STANDALONE_ROUTES.includes(pathname) ||
-    STANDALONE_ROUTES.some((route) => pathname.startsWith(`${route}/`))
-  );
-}
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();

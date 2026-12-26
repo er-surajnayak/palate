@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
+import { BoundaryLink as Link } from '@/components/BoundaryLink';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   BarChart3,

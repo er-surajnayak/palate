@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { BoundaryLink as Link } from '@/components/BoundaryLink';
+import { hardNavigate } from '@/lib/navigation-boundary';
+import { usePathname } from 'next/navigation';
 import {
   Header,
   HeaderContainer,
@@ -41,7 +42,6 @@ import { usePalateTheme } from '@/context/ThemeContext';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
   const {
     ready,
     user,
@@ -61,9 +61,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (ready && !user) {
-      router.replace('/login');
+      hardNavigate('/login', { replace: true });
     }
-  }, [ready, user, router]);
+  }, [ready, user]);
 
   if (!ready || !user) {
     return (
@@ -106,7 +106,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 tooltipAlignment="end"
                 onClick={() => {
                   logout();
-                  router.push('/login');
+                  hardNavigate('/login');
                 }}
               >
                 <Logout size={20} />
