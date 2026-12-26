@@ -75,7 +75,8 @@ test('R1 & R2: Multi-restaurant workspace, profile, bulk tables, QR cards, and a
 
   // Visit Analytics & verify QR visit attributed to Table 01
   await page.goto('/dashboard/analytics');
-  await expect(page.getByText('QR Engagement Analytics')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Analytics', exact: true })).toBeVisible();
+  await expect(page.getByText(/Not orders, footfall, or revenue/)).toBeVisible();
   await expect(page.getByText('Table 01').first()).toBeVisible();
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r2-analytics-foundation.png') });
 });
