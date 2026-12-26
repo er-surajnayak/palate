@@ -92,7 +92,7 @@ function RevisionsContent() {
           `/api/v1/restaurants/${restId}/menus/${menuId}/revisions/${latestDraft.id}/review`,
           {
             method: 'POST',
-            body: JSON.stringify({ status: 'approved' }),
+            body: JSON.stringify({ allow_unresolved_ambiguities: false }),
           }
         );
       }
@@ -100,7 +100,6 @@ function RevisionsContent() {
         `/api/v1/restaurants/${restId}/menus/${menuId}/revisions/${latestDraft.id}/publish`,
         {
           method: 'POST',
-          body: JSON.stringify({ release_notes: 'Published from Menu Studio' }),
         }
       );
       setConfirmOpen(false);

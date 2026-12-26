@@ -389,6 +389,7 @@ export function VoiceDictationSheet({
         await apiFetch(`/api/v1/restaurants/${restaurantId}/menus/${menuId}/operations`, {
           method: 'POST',
           body: JSON.stringify({
+            expected_revision_number: proposal.base_revision_number || 1,
             change_reason: `Voice dictation (${acceptedChanges.length} of ${changes.length} accepted)`,
             operations: ops,
           }),

@@ -173,6 +173,7 @@ function MenuContent() {
         await apiFetch(`/api/v1/restaurants/${restId}/menus/${menuId}/operations`, {
           method: 'POST',
           body: JSON.stringify({
+            expected_revision_number: draftQuery.data?.revision_number ?? 1,
             change_reason: `Mark ${item.original_name} ${next}`,
             operations: [
               {
@@ -277,6 +278,7 @@ function MenuContent() {
       await apiFetch(`/api/v1/restaurants/${restId}/menus/${menuId}/operations`, {
         method: 'POST',
         body: JSON.stringify({
+          expected_revision_number: draftQuery.data?.revision_number ?? 1,
           change_reason: editingItem ? `Update ${values.name}` : `Add ${values.name}`,
           operations: ops,
         }),

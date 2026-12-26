@@ -63,7 +63,7 @@ function StudioContent() {
     setSending(true);
     try {
       const sid = await ensureSession();
-      await apiFetch<StudioSessionResponse>(
+      const updated = await apiFetch<StudioSessionResponse>(
         `/api/v1/restaurants/${restId}/studio/sessions/${sid}/messages`,
         {
           method: 'POST',
@@ -71,7 +71,17 @@ function StudioContent() {
         }
       );
       setMessage('');
-      await sessionsQuery.refetch();
+      setActiveSessionId(updated.id);
+      queryClient.setQueryData<StudioSessionResponse[]>(
+        ['studio-sessions', restId],
+        (prev) => {
+          const list = prev ?? [];
+          const exists = list.some((s) => s.id === updated.id || s.id === sid);
+          return exists
+            ? list.map((s) => (s.id === updated.id || s.id === sid ? updated : s))
+            : [updated, ...list];
+        }
+      );
     } catch (err) {
       notify('error', 'Studio error', err instanceof ApiError ? err.message : undefined);
     } finally {
