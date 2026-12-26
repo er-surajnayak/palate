@@ -24,6 +24,11 @@ const NON_CARBON_DASHBOARD_ROUTES = [
   '/dashboard/onboarding',
   '/dashboard/tables',
   '/dashboard/qr',
+  '/dashboard/menu',
+  '/dashboard/studio',
+  '/dashboard/import',
+  '/dashboard/review',
+  '/dashboard/revisions',
 ];
 
 // Redesigned routes outside the dashboard.

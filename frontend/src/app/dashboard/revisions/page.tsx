@@ -2,41 +2,27 @@
 
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Button,
-  Checkbox,
-  Modal,
-  SkeletonText,
-  Stack,
-  StructuredListBody,
-  StructuredListCell,
-  StructuredListHead,
-  StructuredListRow,
-  StructuredListWrapper,
-  Tag,
-  Tile,
-} from '@carbon/react';
-import { CheckmarkOutline, Launch, Reset } from '@carbon/icons-react';
+import { CheckCircle2, RotateCcw, Rocket } from 'lucide-react';
+import { ManagerShell } from '@/components/ManagerShell';
+import { MenuSubNav } from '@/components/menu/MenuSubNav';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import {
   apiFetch,
   ApiError,
-  type RevisionDetailResponse,
   type RevisionSummaryResponse,
 } from '@/lib/api-client';
 
-export default function RevisionsAndPublishPage() {
-  const { activeRestaurant, activeMenu, canManageMenus, refreshWorkspaces } = useAuth();
-  const { notify } = useToast();
+function RevisionsContent() {
   const queryClient = useQueryClient();
-
-  const [allowUnresolved, setAllowUnresolved] = useState(true);
-  const [publishModalRev, setPublishModalRev] = useState<RevisionSummaryResponse | null>(null);
-  const [rollbackTarget, setRollbackTarget] = useState<RevisionSummaryResponse | null>(null);
-
+  const { activeRestaurant, activeMenu, refreshWorkspaces } = useAuth();
+  const { notify } = useToast();
   const restId = activeRestaurant?.id;
   const menuId = activeMenu?.id;
+
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [rollingBackId, setRollingBackId] = useState<string | null>(null);
 
   const revisionsQuery = useQuery({
     queryKey: ['menu-revisions', restId, menuId],
@@ -48,244 +34,185 @@ export default function RevisionsAndPublishPage() {
       ),
   });
 
-  const draftQuery = useQuery({
-    queryKey: ['menu-draft', restId, menuId],
-    enabled: Boolean(restId && menuId && activeMenu?.current_draft_revision_id),
-    queryFn: ({ signal }) =>
-      apiFetch<RevisionDetailResponse>(`/api/v1/restaurants/${restId}/menus/${menuId}/draft`, {
-        signal,
-      }),
-  });
+  const revisions = revisionsQuery.data ?? [];
+  const latestDraft = revisions.find((r) => r.id === activeMenu?.current_draft_revision_id) ?? revisions[0];
 
-  const pubQuery = useQuery({
-    queryKey: ['menu-published', restId, menuId],
-    enabled: Boolean(restId && menuId && activeMenu?.current_published_revision_id),
-    queryFn: ({ signal }) =>
-      apiFetch<RevisionDetailResponse>(`/api/v1/restaurants/${restId}/menus/${menuId}/published`, {
-        signal,
-      }),
-  });
-
-  const refreshAll = async () => {
-    await refreshWorkspaces();
-    await queryClient.invalidateQueries({ queryKey: ['menu-revisions', restId, menuId] });
-    await queryClient.invalidateQueries({ queryKey: ['menu-draft', restId, menuId] });
-    await queryClient.invalidateQueries({ queryKey: ['menu-published', restId, menuId] });
-  };
-
-  const handleReviewAndPublish = async (rev: RevisionSummaryResponse) => {
-    if (!restId || !menuId) return;
+  const handlePublish = async () => {
+    if (!restId || !menuId || !latestDraft) return;
+    setPublishing(true);
     try {
-      let targetRevId = rev.id;
-      if (rev.review_status !== 'reviewed') {
-        const reviewed = await apiFetch<RevisionSummaryResponse>(
-          `/api/v1/restaurants/${restId}/menus/${menuId}/revisions/${rev.id}/review`,
+      if (latestDraft.review_status !== 'approved') {
+        await apiFetch(
+          `/api/v1/restaurants/${restId}/menus/${menuId}/revisions/${latestDraft.id}/review`,
           {
             method: 'POST',
-            body: JSON.stringify({ allow_unresolved_ambiguities: allowUnresolved }),
+            body: JSON.stringify({ status: 'approved' }),
           }
         );
-        targetRevId = reviewed.id;
       }
       await apiFetch(
-        `/api/v1/restaurants/${restId}/menus/${menuId}/revisions/${targetRevId}/publish`,
-        { method: 'POST' }
+        `/api/v1/restaurants/${restId}/menus/${menuId}/revisions/${latestDraft.id}/publish`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ release_notes: 'Published from Menu Studio' }),
+        }
       );
-      setPublishModalRev(null);
-      await refreshAll();
-      notify('success', 'Menu published', 'Customers now see the newly published revision.');
+      setConfirmOpen(false);
+      await refreshWorkspaces();
+      queryClient.invalidateQueries({ queryKey: ['menu-revisions', restId, menuId] });
+      notify('success', 'Menu published', 'Guests now see the latest version.');
     } catch (err) {
-      notify('error', 'Publication failed', err instanceof ApiError ? err.message : undefined);
+      notify('error', 'Publish failed', err instanceof ApiError ? err.message : undefined);
+    } finally {
+      setPublishing(false);
     }
   };
 
-  const handleRollback = async (rev: RevisionSummaryResponse) => {
+  const handleRollback = async (revisionId: string) => {
     if (!restId || !menuId) return;
+    setRollingBackId(revisionId);
     try {
       await apiFetch(`/api/v1/restaurants/${restId}/menus/${menuId}/rollback`, {
         method: 'POST',
-        body: JSON.stringify({ target_revision_id: rev.id, publish: true }),
+        body: JSON.stringify({ target_revision_id: revisionId }),
       });
-      setRollbackTarget(null);
-      await refreshAll();
-      notify('success', `Rolled back to Revision ${rev.revision_number}`);
+      await refreshWorkspaces();
+      queryClient.invalidateQueries({ queryKey: ['menu-revisions', restId, menuId] });
+      queryClient.invalidateQueries({ queryKey: ['menu-draft', restId, menuId] });
+      notify('success', 'Menu rolled back');
     } catch (err) {
       notify('error', 'Rollback failed', err instanceof ApiError ? err.message : undefined);
+    } finally {
+      setRollingBackId(null);
     }
   };
 
-  const revisions = [...(revisionsQuery.data ?? [])].sort((a, b) => b.revision_number - a.revision_number);
+  if (!activeRestaurant) return null;
 
   return (
-    <div>
-      <div className="palate-page-header">
-        <div>
-          <h1 className="cds--type-productive-heading-04">Publication &amp; Version History</h1>
-          <p className="cds--type-body-compact-01" style={{ color: 'var(--cds-text-secondary)' }}>
-            Customers continue seeing the current published revision until a new revision is approved and published.
+    <div className="space-y-6">
+      <header className="space-y-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="font-display text-3xl font-medium tracking-tight text-espresso sm:text-4xl">
+              Publish &amp; History
+            </h1>
+            <p className="mt-1.5 text-sm text-text-muted">
+              Review versions, publish drafts live, or roll back safely any time.
+            </p>
+          </div>
+          {latestDraft && (
+            <button
+              type="button"
+              onClick={() => setConfirmOpen(true)}
+              className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-herb px-5 text-sm font-semibold text-white transition hover:brightness-110"
+            >
+              <Rocket className="h-4 w-4" aria-hidden />
+              Approve &amp; Publish Draft
+            </button>
+          )}
+        </div>
+        <MenuSubNav active="revisions" />
+      </header>
+
+      {revisions.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-border bg-surface px-6 py-14 text-center">
+          <p className="font-display text-2xl text-espresso">No versions yet</p>
+          <p className="mt-1.5 text-sm text-text-muted">
+            Import or add dishes to create your first menu revision.
           </p>
         </div>
-        {activeRestaurant && (
-          <Button
-            as="a"
-            href={`/m/${activeRestaurant.slug}`}
-            target="_blank"
-            kind="tertiary"
-            size="sm"
-            renderIcon={Launch}
-          >
-            Preview Live Customer Menu
-          </Button>
-        )}
-      </div>
+      ) : (
+        <div className="space-y-3">
+          {revisions.map((rev) => {
+            const isPublished = rev.id === activeMenu?.current_published_revision_id;
+            const isDraft = rev.id === activeMenu?.current_draft_revision_id;
 
-      <div className="palate-two-col" style={{ marginBottom: '1.5rem' }}>
-        <Tile>
-          <Stack gap={3}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h2 className="cds--type-productive-heading-02">Current Draft</h2>
-              <Tag type="blue">DRAFT</Tag>
-            </div>
-            {draftQuery.isLoading ? (
-              <SkeletonText lineCount={2} />
-            ) : draftQuery.data ? (
-              <>
-                <p className="cds--type-body-01">
-                  Revision <strong>#{draftQuery.data.revision_number}</strong> · Status:{' '}
-                  <strong>{draftQuery.data.review_status}</strong>
-                </p>
-                {canManageMenus && (
-                  <Button
-                    size="sm"
-                    renderIcon={CheckmarkOutline}
-                    onClick={() => setPublishModalRev(draftQuery.data!)}
+            return (
+              <article
+                key={rev.id}
+                className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-5 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-display text-lg font-medium text-espresso">
+                      Revision {rev.revision_number}
+                    </span>
+                    {isPublished && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-herb/15 px-2.5 py-0.5 text-[11px] font-semibold text-herb">
+                        <CheckCircle2 className="h-3 w-3" aria-hidden />
+                        Published
+                      </span>
+                    )}
+                    {isDraft && !isPublished && (
+                      <span className="rounded-full bg-oat px-2.5 py-0.5 text-[11px] font-semibold text-espresso">
+                        Draft
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-text-muted">
+                    {rev.change_reason || 'Menu update'} · {new Date(rev.created_at).toLocaleString()}
+                  </p>
+                </div>
+
+                {!isPublished && (
+                  <button
+                    type="button"
+                    disabled={rollingBackId === rev.id}
+                    onClick={() => handleRollback(rev.id)}
+                    className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-porcelain px-4 text-xs font-semibold text-espresso hover:bg-oat disabled:opacity-50"
                   >
-                    Approve &amp; Publish Draft
-                  </Button>
+                    <RotateCcw className="h-3.5 w-3.5 text-text-muted" aria-hidden />
+                    {rollingBackId === rev.id ? 'Restoring…' : 'Restore'}
+                  </button>
                 )}
-              </>
-            ) : (
-              <p className="cds--type-body-01">No draft revision yet.</p>
-            )}
-          </Stack>
-        </Tile>
+              </article>
+            );
+          })}
+        </div>
+      )}
 
-        <Tile>
-          <Stack gap={3}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h2 className="cds--type-productive-heading-02">Live Published Menu</h2>
-              <Tag type="green">LIVE</Tag>
+      {confirmOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm publish"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-espresso/45 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-sm rounded-3xl border border-border bg-surface p-6 shadow-xl">
+            <h2 className="font-display text-2xl font-medium text-espresso">Publish menu?</h2>
+            <p className="mt-2 text-sm text-text-muted">
+              Revision {latestDraft?.revision_number} will become live immediately on all guest QR
+              menus.
+            </p>
+            <div className="mt-6 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmOpen(false)}
+                className="inline-flex min-h-10 items-center rounded-full px-4 text-sm font-semibold text-text-muted hover:bg-oat"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={publishing}
+                onClick={handlePublish}
+                className="inline-flex min-h-10 items-center rounded-full bg-herb px-5 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-50"
+              >
+                {publishing ? 'Publishing…' : 'Confirm & Publish'}
+              </button>
             </div>
-            {pubQuery.isLoading ? (
-              <SkeletonText lineCount={2} />
-            ) : pubQuery.data ? (
-              <p className="cds--type-body-01">
-                Revision <strong>#{pubQuery.data.revision_number}</strong> · Published{' '}
-                {new Date(pubQuery.data.created_at).toLocaleString()}
-              </p>
-            ) : (
-              <p className="cds--type-body-01" style={{ color: 'var(--cds-text-secondary)' }}>
-                Not published yet. Approve and publish a draft to make it visible to customers.
-              </p>
-            )}
-          </Stack>
-        </Tile>
-      </div>
-
-      <Tile>
-        <h2 className="cds--type-productive-heading-02" style={{ marginBottom: '1rem' }}>
-          Revision Timeline
-        </h2>
-        {revisionsQuery.isLoading ? (
-          <SkeletonText paragraph lineCount={4} />
-        ) : (
-          <StructuredListWrapper isCondensed>
-            <StructuredListHead>
-              <StructuredListRow head>
-                <StructuredListCell head>Rev</StructuredListCell>
-                <StructuredListCell head>Status</StructuredListCell>
-                <StructuredListCell head>Reason</StructuredListCell>
-                <StructuredListCell head>Created</StructuredListCell>
-                <StructuredListCell head>Actions</StructuredListCell>
-              </StructuredListRow>
-            </StructuredListHead>
-            <StructuredListBody>
-              {revisions.map((rev) => {
-                const isLive = rev.id === activeMenu?.current_published_revision_id;
-                const isDraft = rev.id === activeMenu?.current_draft_revision_id;
-                return (
-                  <StructuredListRow key={rev.id}>
-                    <StructuredListCell>
-                      <strong>#{rev.revision_number}</strong>{' '}
-                      {isLive && <Tag size="sm" type="green">LIVE</Tag>}{' '}
-                      {isDraft && <Tag size="sm" type="blue">DRAFT</Tag>}
-                    </StructuredListCell>
-                    <StructuredListCell>{rev.review_status}</StructuredListCell>
-                    <StructuredListCell>{rev.change_reason ?? '—'}</StructuredListCell>
-                    <StructuredListCell>{new Date(rev.created_at).toLocaleString()}</StructuredListCell>
-                    <StructuredListCell>
-                      {canManageMenus && !isLive && (
-                        <div style={{ display: 'flex', gap: '0.5rem' }}>
-                          <Button size="sm" kind="ghost" onClick={() => setPublishModalRev(rev)}>
-                            Publish
-                          </Button>
-                          {rev.review_status === 'reviewed' && (
-                            <Button
-                              size="sm"
-                              kind="danger--ghost"
-                              renderIcon={Reset}
-                              onClick={() => setRollbackTarget(rev)}
-                            >
-                              Rollback Here
-                            </Button>
-                          )}
-                        </div>
-                      )}
-                    </StructuredListCell>
-                  </StructuredListRow>
-                );
-              })}
-            </StructuredListBody>
-          </StructuredListWrapper>
-        )}
-      </Tile>
-
-      <Modal
-        open={Boolean(publishModalRev)}
-        modalHeading={`Publish Revision #${publishModalRev?.revision_number ?? ''}`}
-        primaryButtonText="Confirm & Publish"
-        secondaryButtonText="Cancel"
-        onRequestClose={() => setPublishModalRev(null)}
-        onRequestSubmit={() => publishModalRev && handleReviewAndPublish(publishModalRev)}
-      >
-        <Stack gap={4}>
-          <p>
-            Publishing will atomically update your live customer menu and QR code destination.
-          </p>
-          {publishModalRev?.review_status !== 'reviewed' && (
-            <Checkbox
-              id="allow-unresolved-check"
-              labelText="Acknowledge unverified allergen/ambiguity flags for simulated/internal preview"
-              checked={allowUnresolved}
-              onChange={(_e, { checked }) => setAllowUnresolved(checked)}
-            />
-          )}
-        </Stack>
-      </Modal>
-
-      <Modal
-        open={Boolean(rollbackTarget)}
-        modalHeading={`Roll back to Revision #${rollbackTarget?.revision_number ?? ''}`}
-        primaryButtonText="Confirm Rollback"
-        secondaryButtonText="Cancel"
-        danger
-        onRequestClose={() => setRollbackTarget(null)}
-        onRequestSubmit={() => rollbackTarget && handleRollback(rollbackTarget)}
-      >
-        <p>
-          Rollback creates a new auditable revision from Revision #{rollbackTarget?.revision_number} without deleting any history, and immediately updates the live menu.
-        </p>
-      </Modal>
+          </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+export default function RevisionsPage() {
+  return (
+    <ManagerShell>
+      <RevisionsContent />
+    </ManagerShell>
   );
 }
