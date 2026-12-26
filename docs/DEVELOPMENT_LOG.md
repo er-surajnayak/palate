@@ -1048,3 +1048,24 @@ No commit, push or cloud deployment was made.
 - Filters keep the published menu taxonomy (`veg`, `non_veg`, `egg`, `vegan`, `jain`, `unknown`), existing price caps and availability; allergen exclusion shows only dishes with known safe declarations when active. Spice filter is described as unavailable until a verified structured spice field exists. Ask Palate still validates recommendations against the live published menu and uses existing conversation endpoints; optional browser speech recognition only fills the composer.
 - Verified `tsc --noEmit`, ESLint, production build, and 3/3 targeted Playwright E2E: Ask Palate stream/retry/offline, customer QR/PWA/variants/add-ons/shortlist/offline, and D8 responsive/filter/sheet checks. Screenshots inspected at 390 and 768 in ignored `frontend/test-results/d8-screenshots/`; no horizontal overflow.
 - Data gaps: public menu dishes have no image URL, preparation-time, or structured spice level. Price variants retain their preparation labels, but there is no separate guest preparation-time field. Guest voice is browser-dependent; there is no guest voice API contract. No checkout/order backend exists; shortlist asks guests to show it to staff. Hosted staging and live Supabase were not exercised. Acceptance: local gates passed, pending PR review/merge.
+
+## 2026-12-26 — D7 Menu Studio + voice menu creation + blocker fixes (branch feat/d7-menu-studio-voice)
+- Rebuilt all 5 menu management routes inside `ManagerShell` in Modern Gastronomy (Fraunces + Manrope, Porcelain/Espresso/Paprika/Oat/Herb, marigold strictly for Voice & AI surfaces, Lucide icons only, zero `@carbon/*` imports): `/dashboard/menu`, `/dashboard/studio`, `/dashboard/import`, `/dashboard/review`, `/dashboard/revisions`, plus `MenuSubNav`, `VoiceDictationSheet`, and `DishEditorDrawer`.
+- **Merged `origin/main` (`67d050d`)** cleanly into `feat/d7-menu-studio-voice` (no force-push), preserving all D5 + D6 + D7 entries in `frontend/src/lib/navigation-boundary.ts`.
+- **Blocker 1 — Real Voice partial apply + capture fixes (`VoiceDictationSheet.tsx`):**
+  - If all parsed changes are accepted & unedited → calls `POST .../proposals/{id}/apply`.
+  - If any change is rejected or edited → submits ONLY the accepted/edited `ManualUpdateOp` entries to `POST /api/v1/restaurants/{id}/menus/{menuId}/operations` and rejects the superseded full server proposal.
+  - Enabled `Stop & review` while recording (stops `MediaRecorder` → transcribes → parses).
+  - Guarded `Say more` with `lastParsedTranscriptRef` so returning without new speech does not trigger a duplicate re-parse; rejects previous unapplied proposal before re-parsing.
+  - Removed fake-success fallback when `!sessionId || !proposal` (shows honest error instead).
+- **Blocker 2 — Real `ManualUpdateOp` persistence (`menu/page.tsx`, `DishEditorDrawer.tsx`):**
+  - Replaced invalid flat `update_item` / `create_item` payloads with exact discriminated `ManualUpdateOp` operations (`create_item`, `rename_item`, `update_price`, `move_category`, `change_availability`, `update_item_details` incl. `allergen_info`, and `edit_variants`).
+  - Explicitly flagged `spice_level` as a backend schema gap (disabled chips + note) instead of silently dropping it.
+- **Blocker 3 — Restored parity:**
+  - `studio/page.tsx`: session switcher chips + `DELETE /studio/sessions/{id}`.
+  - `review/page.tsx`: conflict resolution (`select_existing`, `create_distinct`) via `POST .../changes/{change_id}/resolve`.
+  - `revisions/page.tsx`: published-revision fetch (`GET .../published`) + AI search index / embedding-sync status card and sync button (`GET .../embedding-status`, `POST .../embedding-sync`).
+- **Blocker 4 — Updated E2E specs** (`ai-menu-studio.spec.ts`, `menu-editor-and-publish.spec.ts`, `ingestion-and-review.spec.ts`, `carbon-boundary-navigation.spec.ts`) to match the new UI without weakening coverage.
+- **Verified:** `npx tsc --noEmit`, `npx eslint src tests`, and `npm run build` pass (21 routes). No backend schema or migration changes.
+- **Unverified:** live `MediaRecorder` + Groq Whisper audio transcription against hosted backend remains untested in headless Playwright. Local Amplify test artifacts excluded.
+- **Status:** PR #14 updated (do not merge — Tara re-verifies).

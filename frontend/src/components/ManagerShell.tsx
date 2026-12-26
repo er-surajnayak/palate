@@ -30,7 +30,18 @@ interface NavItem {
 
 const ACTIVE_NAV_ITEMS: NavItem[] = [
   { label: 'Overview', href: '/dashboard', icon: LayoutDashboard, matchExact: true },
-  { label: 'Menu management', href: '/dashboard/menu', icon: UtensilsCrossed },
+  {
+    label: 'Menu management',
+    href: '/dashboard/menu',
+    icon: UtensilsCrossed,
+    matchPrefixes: [
+      '/dashboard/menu',
+      '/dashboard/studio',
+      '/dashboard/import',
+      '/dashboard/review',
+      '/dashboard/revisions',
+    ],
+  },
   {
     label: 'Tables & QR',
     href: '/dashboard/tables',

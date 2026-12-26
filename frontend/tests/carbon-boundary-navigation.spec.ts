@@ -21,8 +21,12 @@ test('Back from a Carbon route returns to an intact Manager overview', async ({ 
     page.getByRole('heading', { name: new RegExp(`Today at Boundary Bistro ${suffix}`) }),
   ).toBeVisible({ timeout: 20_000 });
 
-  // Cross into a Carbon route via the Manager shell nav.
-  await page.getByRole('link', { name: /Menu management/i }).click();
+  // Cross through redesigned Manager shell routes (D5+D6+D7 all zero-Carbon).
+  await page.getByRole('link', { name: /^Menu management$/i }).click();
+  await expect(page).toHaveURL(/\/dashboard\/menu/);
+  await page.getByRole('link', { name: /^Analytics$/i }).click();
+  await expect(page).toHaveURL(/\/dashboard\/analytics/);
+  await page.goBack();
   await expect(page).toHaveURL(/\/dashboard\/menu/);
 
   // Browser Back must restore the redesigned overview unpolluted.
