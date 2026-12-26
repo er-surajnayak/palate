@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Mic, Send, Sparkles, Upload, X } from 'lucide-react';
+import { Check, Mic, Send, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import { ManagerShell } from '@/components/ManagerShell';
 import { MenuSubNav } from '@/components/menu/MenuSubNav';
 import { VoiceDictationSheet } from '@/components/menu/VoiceDictationSheet';
@@ -129,6 +129,20 @@ function StudioContent() {
     }
   };
 
+  const handleDeleteSession = async (sid: string) => {
+    if (!restId) return;
+    try {
+      await apiFetch(`/api/v1/restaurants/${restId}/studio/sessions/${sid}`, {
+        method: 'DELETE',
+      });
+      if (activeSessionId === sid) setActiveSessionId(null);
+      await sessionsQuery.refetch();
+      notify('success', 'Session deleted');
+    } catch (err) {
+      notify('error', 'Could not delete session', err instanceof ApiError ? err.message : undefined);
+    }
+  };
+
   if (!activeRestaurant) return null;
 
   return (
@@ -169,6 +183,36 @@ function StudioContent() {
         </div>
         <MenuSubNav active="studio" />
       </header>
+
+      {sessions.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          {sessions.map((s) => {
+            const isActive = activeSession?.id === s.id;
+            return (
+              <div
+                key={s.id}
+                className={`inline-flex items-center gap-1 rounded-full border pl-3.5 pr-1.5 py-1 text-xs font-semibold transition ${
+                  isActive
+                    ? 'border-espresso bg-espresso text-porcelain'
+                    : 'border-border bg-surface text-text-muted'
+                }`}
+              >
+                <button type="button" onClick={() => setActiveSessionId(s.id)}>
+                  {s.title}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Delete session ${s.title}`}
+                  onClick={() => void handleDeleteSession(s.id)}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-full opacity-75 hover:opacity-100"
+                >
+                  <Trash2 className="h-3 w-3" aria-hidden />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       <section className="flex min-h-[420px] flex-col rounded-3xl border border-border bg-surface">
         <div className="flex-1 space-y-4 overflow-y-auto p-6">

@@ -1037,3 +1037,30 @@ No commit, push or cloud deployment was made.
 - Unverified / notes: full-stack Playwright E2E against live FastAPI + PostgreSQL runs in CI on the PR (not run locally). Local untracked Amplify test files (`frontend/amplify.jsonc`, `frontend/.gitignore`, `frontend/package*.json`) were excluded from this branch/PR.
 - Status: PR opened on `feat/d5-tables-qr` (do not merge — Tara verifies and merges).
 
+## 2026-12-26 — D6 Analytics + Settings/Profile redesign (branch feat/d6-analytics-settings)
+- Changed: `frontend/src/app/dashboard/analytics/page.tsx`, `settings/page.tsx`, `profile/page.tsx`, new `frontend/src/components/RestaurantProfileForm.tsx`, D6-only entries in `frontend/src/lib/navigation-boundary.ts`, `frontend/tests/d6-analytics-settings.spec.ts`, and the analytics assertion in `frontend/tests/workspace-tables-qr.spec.ts`. No backend, schema, dependency, or infrastructure changes.
+- Analytics: ManagerShell, 7/30/90 day selection, four real summary KPIs, daily engagement bars from `daily_series`, per-table breakdown from `table_breakdown`, always-visible privacy banner, honest empty/error/loading states. Active table denominator uses the existing restaurant `table_count`.
+- Settings/Profile: `/dashboard/profile` is the full restaurant-profile form and remains the D4 checklist target. `/dashboard/settings` now also includes that form plus the existing name/currency/timezone save and owner-only memberships list. All existing profile fields, PATCH payload trimming, logo/cover drag/drop, POST and DELETE endpoints, owner/manager permissions, and refresh/toast behavior remain. The API has no locality field; the existing `address` field is labeled “Street address / locality.”
+- Verification: `./node_modules/.bin/tsc --noEmit`, `npm run lint`, and `npm run build` passed. Final Playwright run against production Next, local FastAPI/Postgres, and local ingestion worker: **10/10 passed** (D6 mock API suite 8/8, `carbon-boundary-navigation.spec.ts` 1/1, `workspace-tables-qr.spec.ts` 1/1). D6 tests cover screenshots at 390/768/1440 for analytics and settings, profile save, general save, multipart logo upload, populated analytics/range selection, and overview → Carbon menu → Back with no CSS leak. Screenshots are in ignored `frontend/test-results/d6-screenshots/`. The first workspace run without the worker timed out waiting for ingestion; it passed after the worker started.
+- Limitations: no hosted staging deployment or live Supabase writes; other dashboard routes remain on their own redesign tracks. Acceptance: local design/functionality gates passed, pending PR review and merge.
+
+## 2026-12-26 — D7 Menu Studio + voice menu creation + blocker fixes (branch feat/d7-menu-studio-voice)
+- Rebuilt all 5 menu management routes inside `ManagerShell` in Modern Gastronomy (Fraunces + Manrope, Porcelain/Espresso/Paprika/Oat/Herb, marigold strictly for Voice & AI surfaces, Lucide icons only, zero `@carbon/*` imports): `/dashboard/menu`, `/dashboard/studio`, `/dashboard/import`, `/dashboard/review`, `/dashboard/revisions`, plus `MenuSubNav`, `VoiceDictationSheet`, and `DishEditorDrawer`.
+- **Merged `origin/main` (`67d050d`)** cleanly into `feat/d7-menu-studio-voice` (no force-push), preserving all D5 + D6 + D7 entries in `frontend/src/lib/navigation-boundary.ts`.
+- **Blocker 1 — Real Voice partial apply + capture fixes (`VoiceDictationSheet.tsx`):**
+  - If all parsed changes are accepted & unedited → calls `POST .../proposals/{id}/apply`.
+  - If any change is rejected or edited → submits ONLY the accepted/edited `ManualUpdateOp` entries to `POST /api/v1/restaurants/{id}/menus/{menuId}/operations` and rejects the superseded full server proposal.
+  - Enabled `Stop & review` while recording (stops `MediaRecorder` → transcribes → parses).
+  - Guarded `Say more` with `lastParsedTranscriptRef` so returning without new speech does not trigger a duplicate re-parse; rejects previous unapplied proposal before re-parsing.
+  - Removed fake-success fallback when `!sessionId || !proposal` (shows honest error instead).
+- **Blocker 2 — Real `ManualUpdateOp` persistence (`menu/page.tsx`, `DishEditorDrawer.tsx`):**
+  - Replaced invalid flat `update_item` / `create_item` payloads with exact discriminated `ManualUpdateOp` operations (`create_item`, `rename_item`, `update_price`, `move_category`, `change_availability`, `update_item_details` incl. `allergen_info`, and `edit_variants`).
+  - Explicitly flagged `spice_level` as a backend schema gap (disabled chips + note) instead of silently dropping it.
+- **Blocker 3 — Restored parity:**
+  - `studio/page.tsx`: session switcher chips + `DELETE /studio/sessions/{id}`.
+  - `review/page.tsx`: conflict resolution (`select_existing`, `create_distinct`) via `POST .../changes/{change_id}/resolve`.
+  - `revisions/page.tsx`: published-revision fetch (`GET .../published`) + AI search index / embedding-sync status card and sync button (`GET .../embedding-status`, `POST .../embedding-sync`).
+- **Blocker 4 — Updated E2E specs** (`ai-menu-studio.spec.ts`, `menu-editor-and-publish.spec.ts`, `ingestion-and-review.spec.ts`, `carbon-boundary-navigation.spec.ts`) to match the new UI without weakening coverage.
+- **Verified:** `npx tsc --noEmit`, `npx eslint src tests`, and `npm run build` pass (21 routes). No backend schema or migration changes.
+- **Unverified:** live `MediaRecorder` + Groq Whisper audio transcription against hosted backend remains untested in headless Playwright. Local Amplify test artifacts excluded.
+- **Status:** PR #14 updated (do not merge — Tara re-verifies).

@@ -164,7 +164,8 @@ function MenuContent() {
       await apiFetch(`/api/v1/restaurants/${restId}/menus/${menuId}/availability/publish`, {
         method: 'POST',
         body: JSON.stringify({
-          updates: [{ item_id: item.item_id, availability: next }],
+          item_id: item.item_id,
+          availability: next,
         }),
       });
       invalidateMenu();
@@ -177,7 +178,7 @@ function MenuContent() {
             change_reason: `Mark ${item.original_name} ${next}`,
             operations: [
               {
-                op_type: 'update_item',
+                op_type: 'change_availability',
                 item_id: item.item_id,
                 availability: next,
               },
@@ -197,31 +198,88 @@ function MenuContent() {
     setSavingDish(true);
     try {
       const priceNum = values.price ? Number(values.price) : null;
-      const op: Record<string, unknown> = editingItem
-        ? {
-            op_type: 'update_item',
-            item_id: editingItem.item_id,
+      const targetCat =
+        categories.find((c) => c.category_id === values.categoryId) ?? categories[0];
+      const targetCatName = targetCat?.original_name ?? 'General';
+      const normalizedVariants = values.variants
+        .filter((v) => v.name.trim())
+        .map((v, i) => ({
+          variant_id: `var_${i + 1}_${v.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+          label: v.name.trim(),
+          price: v.price ? Number(v.price) : 0,
+        }));
+      const allergenInfo =
+        values.allergens.length > 0
+          ? { contains: values.allergens.map((a) => a.toLowerCase()), source_explicit: true }
+          : undefined;
+
+      const ops: Array<Record<string, unknown>> = [];
+      if (editingItem) {
+        const itemId = editingItem.item_id;
+        if (values.name !== editingItem.original_name) {
+          ops.push({ op_type: 'rename_item', item_id: itemId, new_original_name: values.name });
+        }
+        if (
+          priceNum !== null &&
+          String(priceNum) !== String(editingItem.base_price ?? '')
+        ) {
+          ops.push({ op_type: 'update_price', item_id: itemId, new_price: priceNum });
+        }
+        if (editingCatId && values.categoryId && values.categoryId !== editingCatId) {
+          ops.push({
+            op_type: 'move_category',
+            item_id: itemId,
+            target_category_name: targetCatName,
+          });
+        }
+        if (values.availability !== editingItem.availability) {
+          ops.push({
+            op_type: 'change_availability',
+            item_id: itemId,
+            availability: values.availability,
+          });
+        }
+        ops.push({
+          op_type: 'update_item_details',
+          item_id: itemId,
+          description: values.description || null,
+          dietary_type: values.dietary,
+          ...(allergenInfo ? { allergen_info: allergenInfo } : {}),
+        });
+        ops.push({
+          op_type: 'edit_variants',
+          item_id: itemId,
+          price_variants: normalizedVariants,
+        });
+      } else {
+        const slug =
+          values.name
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '_')
+            .replace(/^_+|_+$/g, '') || `item_${Date.now()}`;
+        ops.push({
+          op_type: 'create_item',
+          category_name: targetCatName,
+          item: {
+            item_id: `${slug}_${Date.now().toString(36)}`,
+            id_origin: 'persistent',
             original_name: values.name,
+            normalised_name: values.name.toLowerCase(),
             description: values.description || null,
             base_price: priceNum,
+            price_variants: normalizedVariants,
             dietary_type: values.dietary,
             availability: values.availability,
-          }
-        : {
-            op_type: 'create_item',
-            category_id: values.categoryId || categories[0]?.category_id,
-            original_name: values.name,
-            description: values.description || null,
-            base_price: priceNum,
-            dietary_type: values.dietary,
-            availability: values.availability,
-          };
+            ...(allergenInfo ? { allergen_info: allergenInfo } : {}),
+          },
+        });
+      }
 
       await apiFetch(`/api/v1/restaurants/${restId}/menus/${menuId}/operations`, {
         method: 'POST',
         body: JSON.stringify({
           change_reason: editingItem ? `Update ${values.name}` : `Add ${values.name}`,
-          operations: [op],
+          operations: ops,
         }),
       });
       setDrawerOpen(false);

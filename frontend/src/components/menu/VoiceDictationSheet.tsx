@@ -28,6 +28,8 @@ export interface ParsedVoiceChange {
   availability?: string | null;
   summary: string;
   status: 'accepted' | 'rejected';
+  edited?: boolean;
+  rawOp?: Record<string, unknown>;
 }
 
 const LANGUAGE_CHIPS: Array<{ id: DictationLanguage; label: string; apiLang?: string }> = [
@@ -55,29 +57,35 @@ function highlightEntities(text: string): React.ReactNode {
   });
 }
 
+function slugifyId(text: string): string {
+  return (
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '') || `item_${Date.now()}`
+  );
+}
+
 function proposalToChangeCards(proposal: StudioProposal): ParsedVoiceChange[] {
   const rawOps = (proposal.compiled_ops ?? []) as Array<Record<string, unknown>>;
   if (rawOps.length === 0) {
-    return [
-      {
-        id: 'prop-summary',
-        kind: 'update',
-        name: proposal.summary || 'Menu update',
-        summary: proposal.summary || 'Staged draft change',
-        status: 'accepted',
-      },
-    ];
+    return [];
   }
   return rawOps.map((op, index) => {
     const opType = String(op.op_type ?? op.type ?? 'update_item');
-    const isNew = opType.includes('create') || opType.includes('add');
+    const isNew = opType === 'create_item';
     const item = (op.item ?? op.payload ?? op) as Record<string, unknown>;
-    const rawPrice = item.base_price ?? item.price ?? op.price;
+    const rawPrice = item.base_price ?? op.new_price ?? item.price ?? op.price;
     const priceStr = rawPrice != null && rawPrice !== '' ? String(rawPrice) : null;
     const avail = item.availability ?? op.availability;
     const availStr = avail ? String(avail) : null;
     const name = String(
-      item.original_name ?? item.item_name ?? item.name ?? op.item_name ?? op.target_name ?? `Change ${index + 1}`
+      item.original_name ??
+        op.new_original_name ??
+        item.item_name ??
+        item.name ??
+        op.item_id ??
+        `Change ${index + 1}`
     );
     return {
       id: `op-${index}`,
@@ -85,14 +93,69 @@ function proposalToChangeCards(proposal: StudioProposal): ParsedVoiceChange[] {
       name,
       price: priceStr,
       priceHeard: priceStr ? `₹${priceStr}` : null,
-      category: item.category_name ? String(item.category_name) : null,
+      category: String(op.category_name ?? op.target_category_name ?? item.category_name ?? '') || null,
       dietary: item.dietary_type ? String(item.dietary_type) : null,
       spice: item.spice_level ? String(item.spice_level) : null,
       availability: availStr,
-      summary: String(op.summary ?? op.description ?? `${isNew ? 'Add' : 'Update'} ${name}`),
+      summary: String(op.summary ?? op.note ?? `${isNew ? 'Add' : 'Update'} ${name}`),
       status: 'accepted',
+      edited: false,
+      rawOp: op,
     };
   });
+}
+
+function buildManualOpFromChange(chg: ParsedVoiceChange): Record<string, unknown> | null {
+  const raw = chg.rawOp ?? {};
+  const opType = String(raw.op_type ?? (chg.kind === 'new' ? 'create_item' : ''));
+
+  if (opType === 'create_item' || chg.kind === 'new') {
+    const baseItem = (raw.item ?? {}) as Record<string, unknown>;
+    const cleanName = chg.name.trim();
+    const numericPrice = chg.price != null && chg.price.trim() !== '' ? Number(chg.price) : null;
+    return {
+      op_type: 'create_item',
+      category_name: String(raw.category_name ?? chg.category ?? 'General'),
+      ...(raw.subcategory_name ? { subcategory_name: raw.subcategory_name } : {}),
+      item: {
+        ...baseItem,
+        item_id: String(baseItem.item_id ?? slugifyId(cleanName)),
+        original_name: cleanName,
+        normalised_name: cleanName.toLowerCase(),
+        base_price: numericPrice != null && Number.isFinite(numericPrice) ? numericPrice : baseItem.base_price ?? null,
+        dietary_type: String(baseItem.dietary_type ?? chg.dietary ?? 'unknown'),
+        availability: String(baseItem.availability ?? chg.availability ?? 'available'),
+      },
+    };
+  }
+
+  if (opType === 'update_price' && raw.item_id) {
+    const numericPrice = chg.price != null && chg.price.trim() !== '' ? Number(chg.price) : Number(raw.new_price);
+    return {
+      op_type: 'update_price',
+      item_id: String(raw.item_id),
+      new_price: Number.isFinite(numericPrice) ? numericPrice : 0,
+      ...(raw.variant_id ? { variant_id: raw.variant_id } : {}),
+    };
+  }
+
+  if (opType === 'change_availability' && raw.item_id) {
+    return {
+      op_type: 'change_availability',
+      item_id: String(raw.item_id),
+      availability: String(chg.availability ?? raw.availability ?? 'unavailable'),
+    };
+  }
+
+  if (opType === 'rename_item' && raw.item_id) {
+    return {
+      op_type: 'rename_item',
+      item_id: String(raw.item_id),
+      new_original_name: chg.name.trim(),
+    };
+  }
+
+  return Object.keys(raw).length > 0 ? raw : null;
 }
 
 export function VoiceDictationSheet({
@@ -129,6 +192,7 @@ export function VoiceDictationSheet({
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const lastParsedTranscriptRef = useRef<string>('');
 
   useEffect(() => {
     return () => {
@@ -138,10 +202,11 @@ export function VoiceDictationSheet({
     };
   }, []);
 
-  const acceptedCount = useMemo(
-    () => changes.filter((c) => c.status === 'accepted').length,
+  const acceptedChanges = useMemo(
+    () => changes.filter((c) => c.status === 'accepted'),
     [changes]
   );
+  const acceptedCount = acceptedChanges.length;
 
   if (!open) return null;
 
@@ -196,7 +261,8 @@ export function VoiceDictationSheet({
         isFormData: true,
         body: fd,
       });
-      const combined = transcript.trim() ? `${transcript.trim()} ${res.text.trim()}` : res.text.trim();
+      const heard = res.text.trim();
+      const combined = transcript.trim() ? `${transcript.trim()} ${heard}` : heard;
       setTranscript(combined);
       await parseWithStudio(combined);
     } catch (err) {
@@ -217,9 +283,24 @@ export function VoiceDictationSheet({
       setPhase('capture');
       return;
     }
+
+    // Avoid duplicate re-parse when user returns via "Say more" without adding new speech.
+    if (proposal && clean === lastParsedTranscriptRef.current) {
+      setPhase('preview');
+      return;
+    }
+
     setPhase('parsing');
     setErrorMsg(null);
     try {
+      // Discard previous unapplied proposal before creating a fresh parse.
+      if (sessionId && proposal?.proposal_id) {
+        await apiFetch(
+          `/api/v1/restaurants/${restaurantId}/studio/sessions/${sessionId}/proposals/${proposal.proposal_id}/reject`,
+          { method: 'POST' }
+        ).catch(() => {});
+      }
+
       let sid = sessionId;
       if (!sid) {
         const created = await apiFetch<StudioSessionResponse>(
@@ -242,8 +323,16 @@ export function VoiceDictationSheet({
       );
 
       if (updated.pending_proposal) {
+        const cards = proposalToChangeCards(updated.pending_proposal);
+        if (cards.length === 0) {
+          setErrorMsg('No structured menu changes were detected. Try mentioning dish names and prices clearly.');
+          setPhase('capture');
+          setEditingTranscript(true);
+          return;
+        }
+        lastParsedTranscriptRef.current = clean;
         setProposal(updated.pending_proposal);
-        setChanges(proposalToChangeCards(updated.pending_proposal));
+        setChanges(cards);
         setPhase('preview');
       } else {
         setErrorMsg('No structured menu changes were detected. Try mentioning dish names and prices clearly.');
@@ -261,21 +350,60 @@ export function VoiceDictationSheet({
   };
 
   const handleApplyToDraft = async () => {
-    if (!sessionId || !proposal) {
-      notify('success', `${acceptedCount} change${acceptedCount === 1 ? '' : 's'} staged to draft`);
-      onApplied();
-      onClose();
+    setErrorMsg(null);
+    if (!sessionId || !proposal?.proposal_id) {
+      setErrorMsg('No parsed proposal is ready to save. Please review or re-parse your dictation.');
       return;
     }
+    if (acceptedChanges.length === 0) {
+      setErrorMsg('Accept at least one change to add to draft, or click Discard.');
+      return;
+    }
+
+    const allAcceptedUnedited =
+      acceptedChanges.length === changes.length && acceptedChanges.every((c) => !c.edited);
+
     setApplying(true);
     try {
-      await apiFetch(
-        `/api/v1/restaurants/${restaurantId}/studio/sessions/${sessionId}/proposals/${proposal.proposal_id}/apply`,
-        { method: 'POST' }
-      );
+      if (allAcceptedUnedited) {
+        await apiFetch(
+          `/api/v1/restaurants/${restaurantId}/studio/sessions/${sessionId}/proposals/${proposal.proposal_id}/apply`,
+          { method: 'POST' }
+        );
+      } else {
+        if (!menuId) {
+          setErrorMsg('Select a menu before applying partial or edited voice changes.');
+          setApplying(false);
+          return;
+        }
+        const ops = acceptedChanges
+          .map(buildManualOpFromChange)
+          .filter((op): op is Record<string, unknown> => Boolean(op));
+        if (ops.length === 0) {
+          setErrorMsg('Could not compile accepted changes into menu operations.');
+          setApplying(false);
+          return;
+        }
+
+        // Apply ONLY the accepted/edited operations to the draft revision.
+        await apiFetch(`/api/v1/restaurants/${restaurantId}/menus/${menuId}/operations`, {
+          method: 'POST',
+          body: JSON.stringify({
+            change_reason: `Voice dictation (${acceptedChanges.length} of ${changes.length} accepted)`,
+            operations: ops,
+          }),
+        });
+
+        // Reject the superseded full server proposal so it isn't applied later.
+        await apiFetch(
+          `/api/v1/restaurants/${restaurantId}/studio/sessions/${sessionId}/proposals/${proposal.proposal_id}/reject`,
+          { method: 'POST' }
+        ).catch(() => {});
+      }
+
       notify(
         'success',
-        `Added ${acceptedCount} ${acceptedCount === 1 ? 'change' : 'changes'} to draft`,
+        `Added ${acceptedChanges.length} ${acceptedChanges.length === 1 ? 'change' : 'changes'} to draft`,
         'Review and publish when ready.'
       );
       onApplied();
@@ -288,7 +416,7 @@ export function VoiceDictationSheet({
   };
 
   const handleRejectAll = async () => {
-    if (sessionId && proposal) {
+    if (sessionId && proposal?.proposal_id) {
       apiFetch(
         `/api/v1/restaurants/${restaurantId}/studio/sessions/${sessionId}/proposals/${proposal.proposal_id}/reject`,
         { method: 'POST' }
@@ -296,6 +424,7 @@ export function VoiceDictationSheet({
     }
     setProposal(null);
     setChanges([]);
+    lastParsedTranscriptRef.current = '';
     setPhase('capture');
   };
 
@@ -404,10 +533,10 @@ export function VoiceDictationSheet({
                   ))}
                 </div>
 
-                <p className="mt-3 text-xs font-semibold text-text-muted">
+                <p className="mt-3 text-center text-xs font-semibold text-text-muted">
                   {recording
-                    ? 'Listening… speak dishes, prices, or sold-out updates'
-                    : 'Tap mic or dictate: "Add Paneer Tikka 280 veg spicy, mark Cold Coffee sold out"'}
+                    ? 'Listening… tap Stop & review when done'
+                    : 'Tap mic or dictate: "Add Paneer Tikka 280 veg, mark Cold Coffee sold out"'}
                 </p>
               </div>
 
@@ -515,6 +644,11 @@ export function VoiceDictationSheet({
                                 → Sold out
                               </span>
                             )}
+                            {chg.edited && (
+                              <span className="inline-flex rounded-full bg-oat px-2 py-0.5 text-[10px] font-semibold text-espresso">
+                                Edited
+                              </span>
+                            )}
                           </div>
 
                           {isEditing ? (
@@ -525,7 +659,9 @@ export function VoiceDictationSheet({
                                 onChange={(e) =>
                                   setChanges((prev) =>
                                     prev.map((c) =>
-                                      c.id === chg.id ? { ...c, name: e.target.value } : c
+                                      c.id === chg.id
+                                        ? { ...c, name: e.target.value, edited: true }
+                                        : c
                                     )
                                   )
                                 }
@@ -543,6 +679,7 @@ export function VoiceDictationSheet({
                                             ...c,
                                             price: e.target.value,
                                             priceHeard: e.target.value ? `₹${e.target.value}` : null,
+                                            edited: true,
                                           }
                                         : c
                                     )
@@ -628,14 +765,16 @@ export function VoiceDictationSheet({
             <>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={() => {
+                  if (recording) stopRecording();
+                  onClose();
+                }}
                 className="inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold text-text-muted hover:bg-oat hover:text-espresso"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                disabled={recording}
                 onClick={() => {
                   if (recording) {
                     stopRecording();
@@ -643,7 +782,7 @@ export function VoiceDictationSheet({
                     void parseWithStudio(transcript);
                   }
                 }}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-marigold px-6 text-sm font-semibold text-espresso transition hover:brightness-95 disabled:opacity-50"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-marigold px-6 text-sm font-semibold text-espresso transition hover:brightness-95"
               >
                 Stop &amp; review
               </button>

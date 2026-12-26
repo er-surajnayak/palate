@@ -38,7 +38,7 @@ test('Universal ingestion: CSV, ambiguous CSV mapping, full replacement confirma
 
   // 3. Review & Approve draft
   await page.goto('/dashboard/revisions');
-  await expect(page.getByText('Publication & Version History')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Publish & History' })).toBeVisible();
   await page.getByRole('button', { name: /Approve & Publish Draft/i }).click();
   await page.getByRole('button', { name: /Confirm & Publish/i }).click();
   await expect(page.getByText('Menu published')).toBeVisible({ timeout: 15_000 });

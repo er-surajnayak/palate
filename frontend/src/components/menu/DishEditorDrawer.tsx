@@ -59,7 +59,7 @@ export function DishEditorDrawer({
     initialCategoryId ?? categories[0]?.category_id ?? ''
   );
   const [dietary, setDietary] = useState<string>(editingItem?.dietary_type ?? (editingItem ? 'unknown' : 'veg'));
-  const [spice, setSpice] = useState(
+  const [spice] = useState(
     editingItem ? String((editingItem as Record<string, unknown>).spice_level ?? 'none') : 'none'
   );
   const [allergens, setAllergens] = useState<string[]>(() => {
@@ -248,25 +248,29 @@ export function DishEditorDrawer({
               </div>
             </div>
 
-            {/* Spice chips */}
+            {/* Spice chips (flagged schema gap — not silently dropped) */}
             <div>
-              <p className="mb-2 text-xs font-semibold text-espresso">Spice level</p>
-              <div className="flex flex-wrap gap-2">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-espresso">Spice level</p>
+                <span className="rounded-full bg-oat px-2 py-0.5 text-[10px] font-semibold text-text-muted">
+                  Coming soon in schema
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2 opacity-65">
                 {SPICE_OPTIONS.map((opt) => (
                   <button
                     key={opt.value}
                     type="button"
-                    onClick={() => setSpice(opt.value)}
-                    className={`min-h-9 rounded-full px-3.5 text-xs font-semibold transition ${
-                      spice === opt.value
-                        ? 'bg-paprika text-white'
-                        : 'border border-border bg-surface text-text-muted hover:bg-oat hover:text-espresso'
-                    }`}
+                    disabled
+                    className="min-h-9 cursor-not-allowed rounded-full border border-border bg-surface px-3.5 text-xs font-semibold text-text-muted"
                   >
                     {opt.label}
                   </button>
                 ))}
               </div>
+              <p className="mt-1.5 text-[11px] text-text-muted">
+                Spice level is not stored on the backend menu schema yet (flagged for backend follow-up).
+              </p>
             </div>
 
             {/* Allergens */}

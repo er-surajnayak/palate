@@ -19,7 +19,7 @@ test('R3: AI Menu Studio workspace, before/after preview, CSV upload, and voice 
   // D4 Manager shell nav groups Studio under Menu management; go direct.
   await page.goto('/dashboard/studio');
   await expect(page.getByRole('heading', { name: 'AI Menu Studio' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Dictate with microphone/i })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Add by voice/i })).toBeVisible();
 
   // Mock the Studio /messages endpoint so the Playwright test runs deterministically without hitting live LLM quotas
   await page.route('**/api/v1/restaurants/*/studio/sessions/*/messages', async (route) => {
@@ -33,10 +33,10 @@ test('R3: AI Menu Studio workspace, before/after preview, CSV upload, and voice 
         menu_id: null,
         title: 'Create South Indian Breakfast',
         messages: [
-          { role: 'user', text: body.message, created_at: new Date().toISOString() },
+          { role: 'user', content: body.message, created_at: new Date().toISOString() },
           {
             role: 'assistant',
-            text: 'Prepared Masala Dosa for ₹90.\n\nReview the 1 proposed change(s) below and click Approve & Apply when ready.',
+            content: 'Prepared Masala Dosa for ₹90.\n\nReview the 1 proposed change(s) below and click Apply to draft when ready.',
             created_at: new Date().toISOString(),
             proposal_id: 'prop_demo_1',
           },
@@ -67,9 +67,9 @@ test('R3: AI Menu Studio workspace, before/after preview, CSV upload, and voice 
     });
   });
 
-  await page.locator('#studio-composer').fill('Add Masala Dosa for ₹90');
-  await page.getByRole('button', { name: 'Send' }).click();
-  await expect(page.getByText('Pending Draft Preview')).toBeVisible();
+  await page.getByPlaceholder(/Describe a dish/i).fill('Add Masala Dosa for ₹90');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await expect(page.getByText('Proposed draft changes')).toBeVisible();
   await expect(page.getByText('Masala Dosa').first()).toBeVisible();
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r3-ai-menu-studio.png') });
 });

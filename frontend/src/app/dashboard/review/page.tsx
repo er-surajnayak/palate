@@ -181,7 +181,60 @@ function ReviewContent() {
                   </p>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  {(chg.change_type === 'ambiguous_match' || chg.change_type === 'conflict') && (
+                    <>
+                      {(chg.candidate_item_ids ?? []).length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            apiFetch(
+                              `/api/v1/restaurants/${restId}/menus/${menuId}/change-sets/${activeCs.id}/changes/${chg.change_id}/resolve`,
+                              {
+                                method: 'POST',
+                                body: JSON.stringify({
+                                  action: 'select_existing',
+                                  existing_item_id: chg.candidate_item_ids?.[0],
+                                }),
+                              }
+                            )
+                              .then(() => {
+                                refreshAll();
+                                notify('success', 'Linked to existing item');
+                              })
+                              .catch((err) =>
+                                notify('error', 'Resolve failed', err instanceof ApiError ? err.message : undefined)
+                              )
+                          }
+                          className="inline-flex min-h-8 items-center rounded-full border border-espresso/25 bg-surface px-3 text-xs font-semibold text-espresso hover:bg-oat"
+                        >
+                          Use existing
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          apiFetch(
+                            `/api/v1/restaurants/${restId}/menus/${menuId}/change-sets/${activeCs.id}/changes/${chg.change_id}/resolve`,
+                            {
+                              method: 'POST',
+                              body: JSON.stringify({ action: 'create_distinct' }),
+                            }
+                          )
+                            .then(() => {
+                              refreshAll();
+                              notify('success', 'Marked as distinct dish');
+                            })
+                            .catch((err) =>
+                              notify('error', 'Resolve failed', err instanceof ApiError ? err.message : undefined)
+                            )
+                        }
+                        className="inline-flex min-h-8 items-center rounded-full border border-border bg-porcelain px-3 text-xs font-semibold text-espresso hover:bg-oat"
+                      >
+                        Create distinct
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
                     onClick={() =>

@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, RotateCcw, Rocket } from 'lucide-react';
+import { CheckCircle2, RefreshCw, RotateCcw, Rocket } from 'lucide-react';
 import { ManagerShell } from '@/components/ManagerShell';
 import { MenuSubNav } from '@/components/menu/MenuSubNav';
 import { useAuth } from '@/context/AuthContext';
@@ -10,8 +10,17 @@ import { useToast } from '@/context/ToastContext';
 import {
   apiFetch,
   ApiError,
+  type RevisionDetailResponse,
   type RevisionSummaryResponse,
 } from '@/lib/api-client';
+
+interface EmbeddingStatusResponse {
+  status?: string;
+  total_items?: number;
+  valid_items?: number;
+  missing_items?: number;
+  stale_items?: number;
+}
 
 function RevisionsContent() {
   const queryClient = useQueryClient();
@@ -23,6 +32,7 @@ function RevisionsContent() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [rollingBackId, setRollingBackId] = useState<string | null>(null);
+  const [syncingEmbeddings, setSyncingEmbeddings] = useState(false);
 
   const revisionsQuery = useQuery({
     queryKey: ['menu-revisions', restId, menuId],
@@ -33,6 +43,42 @@ function RevisionsContent() {
         { signal }
       ),
   });
+
+  const publishedQuery = useQuery({
+    queryKey: ['menu-published', restId, menuId],
+    enabled: Boolean(restId && menuId && activeMenu?.current_published_revision_id),
+    queryFn: ({ signal }) =>
+      apiFetch<RevisionDetailResponse>(
+        `/api/v1/restaurants/${restId}/menus/${menuId}/published`,
+        { signal }
+      ),
+  });
+
+  const embeddingQuery = useQuery({
+    queryKey: ['embedding-status', restId, menuId],
+    enabled: Boolean(restId && menuId && activeMenu?.current_published_revision_id),
+    queryFn: ({ signal }) =>
+      apiFetch<EmbeddingStatusResponse>(
+        `/api/v1/restaurants/${restId}/menus/${menuId}/embedding-status`,
+        { signal }
+      ),
+  });
+
+  const handleSyncEmbeddings = async () => {
+    if (!restId || !menuId) return;
+    setSyncingEmbeddings(true);
+    try {
+      await apiFetch(`/api/v1/restaurants/${restId}/menus/${menuId}/embedding-sync`, {
+        method: 'POST',
+      });
+      await embeddingQuery.refetch();
+      notify('success', 'AI search index synced');
+    } catch (err) {
+      notify('error', 'Sync failed', err instanceof ApiError ? err.message : undefined);
+    } finally {
+      setSyncingEmbeddings(false);
+    }
+  };
 
   const revisions = revisionsQuery.data ?? [];
   const latestDraft = revisions.find((r) => r.id === activeMenu?.current_draft_revision_id) ?? revisions[0];
@@ -114,6 +160,45 @@ function RevisionsContent() {
         </div>
         <MenuSubNav active="revisions" />
       </header>
+
+      {/* Published AI Search Index / Embedding Sync status */}
+      {activeMenu?.current_published_revision_id && (
+        <section
+          aria-label="Published version and AI search index"
+          className="flex flex-col gap-3 rounded-2xl border border-border bg-surface px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="space-y-0.5">
+            <p className="text-sm font-semibold text-espresso">
+              {publishedQuery.data
+                ? `Live: Revision ${publishedQuery.data.revision_number}`
+                : 'Live menu active'}
+            </p>
+            <p className="text-xs text-text-muted">
+              {embeddingQuery.data
+                ? `AI search index: ${embeddingQuery.data.valid_items ?? 0}/${embeddingQuery.data.total_items ?? 0} synced${
+                    (embeddingQuery.data.missing_items ?? 0) + (embeddingQuery.data.stale_items ?? 0) > 0
+                      ? ` · ${(embeddingQuery.data.missing_items ?? 0) + (embeddingQuery.data.stale_items ?? 0)} pending`
+                      : ''
+                  }`
+                : embeddingQuery.isError
+                  ? 'Could not load AI search index status.'
+                  : 'Checking AI search index…'}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={syncingEmbeddings}
+            onClick={handleSyncEmbeddings}
+            className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-full border border-espresso/25 bg-porcelain px-4 text-xs font-semibold text-espresso hover:bg-oat disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${syncingEmbeddings ? 'animate-spin' : ''}`}
+              aria-hidden
+            />
+            {syncingEmbeddings ? 'Syncing…' : 'Sync search index'}
+          </button>
+        </section>
+      )}
 
       {revisions.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-border bg-surface px-6 py-14 text-center">
