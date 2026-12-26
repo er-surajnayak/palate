@@ -76,12 +76,14 @@ test('Menu Editor full schema editing, 409 modal retention, publish, QR, theme, 
   await page.getByRole('button', { name: /Mark Unavailable/i }).first().click();
   await expect(page.getByText('unavailable').first()).toBeVisible({ timeout: 10_000 });
 
-  // 5. QR Code + Dark Theme
+  // 5. QR Code + Dark Theme (zero-Carbon QR page, then theme toggle on Carbon menu route)
   await page.goto('/dashboard/qr');
-  await expect(page.getByRole('heading', { name: 'QR Code Management' })).toBeVisible();
-  await expect(page.locator('img[alt*="QR code"]')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tables & QR' })).toBeVisible();
+  await expect(page.locator('img[alt*="QR code"]').first()).toBeVisible();
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, '06-qr-desktop.png') });
 
+  await page.goto('/dashboard/menu');
+  await expect(page.getByRole('heading', { name: 'Menu Editor' })).toBeVisible();
   await page.getByRole('button', { name: /Toggle light or dark theme/i }).click();
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, '07-dark-theme-desktop.png') });
 

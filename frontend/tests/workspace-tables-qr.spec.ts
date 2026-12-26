@@ -43,8 +43,8 @@ test('R1 & R2: Multi-restaurant workspace, profile, bulk tables, QR cards, and a
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r1-restaurant-profile.png') });
 
   // Visit Tables & bulk create Table 01 .. Table 04 (3 created during onboarding)
-  await page.getByRole('link', { name: 'Tables' }).click();
-  await page.getByRole('button', { name: /Bulk Create Tables/i }).click();
+  await page.getByRole('link', { name: 'Tables', exact: true }).click();
+  await page.getByRole('button', { name: /Add in bulk/i }).click();
   await page.locator('#bulk-tbl-count').fill('4');
   await page.locator('#bulk-tbl-prefix').fill('Table');
   await page.locator('#bulk-tbl-start').fill('1');
@@ -53,12 +53,24 @@ test('R1 & R2: Multi-restaurant workspace, profile, bulk tables, QR cards, and a
   await expect(page.getByText('Table 04').first()).toBeVisible();
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r2-tables-management.png') });
 
-  // Visit QR Codes & verify table cards + copyable URL (3 onboarding + 4 bulk = 7)
-  await page.getByRole('link', { name: 'QR Codes' }).click();
-  await expect(page.getByText('Active Table QR Cards (7)')).toBeVisible();
+  // Archive & restore Table 04 to keep archival coverage intact
+  const table04Card = page.locator('article', { hasText: 'Table 04' }).first();
+  await table04Card.getByRole('button', { name: /Archive/i }).click();
+  await page.getByRole('dialog', { name: 'Archive Table' }).getByRole('button', { name: /Archive table/i }).click();
+  await expect(page.getByText(/Table archived/i)).toBeVisible();
+  await page.locator('#table-include-archived').check();
+  const archivedCard = page.locator('article', { hasText: 'Table 04' }).first();
+  await expect(archivedCard.getByText('Archived')).toBeVisible();
+  await archivedCard.getByRole('button', { name: /Restore/i }).click();
+  await expect(page.getByText(/restored/i)).toBeVisible();
+
+  // Visit QR codes tab & verify table cards + copyable URL (3 onboarding + 4 bulk = 7)
+  await page.getByRole('tab', { name: 'QR codes' }).click();
+  await expect(page.getByText(/Active table QR cards \(7\)/i)).toBeVisible();
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r2-qr-management.png') });
 
-  // Select Table 01 in dropdown, extract ?t= public_code, and visit public menu
+  // Open Customize panel, select Table 01, extract ?t= public_code, and visit public menu
+  await page.getByRole('button', { name: /^Customize$/i }).click();
   const tableOption = page.locator('#qr-target-select option', { hasText: 'Table 01' });
   const optVal = await tableOption.getAttribute('value');
   if (optVal) {

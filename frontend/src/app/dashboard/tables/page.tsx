@@ -4,40 +4,82 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Button,
-  Checkbox,
-  ComboBox,
-  DataTable,
-  InlineNotification,
-  Modal,
-  NumberInput,
+  Archive,
+  CheckSquare,
+  Copy,
+  Grid,
+  Pencil,
+  Plus,
+  QrCode,
+  RotateCcw,
   Search,
-  Select,
-  SelectItem,
-  Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableSelectAll,
-  TableSelectRow,
-  TableToolbar,
-  TableToolbarContent,
-  Tag,
-  TextInput,
-  Tile,
-} from '@carbon/react';
-import { Add, Archive, Edit, Grid, QrCode, Restart } from '@carbon/icons-react';
+  Square,
+  X,
+} from 'lucide-react';
+import { ManagerShell } from '@/components/ManagerShell';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { ApiError, apiFetch, type TableResponse } from '@/lib/api-client';
 
 const SECTION_PRESETS = ['Indoor', 'Outdoor', 'Rooftop', 'VIP', 'Patio', 'Bar'];
 
-export default function TablesPage() {
+function TablesQrHeader({
+  activeTab,
+  subtitle,
+  actions,
+}: {
+  activeTab: 'tables' | 'qr';
+  subtitle: string;
+  actions?: React.ReactNode;
+}) {
+  return (
+    <header className="space-y-5">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="font-display text-3xl font-medium tracking-tight text-espresso sm:text-4xl">
+            Tables &amp; QR
+          </h1>
+          <p className="mt-1.5 text-sm text-text-muted sm:text-base">{subtitle}</p>
+        </div>
+        {actions && <div className="flex flex-wrap items-center gap-2.5">{actions}</div>}
+      </div>
+
+      {/* Segmented tabs: full-width on mobile */}
+      <div
+        role="tablist"
+        aria-label="Tables and QR sections"
+        className="grid w-full grid-cols-2 rounded-2xl border border-border bg-oat/55 p-1 sm:inline-flex sm:w-auto"
+      >
+        <Link
+          role="tab"
+          aria-selected={activeTab === 'tables'}
+          href="/dashboard/tables"
+          className={`inline-flex min-h-10 items-center justify-center rounded-xl px-5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-espresso ${
+            activeTab === 'tables'
+              ? 'bg-surface text-espresso shadow-xs'
+              : 'text-text-muted hover:text-espresso'
+          }`}
+        >
+          Tables
+        </Link>
+        <Link
+          role="tab"
+          aria-selected={activeTab === 'qr'}
+          href="/dashboard/qr"
+          className={`inline-flex min-h-10 items-center justify-center rounded-xl px-5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-espresso ${
+            activeTab === 'qr'
+              ? 'bg-surface text-espresso shadow-xs'
+              : 'text-text-muted hover:text-espresso'
+          }`}
+        >
+          QR codes
+        </Link>
+      </div>
+    </header>
+  );
+}
+
+function TablesContent() {
   const queryClient = useQueryClient();
   const { activeRestaurant, canManageMenus } = useAuth();
   const { notify } = useToast();
@@ -47,6 +89,7 @@ export default function TablesPage() {
   const [sectionFilter, setSectionFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [includeArchived, setIncludeArchived] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   // Individual Create / Edit Modal
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -66,7 +109,7 @@ export default function TablesPage() {
   const [bulkCapacity, setBulkCapacity] = useState<number>(4);
   const [savingBulk, setSavingBulk] = useState(false);
 
-  // Archive Confirmation Modal
+  // Confirmation Modals
   const [archiveTarget, setArchiveTarget] = useState<TableResponse | null>(null);
   const [bulkActionTarget, setBulkActionTarget] = useState<{
     ids: string[];
@@ -123,6 +166,24 @@ export default function TablesPage() {
     queryClient.invalidateQueries({ queryKey: ['restaurant-tables', restId] });
   };
 
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const visibleIds = filteredTables.map((t) => t.id);
+  const allVisibleSelected =
+    visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
+
+  const toggleSelectAll = () => {
+    if (allVisibleSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  };
+
   const openCreateModal = () => {
     setEditingTable(null);
     setTblName('');
@@ -141,7 +202,8 @@ export default function TablesPage() {
     setEditModalOpen(true);
   };
 
-  const handleSaveSingle = async () => {
+  const handleSaveSingle = async (e: React.FormEvent) => {
+    e.preventDefault();
     if (!restId || !tblName.trim()) return;
     setSavingSingle(true);
     try {
@@ -177,20 +239,24 @@ export default function TablesPage() {
     }
   };
 
-  const handleBulkCreate = async () => {
+  const handleBulkCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
     if (!restId) return;
     setSavingBulk(true);
     try {
-      const created = await apiFetch<TableResponse[]>(`/api/v1/restaurants/${restId}/tables/bulk`, {
-        method: 'POST',
-        body: JSON.stringify({
-          count: bulkCount,
-          prefix: bulkPrefix.trim() || 'Table',
-          starting_number: bulkStart,
-          section: bulkSection.trim() || null,
-          capacity: bulkCapacity || null,
-        }),
-      });
+      const created = await apiFetch<TableResponse[]>(
+        `/api/v1/restaurants/${restId}/tables/bulk`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            count: bulkCount,
+            prefix: bulkPrefix.trim() || 'Table',
+            starting_number: bulkStart,
+            section: bulkSection.trim() || null,
+            capacity: bulkCapacity || null,
+          }),
+        }
+      );
       setBulkModalOpen(false);
       invalidateTables();
       notify('success', `Created ${created.length} tables with permanent QR codes`);
@@ -208,6 +274,7 @@ export default function TablesPage() {
         method: 'POST',
       });
       setArchiveTarget(null);
+      setSelectedIds((prev) => prev.filter((id) => id !== archiveTarget.id));
       invalidateTables();
       notify('success', 'Table archived (historical analytics preserved)');
     } catch (err) {
@@ -239,6 +306,7 @@ export default function TablesPage() {
         }),
       });
       setBulkActionTarget(null);
+      setSelectedIds([]);
       invalidateTables();
       notify('success', 'Bulk table update applied');
     } catch (err) {
@@ -246,405 +314,702 @@ export default function TablesPage() {
     }
   };
 
-  if (!activeRestaurant) {
-    return (
-      <InlineNotification
-        kind="info"
-        lowContrast
-        hideCloseButton
-        title="No Restaurant Selected"
-        subtitle="Select or create a restaurant first."
-      />
-    );
-  }
+  if (!activeRestaurant) return null;
 
-  const headers = [
-    { key: 'name', header: 'Table' },
-    { key: 'section', header: 'Section' },
-    { key: 'capacity', header: 'Seats' },
-    { key: 'public_code', header: 'QR Code ID' },
-    { key: 'status', header: 'Status' },
-    { key: 'actions', header: 'Actions' },
-  ];
-
-  const rows = filteredTables.map((t) => ({
-    id: t.id,
-    name: t.name,
-    section: t.section ?? '—',
-    capacity: t.capacity ? `${t.capacity}` : '—',
-    public_code: t.public_code,
-    status: t.is_archived ? 'archived' : t.status,
-    actions: t.id,
-  }));
-
-  const tableMap = new Map(filteredTables.map((t) => [t.id, t]));
+  const hasFilters =
+    Boolean(search.trim()) || sectionFilter !== 'all' || statusFilter !== 'all';
 
   return (
-    <div>
-      <div className="palate-page-header">
-        <div>
-          <h1 className="cds--type-productive-heading-04">Table Management</h1>
-          <p className="cds--type-body-compact-01" style={{ color: 'var(--cds-text-secondary)' }}>
-            Manage dining tables and sections for {activeRestaurant.name}. Every table has an immutable QR identifier.
-          </p>
-        </div>
-        {canManageMenus && (
-          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <Button kind="secondary" renderIcon={Grid} onClick={() => setBulkModalOpen(true)}>
-              Bulk Create Tables
-            </Button>
-            <Button renderIcon={Add} onClick={openCreateModal}>
-              Add Table
-            </Button>
-          </div>
-        )}
-      </div>
+    <div className="space-y-6">
+      <TablesQrHeader
+        activeTab="tables"
+        subtitle={`Manage dining tables and sections for ${activeRestaurant.name}. Every table has a permanent QR link.`}
+        actions={
+          canManageMenus ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setBulkModalOpen(true)}
+                className="inline-flex min-h-11 shrink-0 whitespace-nowrap items-center justify-center gap-2 rounded-full border border-espresso/25 bg-surface px-5 py-2.5 text-sm font-semibold text-espresso transition hover:bg-oat focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-espresso"
+              >
+                <Grid className="h-4 w-4 text-text-muted" aria-hidden />
+                Add in bulk
+              </button>
+              <button
+                type="button"
+                onClick={openCreateModal}
+                className="inline-flex min-h-11 shrink-0 whitespace-nowrap items-center justify-center gap-2 rounded-full bg-paprika px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-paprika-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-espresso"
+              >
+                <Plus className="h-4 w-4" aria-hidden />
+                Add table
+              </button>
+            </>
+          ) : undefined
+        }
+      />
 
-      <Tile style={{ padding: '1rem', marginBottom: '1rem' }}>
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-            gap: '0.75rem',
-            alignItems: 'end',
-          }}
-        >
+      {/* Search & filters */}
+      <section
+        aria-label="Filter tables"
+        className="grid grid-cols-1 gap-3 rounded-2xl border border-border bg-surface p-4 sm:grid-cols-3"
+      >
+        <div className="relative">
           <Search
+            className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-text-muted"
+            aria-hidden
+          />
+          <input
             id="table-search"
-            labelText="Search tables"
-            placeholder="Search name, section, or QR ID…"
+            type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-          />
-          <Select
-            id="table-section-filter"
-            labelText="Section"
-            value={sectionFilter}
-            onChange={(e) => setSectionFilter(e.target.value)}
-          >
-            <SelectItem value="all" text="All Sections" />
-            {sections.map((s) => (
-              <SelectItem key={s} value={s} text={s} />
-            ))}
-          </Select>
-          <Select
-            id="table-status-filter"
-            labelText="Status"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-          >
-            <SelectItem value="all" text="All Statuses" />
-            <SelectItem value="active" text="Active" />
-            <SelectItem value="inactive" text="Inactive" />
-            {includeArchived && <SelectItem value="archived" text="Archived" />}
-          </Select>
-          <Checkbox
-            id="table-include-archived"
-            labelText="Show archived tables"
-            checked={includeArchived}
-            onChange={(_, { checked }) => setIncludeArchived(checked)}
+            placeholder="Search name, area, or QR ID…"
+            aria-label="Search tables"
+            className="min-h-11 w-full rounded-xl border border-border bg-porcelain py-2 pr-3 pl-10 text-sm text-espresso placeholder:text-text-muted/70 focus:border-paprika focus:outline-2 focus:outline-offset-1 focus:outline-paprika/40"
           />
         </div>
-      </Tile>
 
-      <DataTable rows={rows} headers={headers}>
-        {({
-          rows: dtRows,
-          headers: dtHeaders,
-          getHeaderProps,
-          getRowProps,
-          getSelectionProps,
-          getTableProps,
-          selectedRows,
-        }) => {
-          const selectedIds = selectedRows.map((r) => r.id);
-          return (
-            <TableContainer
-              title={`Tables (${filteredTables.length})`}
-              description="Renaming a table updates its display label while keeping its printed QR code valid."
+        <select
+          id="table-section-filter"
+          aria-label="Filter by area"
+          value={sectionFilter}
+          onChange={(e) => setSectionFilter(e.target.value)}
+          className="min-h-11 w-full rounded-xl border border-border bg-porcelain px-3.5 py-2 text-sm text-espresso focus:border-paprika focus:outline-2 focus:outline-offset-1 focus:outline-paprika/40"
+        >
+          <option value="all">All areas</option>
+          {sections.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </select>
+
+        <select
+          id="table-status-filter"
+          aria-label="Filter by status"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="min-h-11 w-full rounded-xl border border-border bg-porcelain px-3.5 py-2 text-sm text-espresso focus:border-paprika focus:outline-2 focus:outline-offset-1 focus:outline-paprika/40"
+        >
+          <option value="all">All statuses</option>
+          <option value="active">QR ready</option>
+          <option value="inactive">QR not ready</option>
+          {includeArchived && <option value="archived">Archived</option>}
+        </select>
+      </section>
+
+      {/* Error banner */}
+      {tablesQuery.isError && (
+        <div
+          role="alert"
+          className="flex flex-col gap-3 rounded-2xl border border-paprika/40 bg-paprika/5 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <p className="text-sm font-medium text-paprika">
+            Could not load tables. Please check your connection and try again.
+          </p>
+          <button
+            type="button"
+            onClick={() => void tablesQuery.refetch()}
+            className="inline-flex min-h-9 shrink-0 items-center justify-center rounded-full bg-paprika px-4 text-xs font-semibold text-white hover:bg-paprika-dark"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Bulk action bar */}
+      {canManageMenus && selectedIds.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-paprika/30 bg-oat/70 px-4 py-3">
+          <p className="text-sm font-semibold text-espresso">
+            {selectedIds.length} {selectedIds.length === 1 ? 'table' : 'tables'} selected
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setBulkActionTarget({ ids: selectedIds, action: 'activate' })}
+              className="inline-flex min-h-9 items-center rounded-full border border-border bg-surface px-3.5 text-xs font-semibold text-espresso hover:bg-oat"
             >
-              {canManageMenus && selectedIds.length > 0 && (
-                <TableToolbar>
-                  <TableToolbarContent>
-                    <span className="cds--type-label-01" style={{ alignSelf: 'center', marginRight: '0.75rem' }}>
-                      {selectedIds.length} selected
-                    </span>
-                    <Button
-                      size="sm"
-                      kind="ghost"
-                      onClick={() => setBulkActionTarget({ ids: selectedIds, action: 'activate' })}
+              Activate
+            </button>
+            <button
+              type="button"
+              onClick={() => setBulkActionTarget({ ids: selectedIds, action: 'deactivate' })}
+              className="inline-flex min-h-9 items-center rounded-full border border-border bg-surface px-3.5 text-xs font-semibold text-espresso hover:bg-oat"
+            >
+              Deactivate
+            </button>
+            <button
+              type="button"
+              onClick={() => setBulkActionTarget({ ids: selectedIds, action: 'archive' })}
+              className="inline-flex min-h-9 items-center rounded-full border border-paprika/40 bg-paprika/10 px-3.5 text-xs font-semibold text-paprika hover:bg-paprika/20"
+            >
+              Archive selected
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedIds([])}
+              className="inline-flex min-h-9 items-center rounded-full px-3 text-xs font-semibold text-text-muted hover:text-espresso"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Table list / empty state */}
+      {tablesQuery.isLoading ? (
+        <div className="space-y-3">
+          {[1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className="h-20 animate-pulse rounded-2xl border border-border bg-surface"
+            />
+          ))}
+        </div>
+      ) : allTables.length === 0 && !hasFilters ? (
+        <section className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-border bg-surface px-6 py-14 text-center">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-oat text-espresso">
+            <QrCode className="h-6 w-6" aria-hidden />
+          </div>
+          <h2 className="mt-4 font-display text-2xl font-medium text-espresso">No tables yet</h2>
+          <p className="mt-2 max-w-sm text-sm text-text-muted">
+            Add your dining tables individually or in bulk to generate permanent guest QR codes.
+          </p>
+          {canManageMenus && (
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={openCreateModal}
+                className="inline-flex min-h-11 items-center gap-2 rounded-full bg-paprika px-5 text-sm font-semibold text-white transition hover:bg-paprika-dark"
+              >
+                <Plus className="h-4 w-4" aria-hidden />
+                Add first table
+              </button>
+              <button
+                type="button"
+                onClick={() => setBulkModalOpen(true)}
+                className="inline-flex min-h-11 items-center gap-2 rounded-full border border-espresso/25 bg-surface px-5 text-sm font-semibold text-espresso transition hover:bg-oat"
+              >
+                <Grid className="h-4 w-4 text-text-muted" aria-hidden />
+                Add in bulk
+              </button>
+            </div>
+          )}
+          <Link
+            href={`/dashboard/onboarding?step=tables&restaurantId=${activeRestaurant.id}`}
+            className="mt-4 text-xs font-semibold text-paprika transition hover:text-paprika-dark"
+          >
+            Or continue guided table setup
+          </Link>
+        </section>
+      ) : filteredTables.length === 0 ? (
+        <div className="rounded-2xl border border-border bg-surface px-6 py-12 text-center">
+          <p className="text-sm font-semibold text-espresso">No matching tables</p>
+          <p className="mt-1 text-xs text-text-muted">
+            Try clearing your search or changing the area/status filter.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {canManageMenus && (
+            <div className="flex items-center justify-between px-1">
+              <button
+                type="button"
+                onClick={toggleSelectAll}
+                className="inline-flex items-center gap-2 text-xs font-semibold text-text-muted transition hover:text-espresso"
+              >
+                {allVisibleSelected ? (
+                  <CheckSquare className="h-4 w-4 text-paprika" aria-hidden />
+                ) : (
+                  <Square className="h-4 w-4" aria-hidden />
+                )}
+                Select all ({filteredTables.length})
+              </button>
+            </div>
+          )}
+
+          {filteredTables.map((tbl) => {
+            const guestPath = `/m/${activeRestaurant.slug}?t=${tbl.public_code}`;
+            const isSelected = selectedIds.includes(tbl.id);
+
+            return (
+              <article
+                key={tbl.id}
+                className={`flex flex-col gap-4 rounded-2xl border p-5 transition sm:flex-row sm:items-center sm:justify-between ${
+                  tbl.is_archived
+                    ? 'border-border/70 bg-oat/30 opacity-75'
+                    : isSelected
+                      ? 'border-paprika/50 bg-surface'
+                      : 'border-border bg-surface'
+                }`}
+              >
+                <div className="flex min-w-0 items-start gap-3">
+                  {canManageMenus && (
+                    <button
+                      type="button"
+                      aria-label={`Select ${tbl.name}`}
+                      onClick={() => toggleSelect(tbl.id)}
+                      className="mt-0.5 shrink-0 text-text-muted hover:text-espresso"
                     >
-                      Activate
-                    </Button>
-                    <Button
-                      size="sm"
-                      kind="ghost"
-                      onClick={() => setBulkActionTarget({ ids: selectedIds, action: 'deactivate' })}
-                    >
-                      Deactivate
-                    </Button>
-                    <Button
-                      size="sm"
-                      kind="danger--ghost"
-                      onClick={() => setBulkActionTarget({ ids: selectedIds, action: 'archive' })}
-                    >
-                      Archive Selected
-                    </Button>
-                  </TableToolbarContent>
-                </TableToolbar>
-              )}
-              <Table {...getTableProps()} size="md">
-                <TableHead>
-                  <TableRow>
-                    {canManageMenus && <TableSelectAll {...getSelectionProps()} />}
-                    {dtHeaders.map((header) => {
-                      const { key, ...rest } = getHeaderProps({ header });
-                      return (
-                        <TableHeader key={key} {...rest}>
-                          {header.header}
-                        </TableHeader>
-                      );
-                    })}
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {dtRows.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={dtHeaders.length + (canManageMenus ? 1 : 0)}>
-                        No tables match the current filter. Create tables individually or in bulk to generate permanent QR codes.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    dtRows.map((row) => {
-                      const tbl = tableMap.get(row.id);
-                      const { key: rowKey, ...rowProps } = getRowProps({ row });
-                      return (
-                        <TableRow key={rowKey} {...rowProps}>
-                          {canManageMenus && <TableSelectRow {...getSelectionProps({ row })} />}
-                          <TableCell>
-                            <strong>{tbl?.name}</strong>
-                          </TableCell>
-                          <TableCell>{tbl?.section ?? '—'}</TableCell>
-                          <TableCell>{tbl?.capacity ?? '—'}</TableCell>
-                          <TableCell>
-                            <code className="cds--type-code-01">{tbl?.public_code}</code>
-                          </TableCell>
-                          <TableCell>
-                            {tbl?.is_archived ? (
-                              <Tag size="sm" type="gray">
-                                Archived
-                              </Tag>
-                            ) : tbl?.status === 'active' ? (
-                              <Tag size="sm" type="green">
-                                Active
-                              </Tag>
-                            ) : (
-                              <Tag size="sm" type="warm-gray">
-                                Inactive
-                              </Tag>
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap' }}>
-                              <Button
-                                as={Link}
-                                href={`/dashboard/qr?table=${tbl?.id ?? ''}`}
-                                size="sm"
-                                kind="ghost"
-                                renderIcon={QrCode}
-                                hasIconOnly
-                                iconDescription="View QR Code"
-                              />
-                              {canManageMenus && tbl && !tbl.is_archived && (
-                                <>
-                                  <Button
-                                    size="sm"
-                                    kind="ghost"
-                                    renderIcon={Edit}
-                                    hasIconOnly
-                                    iconDescription="Edit Table"
-                                    onClick={() => openEditModal(tbl)}
-                                  />
-                                  <Button
-                                    size="sm"
-                                    kind="ghost"
-                                    renderIcon={Archive}
-                                    hasIconOnly
-                                    iconDescription="Archive Table"
-                                    onClick={() => setArchiveTarget(tbl)}
-                                  />
-                                </>
-                              )}
-                              {canManageMenus && tbl && tbl.is_archived && (
-                                <Button
-                                  size="sm"
-                                  kind="ghost"
-                                  renderIcon={Restart}
-                                  onClick={() => handleRestore(tbl)}
-                                >
-                                  Restore
-                                </Button>
-                              )}
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })
+                      {isSelected ? (
+                        <CheckSquare className="h-5 w-5 text-paprika" aria-hidden />
+                      ) : (
+                        <Square className="h-5 w-5" aria-hidden />
+                      )}
+                    </button>
                   )}
-                </TableBody>
-              </Table>
-            </TableContainer>
-          );
-        }}
-      </DataTable>
+
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="truncate text-base font-semibold text-espresso">
+                        {tbl.name}
+                      </h2>
+                      {tbl.is_archived ? (
+                        <span className="inline-flex items-center rounded-full bg-oat px-2.5 py-0.5 text-[11px] font-semibold text-text-muted">
+                          Archived
+                        </span>
+                      ) : tbl.status === 'active' ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-herb/15 px-2.5 py-0.5 text-[11px] font-semibold text-herb">
+                          <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-herb" />
+                          QR ready
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center rounded-full bg-oat px-2.5 py-0.5 text-[11px] font-semibold text-text-muted">
+                          QR not ready
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="text-xs text-text-muted">
+                      {[
+                        tbl.section || 'No area',
+                        tbl.capacity ? `${tbl.capacity} ${tbl.capacity === 1 ? 'seat' : 'seats'}` : 'Seats not set',
+                      ].join(' · ')}
+                    </p>
+
+                    <div className="flex items-center gap-1.5 pt-0.5">
+                      <code className="truncate rounded-md bg-porcelain px-2 py-0.5 font-mono text-[11px] text-text-muted">
+                        {guestPath}
+                      </code>
+                      <button
+                        type="button"
+                        aria-label={`Copy guest link for ${tbl.name}`}
+                        onClick={() => {
+                          const origin =
+                            typeof window !== 'undefined' ? window.location.origin : '';
+                          navigator.clipboard?.writeText(`${origin}${guestPath}`);
+                          notify('success', `Copied link for ${tbl.name}`);
+                        }}
+                        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-oat hover:text-espresso"
+                      >
+                        <Copy className="h-3.5 w-3.5" aria-hidden />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+                  <Link
+                    href={`/dashboard/qr?table=${tbl.id}`}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-porcelain px-3.5 text-xs font-semibold text-espresso transition hover:bg-oat"
+                  >
+                    <QrCode className="h-3.5 w-3.5 text-text-muted" aria-hidden />
+                    QR
+                  </Link>
+                  {canManageMenus && !tbl.is_archived && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(tbl)}
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-porcelain px-3.5 text-xs font-semibold text-espresso transition hover:bg-oat"
+                      >
+                        <Pencil className="h-3.5 w-3.5 text-text-muted" aria-hidden />
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setArchiveTarget(tbl)}
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-porcelain px-3.5 text-xs font-semibold text-text-muted transition hover:border-paprika/40 hover:bg-paprika/5 hover:text-paprika"
+                      >
+                        <Archive className="h-3.5 w-3.5" aria-hidden />
+                        Archive
+                      </button>
+                    </>
+                  )}
+                  {canManageMenus && tbl.is_archived && (
+                    <button
+                      type="button"
+                      onClick={() => handleRestore(tbl)}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-paprika px-3.5 text-xs font-semibold text-white transition hover:bg-paprika-dark"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+                      Restore
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Footer: Show archived toggle */}
+      <footer className="flex flex-col gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
+        <label
+          htmlFor="table-include-archived"
+          className="inline-flex cursor-pointer items-center gap-2.5 text-sm font-medium text-espresso"
+        >
+          <input
+            id="table-include-archived"
+            type="checkbox"
+            checked={includeArchived}
+            onChange={(e) => {
+              setIncludeArchived(e.target.checked);
+              if (!e.target.checked && statusFilter === 'archived') {
+                setStatusFilter('all');
+              }
+            }}
+            className="h-4 w-4 rounded border-border accent-paprika"
+          />
+          Show archived
+        </label>
+        <p className="text-xs text-text-muted">
+          Renaming a table keeps its printed QR code working permanently.
+        </p>
+      </footer>
 
       {/* Individual Create / Edit Modal */}
-      <Modal
-        open={editModalOpen}
-        modalHeading={editingTable ? `Edit ${editingTable.name}` : 'Add Table'}
-        primaryButtonText={savingSingle ? 'Saving…' : editingTable ? 'Save Changes' : 'Create Table'}
-        secondaryButtonText="Cancel"
-        primaryButtonDisabled={savingSingle || !tblName.trim()}
-        onRequestClose={() => setEditModalOpen(false)}
-        onRequestSubmit={handleSaveSingle}
-      >
-        <Stack gap={4}>
-          <TextInput
-            id="single-tbl-name"
-            labelText="Table Name"
-            placeholder="e.g. Table 01 or VIP Booth A"
-            value={tblName}
-            onChange={(e) => setTblName(e.target.value)}
-          />
-          <ComboBox
-            id="single-tbl-section"
-            titleText="Dining Section (optional)"
-            placeholder="Select or type section (e.g. Indoor, Rooftop)"
-            items={SECTION_PRESETS}
-            selectedItem={tblSection || null}
-            allowCustomValue
-            onChange={({ selectedItem, inputValue }) =>
-              setTblSection((selectedItem ?? inputValue ?? '').toString())
-            }
-            onInputChange={(val) => setTblSection(val)}
-          />
-          <NumberInput
-            id="single-tbl-capacity"
-            label="Seating Capacity"
-            min={1}
-            max={100}
-            value={tblCapacity}
-            onChange={(_, { value }) => setTblCapacity(Number(value) || 1)}
-          />
-          <Select
-            id="single-tbl-status"
-            labelText="Status"
-            value={tblStatus}
-            onChange={(e) => setTblStatus(e.target.value === 'inactive' ? 'inactive' : 'active')}
-          >
-            <SelectItem value="active" text="Active" />
-            <SelectItem value="inactive" text="Inactive" />
-          </Select>
-        </Stack>
-      </Modal>
+      {editModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={editingTable ? `Edit ${editingTable.name}` : 'Add Table'}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-espresso/40 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-3xl border border-border bg-surface p-6 shadow-xl">
+            <div className="flex items-center justify-between gap-4">
+              <h2 className="font-display text-2xl font-medium text-espresso">
+                {editingTable ? `Edit ${editingTable.name}` : 'Add table'}
+              </h2>
+              <button
+                type="button"
+                aria-label="Close modal"
+                onClick={() => setEditModalOpen(false)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full text-text-muted hover:bg-oat hover:text-espresso"
+              >
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+            </div>
+            <form onSubmit={handleSaveSingle} className="mt-5 space-y-4">
+              <div>
+                <label
+                  htmlFor="single-tbl-name"
+                  className="mb-1.5 block text-sm font-semibold text-espresso"
+                >
+                  Table name
+                </label>
+                <input
+                  id="single-tbl-name"
+                  type="text"
+                  required
+                  autoFocus
+                  value={tblName}
+                  onChange={(e) => setTblName(e.target.value)}
+                  placeholder="e.g. Table 01 or VIP Booth A"
+                  className="min-h-11 w-full rounded-xl border border-border bg-porcelain px-3.5 text-sm text-espresso focus:border-paprika focus:outline-2 focus:outline-offset-1 focus:outline-paprika/40"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="single-tbl-section"
+                  className="mb-1.5 block text-sm font-semibold text-espresso"
+                >
+                  Area <span className="font-normal text-text-muted">(optional)</span>
+                </label>
+                <input
+                  id="single-tbl-section"
+                  type="text"
+                  list="section-presets"
+                  value={tblSection}
+                  onChange={(e) => setTblSection(e.target.value)}
+                  placeholder="e.g. Indoor, Outdoor, Rooftop"
+                  className="min-h-11 w-full rounded-xl border border-border bg-porcelain px-3.5 text-sm text-espresso focus:border-paprika focus:outline-2 focus:outline-offset-1 focus:outline-paprika/40"
+                />
+                <datalist id="section-presets">
+                  {SECTION_PRESETS.map((s) => (
+                    <option key={s} value={s} />
+                  ))}
+                </datalist>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="single-tbl-capacity"
+                    className="mb-1.5 block text-sm font-semibold text-espresso"
+                  >
+                    Seats
+                  </label>
+                  <input
+                    id="single-tbl-capacity"
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={tblCapacity}
+                    onChange={(e) => setTblCapacity(Number(e.target.value) || 1)}
+                    className="min-h-11 w-full rounded-xl border border-border bg-porcelain px-3.5 text-sm text-espresso focus:border-paprika focus:outline-2 focus:outline-offset-1 focus:outline-paprika/40"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="single-tbl-status"
+                    className="mb-1.5 block text-sm font-semibold text-espresso"
+                  >
+                    Status
+                  </label>
+                  <select
+                    id="single-tbl-status"
+                    value={tblStatus}
+                    onChange={(e) =>
+                      setTblStatus(e.target.value === 'inactive' ? 'inactive' : 'active')
+                    }
+                    className="min-h-11 w-full rounded-xl border border-border bg-porcelain px-3 text-sm text-espresso focus:border-paprika focus:outline-2 focus:outline-offset-1 focus:outline-paprika/40"
+                  >
+                    <option value="active">QR ready</option>
+                    <option value="inactive">QR not ready</option>
+                  </select>
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditModalOpen(false)}
+                  className="inline-flex min-h-10 items-center rounded-full px-4 text-sm font-semibold text-text-muted hover:bg-oat hover:text-espresso"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingSingle || !tblName.trim()}
+                  className="inline-flex min-h-10 items-center rounded-full bg-paprika px-5 text-sm font-semibold text-white hover:bg-paprika-dark disabled:opacity-50"
+                >
+                  {savingSingle ? 'Saving…' : editingTable ? 'Save changes' : 'Create table'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Bulk Create Modal */}
-      <Modal
-        open={bulkModalOpen}
-        modalHeading="Bulk Create Tables"
-        primaryButtonText={savingBulk ? 'Creating…' : 'Create Tables'}
-        secondaryButtonText="Cancel"
-        primaryButtonDisabled={savingBulk}
-        onRequestClose={() => setBulkModalOpen(false)}
-        onRequestSubmit={handleBulkCreate}
-      >
-        <Stack gap={4}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-            <NumberInput
-              id="bulk-tbl-count"
-              label="Number of Tables"
-              min={1}
-              max={200}
-              value={bulkCount}
-              onChange={(_, { value }) => setBulkCount(Number(value) || 1)}
-            />
-            <NumberInput
-              id="bulk-tbl-start"
-              label="Starting Number"
-              min={1}
-              max={9999}
-              value={bulkStart}
-              onChange={(_, { value }) => setBulkStart(Number(value) || 1)}
-            />
+      {bulkModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Bulk Create Tables"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-espresso/40 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-3xl border border-border bg-surface p-6 shadow-xl">
+            <div className="flex items-center justify-between gap-4">
+              <h2 className="font-display text-2xl font-medium text-espresso">Add in bulk</h2>
+              <button
+                type="button"
+                aria-label="Close modal"
+                onClick={() => setBulkModalOpen(false)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full text-text-muted hover:bg-oat hover:text-espresso"
+              >
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+            </div>
+            <form onSubmit={handleBulkCreate} className="mt-5 space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="bulk-tbl-count"
+                    className="mb-1.5 block text-sm font-semibold text-espresso"
+                  >
+                    Number of tables
+                  </label>
+                  <input
+                    id="bulk-tbl-count"
+                    type="number"
+                    min={1}
+                    max={200}
+                    value={bulkCount}
+                    onChange={(e) => setBulkCount(Number(e.target.value) || 1)}
+                    className="min-h-11 w-full rounded-xl border border-border bg-porcelain px-3.5 text-sm text-espresso focus:border-paprika focus:outline-2 focus:outline-offset-1 focus:outline-paprika/40"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="bulk-tbl-start"
+                    className="mb-1.5 block text-sm font-semibold text-espresso"
+                  >
+                    Starting number
+                  </label>
+                  <input
+                    id="bulk-tbl-start"
+                    type="number"
+                    min={1}
+                    max={9999}
+                    value={bulkStart}
+                    onChange={(e) => setBulkStart(Number(e.target.value) || 1)}
+                    className="min-h-11 w-full rounded-xl border border-border bg-porcelain px-3.5 text-sm text-espresso focus:border-paprika focus:outline-2 focus:outline-offset-1 focus:outline-paprika/40"
+                  />
+                </div>
+              </div>
+              <div>
+                <label
+                  htmlFor="bulk-tbl-prefix"
+                  className="mb-1.5 block text-sm font-semibold text-espresso"
+                >
+                  Naming prefix
+                </label>
+                <input
+                  id="bulk-tbl-prefix"
+                  type="text"
+                  value={bulkPrefix}
+                  onChange={(e) => setBulkPrefix(e.target.value)}
+                  className="min-h-11 w-full rounded-xl border border-border bg-porcelain px-3.5 text-sm text-espresso focus:border-paprika focus:outline-2 focus:outline-offset-1 focus:outline-paprika/40"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="bulk-tbl-section"
+                    className="mb-1.5 block text-sm font-semibold text-espresso"
+                  >
+                    Area <span className="font-normal text-text-muted">(optional)</span>
+                  </label>
+                  <input
+                    id="bulk-tbl-section"
+                    type="text"
+                    list="section-presets"
+                    value={bulkSection}
+                    onChange={(e) => setBulkSection(e.target.value)}
+                    placeholder="e.g. Indoor"
+                    className="min-h-11 w-full rounded-xl border border-border bg-porcelain px-3.5 text-sm text-espresso focus:border-paprika focus:outline-2 focus:outline-offset-1 focus:outline-paprika/40"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="bulk-tbl-capacity"
+                    className="mb-1.5 block text-sm font-semibold text-espresso"
+                  >
+                    Default seats
+                  </label>
+                  <input
+                    id="bulk-tbl-capacity"
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={bulkCapacity}
+                    onChange={(e) => setBulkCapacity(Number(e.target.value) || 4)}
+                    className="min-h-11 w-full rounded-xl border border-border bg-porcelain px-3.5 text-sm text-espresso focus:border-paprika focus:outline-2 focus:outline-offset-1 focus:outline-paprika/40"
+                  />
+                </div>
+              </div>
+              <div className="rounded-xl bg-oat/70 px-4 py-3 text-xs font-medium text-espresso">
+                Will create: <strong>{bulkPreview}</strong>
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setBulkModalOpen(false)}
+                  className="inline-flex min-h-10 items-center rounded-full px-4 text-sm font-semibold text-text-muted hover:bg-oat hover:text-espresso"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingBulk}
+                  className="inline-flex min-h-10 items-center rounded-full bg-paprika px-5 text-sm font-semibold text-white hover:bg-paprika-dark disabled:opacity-50"
+                >
+                  {savingBulk ? 'Creating…' : 'Create Tables'}
+                </button>
+              </div>
+            </form>
           </div>
-          <TextInput
-            id="bulk-tbl-prefix"
-            labelText="Naming Prefix"
-            value={bulkPrefix}
-            onChange={(e) => setBulkPrefix(e.target.value)}
-          />
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-            <ComboBox
-              id="bulk-tbl-section"
-              titleText="Dining Section (optional)"
-              placeholder="e.g. Indoor, Outdoor"
-              items={SECTION_PRESETS}
-              selectedItem={bulkSection || null}
-              allowCustomValue
-              onChange={({ selectedItem, inputValue }) =>
-                setBulkSection((selectedItem ?? inputValue ?? '').toString())
-              }
-              onInputChange={(val) => setBulkSection(val)}
-            />
-            <NumberInput
-              id="bulk-tbl-capacity"
-              label="Default Capacity"
-              min={1}
-              max={100}
-              value={bulkCapacity}
-              onChange={(_, { value }) => setBulkCapacity(Number(value) || 4)}
-            />
-          </div>
-          <InlineNotification
-            kind="info"
-            lowContrast
-            hideCloseButton
-            title="Preview"
-            subtitle={`Will create: ${bulkPreview}`}
-          />
-        </Stack>
-      </Modal>
+        </div>
+      )}
 
       {/* Archive Confirmation Modal */}
-      <Modal
-        open={Boolean(archiveTarget)}
-        danger
-        modalHeading="Archive Table?"
-        primaryButtonText="Archive Table"
-        secondaryButtonText="Cancel"
-        onRequestClose={() => setArchiveTarget(null)}
-        onRequestSubmit={handleArchiveConfirm}
-      >
-        <p>
-          Archive <strong>{archiveTarget?.name}</strong>? Its QR code will be marked inactive for new scans, while all historical visit analytics remain preserved.
-        </p>
-      </Modal>
+      {archiveTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Archive Table"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-espresso/40 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-sm rounded-3xl border border-border bg-surface p-6 shadow-xl">
+            <h2 className="font-display text-2xl font-medium text-espresso">Archive table?</h2>
+            <p className="mt-2 text-sm text-text-muted">
+              Archive <strong className="text-espresso">{archiveTarget.name}</strong>? Its QR code
+              will stop working for new scans while historical analytics stay preserved.
+            </p>
+            <div className="mt-6 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setArchiveTarget(null)}
+                className="inline-flex min-h-10 items-center rounded-full px-4 text-sm font-semibold text-text-muted hover:bg-oat hover:text-espresso"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleArchiveConfirm}
+                className="inline-flex min-h-10 items-center rounded-full bg-paprika px-5 text-sm font-semibold text-white hover:bg-paprika-dark"
+              >
+                Archive table
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Bulk Action Confirmation Modal */}
-      <Modal
-        open={Boolean(bulkActionTarget)}
-        danger={bulkActionTarget?.action === 'archive'}
-        modalHeading="Confirm Bulk Table Action"
-        primaryButtonText="Confirm"
-        secondaryButtonText="Cancel"
-        onRequestClose={() => setBulkActionTarget(null)}
-        onRequestSubmit={handleBulkAction}
-      >
-        <p>
-          Apply <strong>{bulkActionTarget?.action}</strong> to{' '}
-          <strong>{bulkActionTarget?.ids.length}</strong> selected table(s)?
-        </p>
-      </Modal>
+      {bulkActionTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm Bulk Table Action"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-espresso/40 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-sm rounded-3xl border border-border bg-surface p-6 shadow-xl">
+            <h2 className="font-display text-2xl font-medium text-espresso">
+              Confirm bulk update
+            </h2>
+            <p className="mt-2 text-sm text-text-muted">
+              Apply <strong className="text-espresso">{bulkActionTarget.action}</strong> to{' '}
+              <strong className="text-espresso">{bulkActionTarget.ids.length}</strong> selected{' '}
+              {bulkActionTarget.ids.length === 1 ? 'table' : 'tables'}?
+            </p>
+            <div className="mt-6 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setBulkActionTarget(null)}
+                className="inline-flex min-h-10 items-center rounded-full px-4 text-sm font-semibold text-text-muted hover:bg-oat hover:text-espresso"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleBulkAction}
+                className="inline-flex min-h-10 items-center rounded-full bg-paprika px-5 text-sm font-semibold text-white hover:bg-paprika-dark"
+              >
+                Confirm
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+export default function TablesPage() {
+  return (
+    <ManagerShell>
+      <TablesContent />
+    </ManagerShell>
   );
 }

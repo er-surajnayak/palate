@@ -19,7 +19,12 @@
 // Redesigned dashboard routes that bypass the Carbon shell. `/dashboard`
 // itself is handled exactly in isNonCarbonRoute so sub-routes stay Carbon
 // until their own redesign slices land.
-const NON_CARBON_DASHBOARD_ROUTES = ['/dashboard/restaurants', '/dashboard/onboarding'];
+const NON_CARBON_DASHBOARD_ROUTES = [
+  '/dashboard/restaurants',
+  '/dashboard/onboarding',
+  '/dashboard/tables',
+  '/dashboard/qr',
+];
 
 // Redesigned routes outside the dashboard.
 const NON_CARBON_PUBLIC_ROUTES = ['/', '/login', '/privacy'];
