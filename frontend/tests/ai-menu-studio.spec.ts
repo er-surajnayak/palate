@@ -33,17 +33,17 @@ test('R3: AI Menu Studio workspace, before/after preview, CSV upload, and voice 
         menu_id: null,
         title: 'Create South Indian Breakfast',
         messages: [
-          { role: 'user', content: body.message, created_at: new Date().toISOString() },
+          { role: 'user', text: body.message, created_at: new Date().toISOString() },
           {
             role: 'assistant',
-            content: 'Prepared Masala Dosa for ₹90.\n\nReview the 1 proposed change(s) below and click Apply to draft when ready.',
+            text: 'Prepared Masala Dosa for ₹90.\n\nReview the 1 proposed change(s) below and click Apply to draft when ready.',
             created_at: new Date().toISOString(),
             proposal_id: 'prop_demo_1',
           },
         ],
         pending_proposal: {
           proposal_id: 'prop_demo_1',
-          summary: 'Add Masala Dosa for ₹90',
+          summary: 'Add 1 dish: Masala Dosa (₹90)',
           base_revision_number: 1,
           base_content_hash: 'abc123',
           status: 'pending',
@@ -69,6 +69,9 @@ test('R3: AI Menu Studio workspace, before/after preview, CSV upload, and voice 
 
   await page.getByPlaceholder(/Describe a dish/i).fill('Add Masala Dosa for ₹90');
   await page.getByRole('button', { name: 'Send message' }).click();
+  // Chat bubbles must render backend {role, text} messages (regression: page read m.content, bubbles were empty live)
+  await expect(page.getByText('Add Masala Dosa for ₹90', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Prepared Masala Dosa for ₹90/)).toBeVisible();
   await expect(page.getByText('Proposed draft changes')).toBeVisible();
   await expect(page.getByText('Masala Dosa').first()).toBeVisible();
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r3-ai-menu-studio.png') });

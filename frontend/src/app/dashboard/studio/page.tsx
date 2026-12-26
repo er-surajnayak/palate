@@ -251,7 +251,7 @@ function StudioContent() {
                       : 'bg-porcelain text-espresso border border-border'
                   }`}
                 >
-                  {String(m.content ?? '')}
+                  {String(m.text ?? m.content ?? '')}
                 </div>
               </div>
             ))
