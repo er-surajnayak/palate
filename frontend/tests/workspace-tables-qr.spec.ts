@@ -43,7 +43,7 @@ test('R1 & R2: Multi-restaurant workspace, profile, bulk tables, QR cards, and a
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'r1-restaurant-profile.png') });
 
   // Visit Tables & bulk create Table 01 .. Table 04 (3 created during onboarding)
-  await page.getByRole('link', { name: 'Tables', exact: true }).click();
+  await page.getByRole('link', { name: 'Tables & QR', exact: true }).click();
   await page.getByRole('button', { name: /Add in bulk/i }).click();
   await page.locator('#bulk-tbl-count').fill('4');
   await page.locator('#bulk-tbl-prefix').fill('Table');
