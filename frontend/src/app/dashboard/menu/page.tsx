@@ -162,8 +162,7 @@ function MenuContent() {
       await apiFetch(`/api/v1/restaurants/${restId}/menus/${menuId}/availability/publish`, {
         method: 'POST',
         body: JSON.stringify({
-          item_id: item.item_id,
-          availability: next,
+          updates: [{ item_id: item.item_id, availability: next }],
         }),
       });
       invalidateMenu();

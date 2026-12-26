@@ -87,20 +87,24 @@ function RevisionsContent() {
     if (!restId || !menuId || !latestDraft) return;
     setPublishing(true);
     try {
-      if (latestDraft.review_status !== 'approved') {
-        await apiFetch(
+      // Review creates a NEW immutable 'reviewed' revision; publish must
+      // target that revision, not the draft it was derived from. The
+      // confirm modal is the owner's approval, so unresolved extraction
+      // ambiguities are allowed through (pre-D7 default behaviour).
+      let targetRevId = latestDraft.id;
+      if (latestDraft.review_status !== 'reviewed') {
+        const reviewed = await apiFetch<RevisionSummaryResponse>(
           `/api/v1/restaurants/${restId}/menus/${menuId}/revisions/${latestDraft.id}/review`,
           {
             method: 'POST',
-            body: JSON.stringify({ allow_unresolved_ambiguities: false }),
+            body: JSON.stringify({ allow_unresolved_ambiguities: true }),
           }
         );
+        targetRevId = reviewed.id;
       }
       await apiFetch(
-        `/api/v1/restaurants/${restId}/menus/${menuId}/revisions/${latestDraft.id}/publish`,
-        {
-          method: 'POST',
-        }
+        `/api/v1/restaurants/${restId}/menus/${menuId}/revisions/${targetRevId}/publish`,
+        { method: 'POST' }
       );
       setConfirmOpen(false);
       await refreshWorkspaces();

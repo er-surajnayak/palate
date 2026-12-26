@@ -69,7 +69,11 @@ test('Menu Editor full schema editing, 409 modal retention, publish, QR, theme, 
   await page.goto('/dashboard/menu');
   await page.locator('#menu-search').fill('Peach Iced Tea');
   await page.getByRole('button', { name: /Mark Unavailable/i }).first().click();
-  await expect(page.getByText('Sold out').first()).toBeVisible({ timeout: 10_000 });
+  // Scope to the dish card: the availability filter <select> also contains
+  // a (hidden) "Sold out" <option>, which getByText().first() would match.
+  await expect(
+    page.locator('article').filter({ hasText: 'Peach Iced Tea' }).getByText('Sold out')
+  ).toBeVisible({ timeout: 10_000 });
 
   // 5. QR Code (zero-Carbon Modern Gastronomy)
   await page.goto('/dashboard/qr');

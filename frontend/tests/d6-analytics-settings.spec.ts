@@ -121,7 +121,8 @@ test('overview, Carbon menu, and browser Back retain the style boundary', async 
   await expect(page.getByRole('heading', { name: /Today at Sample Restaurant/ })).toBeVisible();
   await page.getByRole('link', { name: 'Menu management' }).click();
   await expect(page).toHaveURL(/\/dashboard\/menu/);
-  await expect(page.getByText('No menu yet')).toBeVisible();
+  // D7 zero-Carbon menu page: no Carbon 'No Active Menu' empty state.
+  await expect(page.getByRole('heading', { name: 'Menu management' })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('heading', { name: /Today at Sample Restaurant/ })).toBeVisible();
   const probe = await page.evaluate(() => {

@@ -71,17 +71,17 @@ function StudioContent() {
         }
       );
       setMessage('');
+      // The POST returns the full updated session (incl. pending proposal);
+      // apply it directly instead of refetching the list, which can race
+      // and briefly render the pre-message session without the proposal.
       setActiveSessionId(updated.id);
-      queryClient.setQueryData<StudioSessionResponse[]>(
-        ['studio-sessions', restId],
-        (prev) => {
-          const list = prev ?? [];
-          const exists = list.some((s) => s.id === updated.id || s.id === sid);
-          return exists
-            ? list.map((s) => (s.id === updated.id || s.id === sid ? updated : s))
-            : [updated, ...list];
+      queryClient.setQueryData<StudioSessionResponse[]>(['studio-sessions', restId], (old) => {
+        const list = old ?? [];
+        if (list.some((s) => s.id === updated.id)) {
+          return list.map((s) => (s.id === updated.id ? updated : s));
         }
-      );
+        return [updated, ...list.filter((s) => s.id !== sid)];
+      });
     } catch (err) {
       notify('error', 'Studio error', err instanceof ApiError ? err.message : undefined);
     } finally {
