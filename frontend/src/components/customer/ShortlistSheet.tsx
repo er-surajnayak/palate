@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { AlertCircle, Minus, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { formatMinorUnits, type ShortlistEntry } from '@/lib/customer/pricing';
 import { Badge, BottomSheet, Button } from './ui';
@@ -30,12 +30,13 @@ export function ShortlistSheet({
 }) {
   const totalMinor = entries.reduce((sum, e) => sum + e.unitMinor * e.quantity, 0);
   const hasUnknown = entries.some((e) => e.hasUnknownAddonPrice);
+  const [showToServer, setShowToServer] = useState(false);
 
   return (
     <BottomSheet
       open={open}
       onClose={onClose}
-      title={tableNumber ? `Meal Shortlist · Table ${tableNumber}` : 'Your Meal Shortlist'}
+      title={tableNumber ? `Meal Shortlist · ${tableNumber}` : 'Your Meal Shortlist'}
     >
       <div className="space-y-4">
         {notices.length > 0 && (
@@ -55,6 +56,7 @@ export function ShortlistSheet({
           </div>
         ) : (
           <div className="space-y-3">
+            {showToServer && <div role="status" className="rounded-2xl border border-[var(--palate-veg)] bg-[var(--palate-veg)]/10 p-4 text-center text-sm text-[var(--palate-ink)]"><strong>Show this shortlist to your server.</strong><p>They can confirm availability, allergens and the final price. Ordering is coming soon.</p></div>}
             {entries.map((entry) => (
               <div
                 key={entry.key}
@@ -114,16 +116,18 @@ export function ShortlistSheet({
 
             <div className="rounded-2xl border border-[var(--palate-border)] bg-[var(--palate-surface-muted)]/50 p-4 space-y-1">
               <div className="flex items-center justify-between text-base font-semibold">
-                <span>Estimated Meal Total</span>
+                <span>Estimated total</span>
                 <span>
                   {formatMinorUnits(totalMinor, currency)}
                   {hasUnknown ? '+' : ''}
                 </span>
               </div>
               <p className="text-xs text-[var(--palate-ink-muted)]">
-                Decision shortlist only — share your selections with your server to place an order.
+                Estimate only — taxes and final price at billing. Decision shortlist only — share your selections with your server to place an order.
               </p>
+              <p className="text-xs font-semibold text-[#9A6700]">Show to server to order · online ordering coming soon</p>
             </div>
+            <button type="button" onClick={() => setShowToServer(true)} className="w-full rounded-xl bg-[var(--palate-veg)] px-4 py-3 text-sm font-bold text-white">Show to server</button>
 
             {onAskAboutShortlist && (
               <Button

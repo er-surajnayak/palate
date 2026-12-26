@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Check, Minus, Plus, Sparkles } from 'lucide-react';
+import { AlertTriangle, Check, Minus, Plus, Sparkles, Utensils } from 'lucide-react';
 import {
   buildShortlistKey,
   calculateUnitPriceMinor,
@@ -154,6 +154,7 @@ export function DishDetailSheet({
   return (
     <BottomSheet open={Boolean(item)} onClose={onClose} title={item.name}>
       <div className="space-y-5">
+        <div aria-hidden="true" className="flex h-40 items-center justify-center rounded-2xl bg-[var(--palate-surface-muted)] text-[var(--palate-veg)]"><Utensils className="h-12 w-12 opacity-60" /></div>
         <div className="flex flex-wrap items-center gap-2">
           <DietaryPill dietaryType={item.dietary_type} />
           {item.is_combo && (

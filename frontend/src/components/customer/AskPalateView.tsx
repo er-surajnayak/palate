@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Loader2,
+  Mic,
   RefreshCw,
   RotateCcw,
   Send,
@@ -42,6 +43,15 @@ interface ChatTurnItem {
   turnResponse?: ConversationalTurnResponse;
   isError?: boolean;
   retryPayload?: { message: string; clientRequestId: string };
+}
+
+interface BrowserSpeechRecognition {
+  lang: string;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
 }
 
 const STARTERS = [
@@ -92,6 +102,9 @@ export function AskPalateView({
   const [preferences, setPreferences] = useState<DiningPreferences | null>(null);
   const [messages, setMessages] = useState<ChatTurnItem[]>([]);
   const [input, setInput] = useState('');
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+  const [listening, setListening] = useState(false);
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const [isSending, setIsSending] = useState(false);
   const [loadingStage, setLoadingStage] = useState<string | null>(null);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
@@ -344,6 +357,7 @@ export function AskPalateView({
 
   return (
     <div className="mx-auto flex min-h-[78dvh] max-w-2xl flex-col px-4 py-3">
+      <p className="mb-3 rounded-2xl bg-[#F2A93B]/15 px-3 py-2 text-xs font-semibold text-[var(--palate-ink)]">Recommendations only from {context.restaurantName}&apos;s live menu. Confirm allergens and availability with staff.</p>
       {/* Compact Context Bar */}
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--palate-ink-muted)]">
@@ -611,6 +625,7 @@ export function AskPalateView({
       </div>
 
       {/* Auto-resizing IME-safe Composer */}
+      {voiceNotice && <p role="status" className="mb-2 text-xs text-[var(--palate-ink-muted)]">{voiceNotice}</p>}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -649,6 +664,23 @@ export function AskPalateView({
           }
           className="min-h-[44px] max-h-32 w-full resize-none rounded-2xl border border-[var(--palate-border)] bg-[var(--palate-surface)] px-3.5 py-2.5 text-sm text-[var(--palate-ink)] placeholder:text-[var(--palate-ink-muted)] focus:border-[var(--palate-accent)] focus:outline-none [field-sizing:content] disabled:opacity-55"
         />
+        <button type="button" aria-label={listening ? 'Stop voice input' : 'Start voice input'} disabled={!isOnline || isSending}
+          onClick={() => {
+            if (listening) { recognitionRef.current?.stop(); return; }
+            const speechWindow = window as Window & { SpeechRecognition?: new () => BrowserSpeechRecognition; webkitSpeechRecognition?: new () => BrowserSpeechRecognition };
+            const SpeechCtor = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
+            if (!SpeechCtor) { setVoiceNotice('Voice input is unavailable in this browser. Type your request instead.'); return; }
+            const recognition = new SpeechCtor();
+            recognition.lang = navigator.language || 'en-IN';
+            recognition.onresult = (event) => { const spoken = event.results[0]?.[0]?.transcript; if (spoken) setInput((current) => current ? `${current} ${spoken}` : spoken); };
+            recognition.onerror = () => setVoiceNotice('Voice input failed. Type your request instead.');
+            recognition.onend = () => setListening(false);
+            recognitionRef.current = recognition;
+            setVoiceNotice('Listening…');
+            setListening(true);
+            recognition.start();
+          }}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--palate-border)] bg-[#F2A93B] text-[var(--palate-ink)] disabled:opacity-50"><Mic className="h-4 w-4" /></button>
         <Button
           type="submit"
           size="icon"

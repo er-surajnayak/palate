@@ -3,29 +3,15 @@
 :root {
   --palate-bg: #FAF7F2;
   --palate-surface: #FFFFFF;
-  --palate-surface-muted: #F2ECE2;
-  --palate-ink: #1B1917;
+  --palate-surface-muted: #EADDD0;
+  --palate-ink: #241C18;
   --palate-ink-muted: #665E57;
-  --palate-accent: #B85424;
+  --palate-accent: #A83F28;
   --palate-accent-ink: #FFFFFF;
-  --palate-border: #E5DDD0;
-  --palate-veg: #1E7A46;
+  --palate-border: #EADDD0;
+  --palate-veg: #536B50;
   --palate-nonveg: #B8332A;
   --palate-egg: #B87414;
-}
-
-.dark {
-  --palate-bg: #141210;
-  --palate-surface: #1E1B18;
-  --palate-surface-muted: #282420;
-  --palate-ink: #F5F0E8;
-  --palate-ink-muted: #A99F96;
-  --palate-accent: #E07A47;
-  --palate-accent-ink: #141210;
-  --palate-border: #332D27;
-  --palate-veg: #48BB78;
-  --palate-nonveg: #F56565;
-  --palate-egg: #ECC94B;
 }
 
 html,
@@ -33,7 +19,10 @@ body {
   background-color: var(--palate-bg);
   color: var(--palate-ink);
   -webkit-font-smoothing: antialiased;
+  font-family: var(--font-manrope), sans-serif;
 }
+
+.guest-display { font-family: var(--font-fraunces), serif; }
 
 .safe-pb {
   padding-bottom: max(1rem, env(safe-area-inset-bottom));

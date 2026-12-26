@@ -6,12 +6,13 @@ import { useParams, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
-  Moon,
+  Mic,
   RefreshCw,
   Search,
   ShoppingBag,
+  SlidersHorizontal,
   Sparkles,
-  Sun,
+  Utensils,
   WifiOff,
   X,
 } from 'lucide-react';
@@ -87,6 +88,7 @@ const DIETARY_FILTERS = [
   { value: 'non_veg', label: 'Non-Veg' },
   { value: 'egg', label: 'Egg' },
   { value: 'vegan', label: 'Vegan' },
+  { value: 'jain', label: 'Jain' },
   { value: 'unknown', label: 'Unspecified' },
 ];
 
@@ -107,11 +109,12 @@ function DishCard({
     <button
       type="button"
       onClick={() => onSelect(item)}
-      className={`w-full rounded-2xl border border-[var(--palate-border)] bg-[var(--palate-surface)] p-4 text-left transition hover:border-[var(--palate-accent)]/60 active:scale-[0.99] ${
+      className={`flex w-full gap-4 rounded-3xl md:flex-col md:gap-3 border border-[var(--palate-border)] bg-[var(--palate-surface)] p-3 text-left transition hover:border-[var(--palate-accent)]/60 active:scale-[0.99] ${
         isUnavailable ? 'opacity-65' : ''
       }`}
     >
-      <div className="flex items-start justify-between gap-3">
+      <div aria-hidden="true" className="flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl bg-[var(--palate-surface-muted)] text-[var(--palate-veg)] sm:h-28 sm:w-28 md:h-28 md:w-full"><Utensils className="h-7 w-7 opacity-60" /></div>
+      <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <DietaryPill dietaryType={item.dietary_type} />
@@ -127,7 +130,7 @@ function DishCard({
               </Badge>
             )}
           </div>
-          <h3 className="text-base font-semibold leading-snug text-[var(--palate-ink)]">
+          <h3 className="guest-display text-lg font-semibold leading-snug text-[var(--palate-ink)]">
             {item.name}
           </h3>
           {item.description && (
@@ -145,7 +148,7 @@ function DishCard({
           </p>
         </div>
 
-        <div className="shrink-0 text-right">
+        <div className="flex shrink-0 flex-col items-end justify-between text-right">
           <div className="text-sm font-bold text-[var(--palate-ink)]">
             {minMinor !== null
               ? `${hasVariants ? 'From ' : ''}${formatMinorUnits(minMinor, currency)}`
@@ -156,6 +159,7 @@ function DishCard({
               {item.price_variants!.length} options
             </div>
           )}
+          <span className="rounded-full bg-[var(--palate-accent)] px-3 py-1.5 text-xs font-bold text-white">{isUnavailable ? 'Details' : 'Add +'}</span>
         </div>
       </div>
     </button>
@@ -176,11 +180,20 @@ function PublicMenuContent({
   const menuCacheKey = `palate:menu-cache:${slug}:${requestedMenuId ?? 'default'}`;
 
   const [viewMode, setViewMode] = useState<'menu' | 'ask'>('menu');
-  const [darkMode, setDarkMode] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [isTablet, setIsTablet] = useState(false);
+  const [excludedAllergens, setExcludedAllergens] = useState<string[]>([]);
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
   const [cachedEnvelope, setCachedEnvelope] = useState<CachedMenuEnvelope | null>(null);
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 768px)');
+    const update = () => setIsTablet(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
 
   useEffect(() => {
     if (!slug) return;
@@ -238,15 +251,6 @@ function PublicMenuContent({
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
   }, []);
-
-  // Toggle dark class on root element
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    document.documentElement.classList.toggle('dark', darkMode);
-    return () => {
-      document.documentElement.classList.remove('dark');
-    };
-  }, [darkMode]);
 
   const queryPath = requestedMenuId
     ? `/api/v1/public/restaurants/${slug}/menu?menu_id=${encodeURIComponent(requestedMenuId)}`
@@ -389,6 +393,9 @@ function PublicMenuContent({
     }
     return map;
   }, [activeMenu]);
+  const knownAllergens = useMemo(() => [...new Set([...itemsById.values()]
+    .filter((item) => item.allergen_info.status === 'stated')
+    .flatMap((item) => item.allergen_info.declared_allergens ?? []))].sort(), [itemsById]);
 
   const addedItemKeys = useMemo(
     () => new Set(shortlist.map((e) => `${e.itemId}:${e.variantId ?? 'base'}`)),
@@ -514,6 +521,8 @@ function PublicMenuContent({
     const matchesItem = (it: PublicMenuItem) => {
       if (availableOnly && it.availability !== 'available') return false;
       if (dietaryFilter !== 'all' && it.dietary_type !== dietaryFilter) return false;
+      if (excludedAllergens.length > 0 && (it.allergen_info.status === 'unknown' ||
+        (it.allergen_info.declared_allergens ?? []).some((allergen) => excludedAllergens.includes(allergen)))) return false;
       if (maxBudgetMinor !== null) {
         const minPrice = getItemDisplayMinPriceMinor(it, activeMenu.currency);
         if (minPrice === null || minPrice > maxBudgetMinor) return false;
@@ -539,7 +548,9 @@ function PublicMenuContent({
         return { ...cat, items, subcategories };
       })
       .filter((cat) => cat.items.length > 0 || cat.subcategories.length > 0);
-  }, [activeMenu, search, dietaryFilter, maxBudgetMinor, availableOnly, activeCategoryId]);
+  }, [activeMenu, search, dietaryFilter, maxBudgetMinor, availableOnly, activeCategoryId, excludedAllergens]);
+  const visibleCount = filteredCategories.reduce((sum, cat) => sum + cat.items.length +
+    cat.subcategories.reduce((subSum, sub) => subSum + sub.items.length, 0), 0);
 
   const shortlistCount = shortlist.reduce((s, x) => s + x.quantity, 0);
   const shortlistTotalMinor = shortlist.reduce((s, x) => s + x.unitMinor * x.quantity, 0);
@@ -586,14 +597,14 @@ function PublicMenuContent({
     : null;
 
   return (
-    <div className="min-h-dvh pb-28">
+    <div className="min-h-dvh pb-36">
       {/* Top Restaurant Header */}
       <header className="safe-pt sticky top-0 z-30 border-b border-[var(--palate-border)] bg-[var(--palate-bg)]/95 backdrop-blur-md">
-        <div className="mx-auto max-w-2xl px-4 py-3 space-y-2.5">
+        <div className="mx-auto max-w-6xl px-4 py-3 space-y-2.5 sm:px-6">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="truncate text-xl font-bold tracking-tight text-[var(--palate-ink)]">
+                <h1 className="guest-display truncate text-2xl font-semibold tracking-tight text-[var(--palate-ink)]">
                   {activeMenu.restaurant.name}
                 </h1>
                 {effectiveTableLabel && (
@@ -606,21 +617,13 @@ function PublicMenuContent({
                 )}
               </div>
               <p className="text-xs text-[var(--palate-ink-muted)]">
-                {activeMenu.menu_name} · Rev {activeMenu.revision_number ?? 1}
+                {(activeMenu.restaurant.cuisine_types ?? []).length > 0 ? `${activeMenu.restaurant.cuisine_types!.join(' · ')} · ` : ''}
+                {activeMenu.menu_name} · Published menu · Rev {activeMenu.revision_number ?? 1}
                 {publishedDate ? ` · Updated ${publishedDate}` : ''}
               </p>
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                aria-label="Toggle theme"
-                onClick={() => setDarkMode((d) => !d)}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--palate-border)] bg-[var(--palate-surface)] text-[var(--palate-ink)]"
-              >
-                {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-              </button>
-            </div>
+            <span className="shrink-0 rounded-full bg-[var(--palate-surface-muted)] px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-[var(--palate-ink)]">palate.</span>
           </div>
 
           {/* Inactive / Archived / Invalid Table QR Notice */}
@@ -653,15 +656,11 @@ function PublicMenuContent({
           )}
 
           {/* Mode Switcher: Menu vs Ask Palate */}
-          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[var(--palate-surface-muted)] p-1">
+          {viewMode === 'ask' && <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[var(--palate-surface-muted)] p-1 md:hidden">
             <button
               type="button"
               onClick={() => setViewMode('menu')}
-              className={`rounded-lg py-1.5 text-xs font-semibold transition ${
-                viewMode === 'menu'
-                  ? 'bg-[var(--palate-surface)] text-[var(--palate-ink)] shadow-sm'
-                  : 'text-[var(--palate-ink-muted)]'
-              }`}
+              className="rounded-lg py-1.5 text-xs font-semibold text-[var(--palate-ink-muted)] transition"
             >
               Browse Menu
             </button>
@@ -674,9 +673,9 @@ function PublicMenuContent({
                   : 'text-[var(--palate-ink-muted)]'
               }`}
             >
-              <Sparkles className="h-3.5 w-3.5 text-[var(--palate-accent)]" /> Ask Palate
+              <Sparkles className="h-3.5 w-3.5 text-[#F2A93B]" /> Ask Palate
             </button>
-          </div>
+          </div>}
         </div>
       </header>
 
@@ -696,7 +695,9 @@ function PublicMenuContent({
         </div>
       )}
 
-      {viewMode === 'ask' ? (
+      <div className="mx-auto max-w-6xl md:grid md:grid-cols-[minmax(0,1fr)_340px] md:gap-6 md:px-6">
+      <div className={viewMode === 'ask' ? 'md:hidden' : ''}>
+      {viewMode === 'ask' && !isTablet ? (
         <AskPalateView
           context={{
             restaurantSlug: slug,
@@ -719,10 +720,10 @@ function PublicMenuContent({
           onOpenShortlist={() => setShortlistOpen(true)}
         />
       ) : (
-        <main className="mx-auto max-w-2xl px-4 pt-4 space-y-4">
+        <main className="mx-auto max-w-3xl space-y-4 px-4 pt-4 md:px-0">
           {/* Search & Filters */}
           <div className="space-y-3">
-            <div className="relative">
+            <div className="flex gap-2"><div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--palate-ink-muted)]" />
               <input
                 type="search"
@@ -742,7 +743,7 @@ function PublicMenuContent({
                   <X className="h-4 w-4" />
                 </button>
               )}
-            </div>
+            </div><button type="button" onClick={() => setFiltersOpen(true)} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl border border-[var(--palate-border)] bg-white px-3 text-xs font-bold text-[var(--palate-ink)]"><SlidersHorizontal className="h-4 w-4" /> Filters</button></div>
 
             {/* Sticky-style Category Chips */}
             <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
@@ -774,7 +775,10 @@ function PublicMenuContent({
             </div>
 
             {/* Dietary, Budget & Availability Filter Row */}
-            <div className="no-scrollbar flex flex-wrap items-center gap-1.5">
+            {filtersOpen && <div role="dialog" aria-label="Filters" className="rounded-3xl border border-[var(--palate-border)] bg-white p-4 shadow-sm">
+              <div className="mb-3 flex items-center justify-between"><h2 className="guest-display text-xl">Filters</h2><button type="button" aria-label="Close filters" onClick={() => setFiltersOpen(false)}><X className="h-5 w-5" /></button></div>
+              <p className="mb-2 text-xs font-semibold text-[var(--palate-ink-muted)]">Dietary</p>
+              <div className="flex flex-wrap items-center gap-1.5">
               {DIETARY_FILTERS.map((df) => (
                 <button
                   key={df.value}
@@ -814,7 +818,12 @@ function PublicMenuContent({
               >
                 Available Only
               </button>
-            </div>
+              </div>
+              <p className="mt-4 text-xs font-semibold text-[var(--palate-ink-muted)]">Exclude allergens · unknown allergen information is hidden · always tell your server about allergies</p>
+              <div className="mt-2 flex flex-wrap gap-2">{knownAllergens.map((allergen) => <button key={allergen} type="button" aria-pressed={excludedAllergens.includes(allergen)} onClick={() => setExcludedAllergens((current) => current.includes(allergen) ? current.filter((value) => value !== allergen) : [...current, allergen])} className={`rounded-full border px-3 py-1.5 text-xs ${excludedAllergens.includes(allergen) ? 'border-[var(--palate-accent)] bg-[var(--palate-accent)] text-white' : 'border-[var(--palate-border)]'}`}>{allergen}</button>)}</div>
+              <p className="mt-4 text-xs text-[var(--palate-ink-muted)]">Spice level filter will appear when restaurants can provide a verified spice level for each dish.</p>
+              <button type="button" onClick={() => setFiltersOpen(false)} className="mt-4 w-full rounded-xl bg-[var(--palate-accent)] px-4 py-3 text-sm font-bold text-white">Apply · {visibleCount} dishes</button>
+            </div>}
           </div>
 
           {/* Menu Sections */}
@@ -830,6 +839,7 @@ function PublicMenuContent({
                   setDietaryFilter('all');
                   setMaxBudgetMinor(null);
                   setAvailableOnly(false);
+                  setExcludedAllergens([]);
                   setActiveCategoryId('all');
                 }}
               >
@@ -844,7 +854,7 @@ function PublicMenuContent({
                   className="space-y-3 [content-visibility:auto] [contain-intrinsic-size:1px_240px]"
                 >
                   <div className="flex items-baseline justify-between">
-                    <h2 className="text-lg font-bold tracking-tight text-[var(--palate-ink)]">
+                    <h2 className="guest-display text-2xl font-semibold tracking-tight text-[var(--palate-ink)]">
                       {cat.name}
                     </h2>
                     <span className="text-xs text-[var(--palate-ink-muted)]">
@@ -853,7 +863,7 @@ function PublicMenuContent({
                   </div>
 
                   {cat.items.length > 0 && (
-                    <div className="space-y-2.5">
+                    <div className="grid gap-3 md:grid-cols-2">
                       {cat.items.map((item) => (
                         <DishCard
                           key={item.item_id}
@@ -870,7 +880,7 @@ function PublicMenuContent({
                       <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--palate-ink-muted)]">
                         {sub.name}
                       </h3>
-                      <div className="space-y-2.5">
+                      <div className="grid gap-3 md:grid-cols-2">
                         {sub.items.map((item) => (
                           <DishCard
                             key={item.item_id}
@@ -888,10 +898,18 @@ function PublicMenuContent({
           )}
         </main>
       )}
+      </div>
+      {isTablet && <aside className="hidden md:block md:pt-4"><div className="sticky top-28 overflow-hidden rounded-3xl border border-[var(--palate-border)] bg-white"><AskPalateView context={{ restaurantSlug: slug, restaurantName: activeMenu.restaurant.name, menuId: activeMenu.menu_id, currency: activeMenu.currency, tableNumber: effectiveTableLabel }} isOnline={isOnline} addedItemKeys={addedItemKeys} pendingPrompt={pendingAskPrompt} onConsumePendingPrompt={() => setPendingAskPrompt(null)} onBackToMenu={() => setViewMode('menu')} onOpenDish={handleOpenDishFromChat} onAddRecommendation={handleAddRecommendationToShortlist} onAddMeal={handleAddMealToShortlist} onMenuRevisionChanged={() => void menuQuery.refetch()} shortlistCount={shortlistCount} shortlistTotalDisplay={formatMinorUnits(shortlistTotalMinor, activeMenu.currency)} onOpenShortlist={() => setShortlistOpen(true)} /></div></aside>}
+      </div>
 
+      {viewMode === 'menu' && <div className={`fixed inset-x-4 z-40 md:hidden ${shortlistCount > 0 ? 'bottom-20' : 'bottom-5'}`}>
+        <button type="button" onClick={() => setViewMode('ask')} className="flex w-full items-center justify-between rounded-2xl bg-[var(--palate-ink)] px-5 py-4 text-sm font-bold text-white shadow-xl">
+          <span className="flex min-w-0 items-center gap-2 whitespace-nowrap"><Sparkles className="h-4 w-4 text-[#F2A93B]" /> Ask Palate <span className="truncate font-normal text-white/70">· Ask: something spicy and veg under ₹300</span></span><Mic className="h-4 w-4 text-[#F2A93B]" />
+        </button>
+      </div>}
       {/* Floating Shortlist Bar (Menu view only; Ask Palate shows shortlist pill in top bar) */}
       {shortlistCount > 0 && viewMode === 'menu' && (
-        <div className="safe-pb fixed inset-x-0 bottom-0 z-40 px-4 pointer-events-none">
+        <div className="safe-pb fixed inset-x-0 bottom-0 z-40 px-4 pointer-events-none md:hidden">
           <div className="mx-auto max-w-2xl">
             <button
               type="button"

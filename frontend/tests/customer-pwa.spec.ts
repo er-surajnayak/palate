@@ -194,7 +194,6 @@ test('Customer Mobile PWA: QR entry, discovery, variants/addons/combo, shortlist
 
   await page.getByRole('button', { name: 'Browse Menu', exact: true }).click();
 
-  // Theme toggle
-  await page.getByLabel('Toggle theme').click();
-  await expect(page.locator('html')).toHaveClass(/dark/);
+  // Guest experience stays on the approved light theme.
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
 });
