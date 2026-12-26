@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ApiError,
   apiFetch,
   type OwnerOrderResponse,
   type PublicOrderCreatePayload,
@@ -186,6 +187,37 @@ function PublicMenuContent({
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
   const [cachedEnvelope, setCachedEnvelope] = useState<CachedMenuEnvelope | null>(null);
+  const [lastOrderedTable, setLastOrderedTable] = useState<string | null>(() => {
+    if (typeof window === 'undefined' || !slug) return null;
+    try {
+      return sessionStorage.getItem(`palate:last-table:${slug}`);
+    } catch {
+      return null;
+    }
+  });
+  const [orderSessionToken, setOrderSessionToken] = useState<string | null>(() => {
+    if (typeof window === 'undefined' || !slug) return null;
+    try {
+      return sessionStorage.getItem(`palate:order-session:${slug}`);
+    } catch {
+      return null;
+    }
+  });
+
+  const saveOrderSessionToken = (token: string | null) => {
+    setOrderSessionToken(token);
+    if (typeof window !== 'undefined' && slug) {
+      try {
+        if (token) {
+          sessionStorage.setItem(`palate:order-session:${slug}`, token);
+        } else {
+          sessionStorage.removeItem(`palate:order-session:${slug}`);
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
+  };
 
   useEffect(() => {
     if (!slug) return;
@@ -218,6 +250,46 @@ function PublicMenuContent({
       : tableNumber
         ? `Table ${tableNumber}`
         : null;
+  const verifiedTableCode =
+    resolvedTable?.status === 'active' && tableCode ? tableCode : undefined;
+  const activeOrderLookupTable = effectiveTableLabel || lastOrderedTable;
+  const activeOrderQuery = useQuery({
+    queryKey: [
+      'public-active-order',
+      slug,
+      orderSessionToken ?? '',
+      activeOrderLookupTable ?? '',
+      verifiedTableCode ?? '',
+    ],
+    enabled: Boolean(slug && isOnline && orderSessionToken && (activeOrderLookupTable || verifiedTableCode)),
+    refetchInterval: isOnline && orderSessionToken ? 10_000 : false,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const qs = new URLSearchParams();
+      if (verifiedTableCode) {
+        qs.set('table_code', verifiedTableCode);
+      } else if (activeOrderLookupTable) {
+        qs.set('table_number', activeOrderLookupTable);
+      }
+      try {
+        return await apiFetch<OwnerOrderResponse | null>(
+          `/api/v1/public/restaurants/${slug}/orders/active?${qs.toString()}`,
+          {
+            skipAuth: true,
+            signal,
+            headers: { 'X-Palate-Order-Session': orderSessionToken! },
+          }
+        );
+      } catch (err) {
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          saveOrderSessionToken(null);
+          return null;
+        }
+        throw err;
+      }
+    },
+  });
+  const activeOrder = activeOrderQuery.data ?? null;
   const tableNotice =
     tableCode && resolvedTable && resolvedTable.status !== 'active'
       ? resolvedTable.status === 'invalid'
@@ -894,8 +966,8 @@ function PublicMenuContent({
         </main>
       )}
 
-      {/* Floating Shortlist Bar (Menu view only; Ask Palate shows shortlist pill in top bar) */}
-      {shortlistCount > 0 && viewMode === 'menu' && (
+      {/* Floating Shortlist / Active Order Bar (Menu view only; Ask Palate shows shortlist pill in top bar) */}
+      {(shortlistCount > 0 || (activeOrder && activeOrder.is_active)) && viewMode === 'menu' && (
         <div className="safe-pb fixed inset-x-0 bottom-0 z-40 px-4 pointer-events-none">
           <div className="mx-auto max-w-2xl">
             <button
@@ -905,10 +977,14 @@ function PublicMenuContent({
             >
               <span className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
                 <ShoppingBag className="h-4 w-4 text-[var(--palate-accent)]" />
-                Shortlist · {shortlistCount} {shortlistCount === 1 ? 'item' : 'items'}
+                {shortlistCount > 0
+                  ? `Shortlist · ${shortlistCount} ${shortlistCount === 1 ? 'item' : 'items'}`
+                  : `Active Order · ${activeOrder!.order_number}`}
               </span>
               <span className="text-xs sm:text-sm font-bold">
-                {formatMinorUnits(shortlistTotalMinor, activeMenu.currency)} →
+                {shortlistCount > 0
+                  ? `${formatMinorUnits(shortlistTotalMinor, activeMenu.currency)} →`
+                  : `${formatMinorUnits(activeOrder!.total_minor, activeOrder!.currency)} →`}
               </span>
             </button>
           </div>
@@ -929,6 +1005,7 @@ function PublicMenuContent({
         notices={shortlistNotices}
         currency={activeMenu.currency}
         tableNumber={effectiveTableLabel}
+        activeOrder={activeOrder}
         onUpdateQuantity={handleUpdateQuantity}
         onRemove={(key) => saveShortlist(shortlist.filter((x) => x.key !== key))}
         onClear={() => saveShortlist([])}
@@ -937,7 +1014,7 @@ function PublicMenuContent({
           const payload: PublicOrderCreatePayload = {
             table_number: chosenTable,
             menu_id: activeMenu.menu_id,
-            table_code: tableCode || undefined,
+            table_code: verifiedTableCode,
             customer_notes: customerNotes || undefined,
             client_request_id:
               typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -952,21 +1029,70 @@ function PublicMenuContent({
               specifications: itemSpecs[entry.key]?.trim() || undefined,
             })),
           };
+          const orderHeaders: Record<string, string> = {};
+          if (orderSessionToken) {
+            orderHeaders['X-Palate-Order-Session'] = orderSessionToken;
+          }
+          let issuedToken: string | null = null;
           const created = await apiFetch<OwnerOrderResponse>(
             `/api/v1/public/restaurants/${slug}/orders`,
             {
               method: 'POST',
               skipAuth: true,
+              headers: orderHeaders,
               body: JSON.stringify(payload),
+              onResponse: (resp) => {
+                const tok = resp.headers.get('X-Palate-Order-Session');
+                if (tok) issuedToken = tok;
+              },
             }
           );
+          if (issuedToken) {
+            saveOrderSessionToken(issuedToken);
+          }
+          setLastOrderedTable(created.table_number);
+          if (typeof window !== 'undefined') {
+            try {
+              sessionStorage.setItem(`palate:last-table:${slug}`, created.table_number);
+            } catch {
+              // ignore
+            }
+          }
           saveShortlist([]);
+          if (orderSessionToken) {
+            void activeOrderQuery.refetch();
+          }
           return {
             orderNumber: created.order_number,
             tableNumber: created.table_number,
             totalMinor: created.total_minor,
             currency: created.currency,
           };
+        }}
+        onCloseOrder={async (orderToClose) => {
+          if (!orderSessionToken) {
+            throw new Error('Missing order session token.');
+          }
+          try {
+            await apiFetch<OwnerOrderResponse>(
+              `/api/v1/public/restaurants/${slug}/orders/${orderToClose.id}/close`,
+              {
+                method: 'POST',
+                skipAuth: true,
+                headers: { 'X-Palate-Order-Session': orderSessionToken },
+                body: JSON.stringify({
+                  table_number: orderToClose.table_number,
+                  table_code: verifiedTableCode,
+                }),
+              }
+            );
+            saveOrderSessionToken(null);
+          } catch (err) {
+            if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+              saveOrderSessionToken(null);
+            }
+            throw err;
+          }
         }}
       />
     </div>

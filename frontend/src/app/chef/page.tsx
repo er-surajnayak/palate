@@ -1,38 +1,42 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Button,
-  Header,
-  HeaderGlobalAction,
-  HeaderGlobalBar,
-  HeaderName,
-  InlineNotification,
-  Modal,
-  Select,
-  SelectItem,
-  SkeletonText,
-  Stack,
-  Tab,
-  TabList,
-  TabPanel,
-  TabPanels,
-  Tabs,
-  Tag,
-  TextArea,
-  Tile,
-} from '@carbon/react';
-import { Asleep, Checkmark, Close, Light, Logout, Time } from '@carbon/icons-react';
+  AlertCircle,
+  CheckCircle2,
+  ChefHat,
+  Flame,
+  Inbox,
+  LogOut,
+  RefreshCw,
+  Store,
+  WifiOff,
+  X,
+  XCircle,
+} from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { usePalateTheme } from '@/context/ThemeContext';
-import { useToast } from '@/context/ToastContext';
 import {
   ApiError,
   apiFetch,
   streamAuthenticatedEvents,
+  type ChefOrderItemResponse,
   type ChefOrderResponse,
 } from '@/lib/api-client';
+import { KitchenOrderCard } from './KitchenOrderCard';
+import { RejectOrderModal } from './RejectOrderModal';
+import './kitchen.css';
+
+type KitchenTab = 'active' | 'completed' | 'rejected';
+
+interface KitchenToast {
+  id: string;
+  kind: 'info' | 'success' | 'warning' | 'error';
+  title: string;
+  subtitle?: string;
+}
+
+const TAB_ORDER: KitchenTab[] = ['active', 'completed', 'rejected'];
 
 function mergeOrder(prev: ChefOrderResponse[], incoming: ChefOrderResponse): ChefOrderResponse[] {
   const idx = prev.findIndex((o) => o.id === incoming.id);
@@ -49,34 +53,54 @@ function mergeOrder(prev: ChefOrderResponse[], incoming: ChefOrderResponse): Che
   return next;
 }
 
-function statusTag(status: string): { label: string; type: 'blue' | 'magenta' | 'green' | 'red' | 'gray' } {
-  switch (status) {
-    case 'placed':
-      return { label: 'NEW ORDER', type: 'blue' };
-    case 'preparing':
-      return { label: 'PREPARING', type: 'magenta' };
-    case 'kitchen_completed':
-      return { label: 'COMPLETED', type: 'green' };
-    case 'rejected':
-      return { label: 'REJECTED', type: 'red' };
-    default:
-      return { label: status.toUpperCase(), type: 'gray' };
-  }
-}
-
 export default function ChefDashboardPage() {
   const router = useRouter();
   const { ready, user, isChef, chefRestaurants, logout } = useAuth();
-  const { theme, toggleTheme } = usePalateTheme();
-  const { notify } = useToast();
 
   const [selectedRestId, setSelectedRestId] = useState<string>('');
+  const [activeTab, setActiveTab] = useState<KitchenTab>('active');
   const [orders, setOrders] = useState<ChefOrderResponse[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+  const [busyItemId, setBusyItemId] = useState<string | null>(null);
   const [rejectTarget, setRejectTarget] = useState<ChefOrderResponse | null>(null);
+  const [rejectItemTarget, setRejectItemTarget] = useState<ChefOrderItemResponse | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [toasts, setToasts] = useState<KitchenToast[]>([]);
+  const [nowMs, setNowMs] = useState<number>(0);
+  const toastTimersRef = useRef<number[]>([]);
+  const tabRefs = useRef<Partial<Record<KitchenTab, HTMLButtonElement | null>>>({});
+
+  const pushToast = useCallback((kind: KitchenToast['kind'], title: string, subtitle?: string) => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev, { id, kind, title, subtitle }]);
+    const timer = window.setTimeout(() => {
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    }, 5000);
+    toastTimersRef.current.push(timer);
+  }, []);
+
+  useEffect(() => {
+    const timers = toastTimersRef.current;
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+    };
+  }, []);
+
+  useEffect(() => {
+    const initial = window.setTimeout(() => {
+      setNowMs(Date.now());
+    }, 0);
+    const interval = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 30_000);
+    return () => {
+      window.clearTimeout(initial);
+      window.clearInterval(interval);
+    };
+  }, []);
 
   useEffect(() => {
     if (!ready) return;
@@ -92,8 +116,18 @@ export default function ChefDashboardPage() {
   const fetchSnapshot = useCallback(async (restId: string) => {
     const data = await apiFetch<ChefOrderResponse[]>(`/api/v1/chef/restaurants/${restId}/orders`);
     setOrders(data);
+    setLoadError(null);
     setLoading(false);
   }, []);
+
+  const handleRestaurantChange = (nextRestId: string) => {
+    if (nextRestId === activeRestId) return;
+    setSelectedRestId(nextRestId);
+    setOrders([]);
+    setLoading(true);
+    setLoadError(null);
+    setConnected(false);
+  };
 
   useEffect(() => {
     if (!ready || !isChef || !activeRestId) {
@@ -101,6 +135,7 @@ export default function ChefDashboardPage() {
     }
 
     let cancelled = false;
+    let hasSnapshot = false;
     let reconnectTimer: number | null = null;
     let attempt = 0;
     const controller = new AbortController();
@@ -108,8 +143,16 @@ export default function ChefDashboardPage() {
     const connect = async () => {
       try {
         await fetchSnapshot(activeRestId);
-      } catch {
-        // Stream retry will recover
+        hasSnapshot = true;
+      } catch (err) {
+        if (!cancelled && !hasSnapshot) {
+          setLoadError(
+            err instanceof ApiError
+              ? err.message
+              : 'Unable to load kitchen orders. Retrying connection…'
+          );
+          setLoading(false);
+        }
       }
       if (cancelled) return;
 
@@ -122,7 +165,9 @@ export default function ChefDashboardPage() {
             if (cancelled) return;
             if (eventName === 'snapshot' && payload && typeof payload === 'object') {
               const snap = (payload as { orders?: ChefOrderResponse[] }).orders ?? [];
+              hasSnapshot = true;
               setOrders(snap);
+              setLoadError(null);
               setLoading(false);
             } else if (
               (eventName === 'order_created' || eventName === 'order_updated') &&
@@ -131,6 +176,7 @@ export default function ChefDashboardPage() {
             ) {
               const ord = (payload as { order?: ChefOrderResponse }).order;
               if (ord) {
+                hasSnapshot = true;
                 setOrders((prev) => mergeOrder(prev, ord));
               }
             }
@@ -182,14 +228,14 @@ export default function ChefDashboardPage() {
       );
       setOrders((prev) => mergeOrder(prev, updated));
       if (action === 'preparing') {
-        notify('info', `${order.order_number} marked Preparing`);
+        pushToast('info', `${order.order_number} marked Preparing`);
       } else if (action === 'complete') {
-        notify('success', `${order.order_number} kitchen preparation completed`);
+        pushToast('success', `${order.order_number} kitchen preparation completed`);
       } else {
-        notify('warning', `${order.order_number} rejected`);
+        pushToast('warning', `${order.order_number} rejected`);
       }
     } catch (err) {
-      notify(
+      pushToast(
         'error',
         'Could not update order',
         err instanceof ApiError ? err.message : 'Please try again.'
@@ -198,7 +244,84 @@ export default function ChefDashboardPage() {
     } finally {
       setBusyOrderId(null);
       setRejectTarget(null);
+      setRejectItemTarget(null);
       setRejectReason('');
+    }
+  };
+
+  const handleItemAction = async (
+    order: ChefOrderResponse,
+    item: ChefOrderItemResponse,
+    action: 'preparing' | 'complete' | 'reject',
+    rejectionReason?: string
+  ) => {
+    if (!activeRestId) return;
+    setBusyItemId(item.id);
+    try {
+      const updated = await apiFetch<ChefOrderResponse>(
+        `/api/v1/chef/restaurants/${activeRestId}/orders/${order.id}/items/${item.id}/status`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            action,
+            rejection_reason: rejectionReason?.trim() || undefined,
+          }),
+        }
+      );
+      setOrders((prev) => mergeOrder(prev, updated));
+      if (action === 'preparing') {
+        pushToast('info', `${item.item_name} marked Preparing`);
+      } else if (action === 'complete') {
+        pushToast('success', `${item.item_name} marked Completed`);
+      } else {
+        pushToast('warning', `${item.item_name} rejected`);
+      }
+    } catch (err) {
+      pushToast(
+        'error',
+        'Could not update item',
+        err instanceof ApiError ? err.message : 'Please try again.'
+      );
+      void fetchSnapshot(activeRestId).catch(() => {});
+    } finally {
+      setBusyItemId(null);
+      setRejectTarget(null);
+      setRejectItemTarget(null);
+      setRejectReason('');
+    }
+  };
+
+  const handleRetry = () => {
+    if (!activeRestId) return;
+    setLoading(true);
+    setLoadError(null);
+    void fetchSnapshot(activeRestId).catch((err) => {
+      setLoadError(
+        err instanceof ApiError
+          ? err.message
+          : 'Unable to load kitchen orders. Please try again.'
+      );
+      setLoading(false);
+    });
+  };
+
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, tab: KitchenTab) => {
+    const currentIndex = TAB_ORDER.indexOf(tab);
+    let nextIndex = -1;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (currentIndex + 1) % TAB_ORDER.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (currentIndex - 1 + TAB_ORDER.length) % TAB_ORDER.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = TAB_ORDER.length - 1;
+    }
+    if (nextIndex !== -1) {
+      event.preventDefault();
+      const nextTab = TAB_ORDER[nextIndex];
+      setActiveTab(nextTab);
+      tabRefs.current[nextTab]?.focus();
     }
   };
 
@@ -207,7 +330,7 @@ export default function ChefDashboardPage() {
     [orders]
   );
   const completedOrders = useMemo(
-    () => orders.filter((o) => o.status === 'kitchen_completed'),
+    () => orders.filter((o) => o.status === 'kitchen_completed' || o.status === 'closed'),
     [orders]
   );
   const rejectedOrders = useMemo(
@@ -217,368 +340,346 @@ export default function ChefDashboardPage() {
 
   if (!ready || !user || !isChef) {
     return (
-      <div style={{ padding: '4rem 2rem' }}>
-        <SkeletonText paragraph lineCount={4} />
+      <div className="palate-kds">
+        <main className="palate-kds-main" aria-busy="true" aria-label="Loading Kitchen Display">
+          <div className="palate-kds-grid">
+            {[0, 1, 2].map((idx) => (
+              <div key={idx} className="palate-kds-skeleton-card">
+                <div className="palate-kds-skeleton-bar palate-kds-skeleton-bar--lg" />
+                <div className="palate-kds-skeleton-bar palate-kds-skeleton-bar--sm" />
+                <div className="palate-kds-skeleton-block" />
+                <div className="palate-kds-skeleton-block" />
+              </div>
+            ))}
+          </div>
+        </main>
       </div>
     );
   }
 
-  const renderOrderCard = (order: ChefOrderResponse, showActions: boolean) => {
-    const badge = statusTag(order.status);
-    const isBusy = busyOrderId === order.id;
+  const visibleOrders =
+    activeTab === 'active'
+      ? activeOrders
+      : activeTab === 'completed'
+        ? completedOrders
+        : rejectedOrders;
 
-    return (
-      <Tile
-        key={order.id}
-        data-testid={`chef-order-${order.order_number}`}
-        style={{
-          border:
-            order.status === 'placed'
-              ? '2px solid var(--cds-support-info)'
-              : order.status === 'preparing'
-                ? '2px solid var(--cds-support-warning)'
-                : '1px solid var(--cds-border-subtle)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '1rem',
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-start',
-            gap: '0.75rem',
-            borderBottom: '1px solid var(--cds-border-subtle)',
-            paddingBottom: '0.75rem',
-          }}
-        >
-          <div>
-            <div
-              style={{
-                fontSize: '1.5rem',
-                fontWeight: 700,
-                lineHeight: 1.2,
-                color: 'var(--cds-text-primary)',
-              }}
-            >
-              {order.table_number}
-            </div>
-            <div
-              className="cds--type-code-01"
-              style={{ color: 'var(--cds-text-secondary)', marginTop: '0.25rem' }}
-            >
-              {order.order_number} · {new Date(order.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-            </div>
+  const renderEmptyState = () => {
+    if (activeTab === 'active') {
+      return (
+        <div className="palate-kds-empty">
+          <div className="palate-kds-empty-icon">
+            <Inbox size={24} strokeWidth={1.8} aria-hidden />
           </div>
-          <Tag type={badge.type} size="md">
-            {badge.label}
-          </Tag>
-        </div>
-
-        <Stack gap={3}>
-          {order.items.map((item) => (
-            <div
-              key={item.id}
-              style={{
-                padding: '0.625rem 0.75rem',
-                borderRadius: '4px',
-                background: 'var(--cds-layer-02)',
-                borderLeft: '3px solid var(--cds-border-strong)',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem' }}>
-                <span style={{ fontWeight: 700, fontSize: '1.125rem' }}>
-                  {item.quantity}×
-                </span>
-                <span style={{ fontWeight: 600, fontSize: '1.05rem' }}>
-                  {item.item_name}
-                </span>
-              </div>
-              {(item.variant_label || item.addon_labels.length > 0 || item.combo_labels.length > 0) && (
-                <p
-                  className="cds--type-body-compact-01"
-                  style={{ color: 'var(--cds-text-secondary)', marginTop: '0.25rem', paddingLeft: '1.75rem' }}
-                >
-                  {[item.variant_label, ...item.addon_labels, ...item.combo_labels]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </p>
-              )}
-              {item.specifications && (
-                <p
-                  style={{
-                    marginTop: '0.375rem',
-                    paddingLeft: '1.75rem',
-                    fontSize: '0.9rem',
-                    fontWeight: 500,
-                    color: 'var(--cds-text-primary)',
-                  }}
-                >
-                  Note: {item.specifications}
-                </p>
-              )}
-            </div>
-          ))}
-        </Stack>
-
-        {order.customer_notes && (
-          <div
-            style={{
-              padding: '0.625rem 0.75rem',
-              borderRadius: '4px',
-              background: 'var(--cds-notification-background-warning, var(--cds-layer-02))',
-              border: '1px solid var(--cds-support-warning)',
-            }}
-          >
-            <strong className="cds--type-label-01">Customer Instructions</strong>
-            <p className="cds--type-body-compact-01" style={{ marginTop: '0.25rem' }}>
-              {order.customer_notes}
-            </p>
-          </div>
-        )}
-
-        {order.status === 'rejected' && order.rejection_reason && (
-          <p className="cds--type-body-compact-01" style={{ color: 'var(--cds-support-error)' }}>
-            Reason: {order.rejection_reason}
+          <h2 className="palate-kds-empty-title">No active orders</h2>
+          <p className="palate-kds-empty-text">
+            Waiting for incoming customer orders. New orders will appear here automatically.
           </p>
-        )}
-
-        {showActions && (
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-              gap: '0.5rem',
-              marginTop: 'auto',
-              paddingTop: '0.5rem',
-            }}
-          >
-            <Button
-              size="md"
-              kind={order.status === 'preparing' ? 'tertiary' : 'secondary'}
-              renderIcon={Time}
-              disabled={isBusy || order.status === 'preparing'}
-              onClick={() => handleAction(order, 'preparing')}
-            >
-              PREPARING
-            </Button>
-            <Button
-              size="md"
-              kind="primary"
-              renderIcon={Checkmark}
-              disabled={isBusy}
-              onClick={() => handleAction(order, 'complete')}
-            >
-              COMPLETE
-            </Button>
-            <Button
-              size="md"
-              kind="danger--tertiary"
-              renderIcon={Close}
-              disabled={isBusy}
-              onClick={() => {
-                setRejectTarget(order);
-                setRejectReason('');
-              }}
-            >
-              REJECT
-            </Button>
+        </div>
+      );
+    }
+    if (activeTab === 'completed') {
+      return (
+        <div className="palate-kds-empty">
+          <div className="palate-kds-empty-icon">
+            <CheckCircle2 size={24} strokeWidth={1.8} aria-hidden />
           </div>
-        )}
-      </Tile>
+          <h2 className="palate-kds-empty-title">No completed orders</h2>
+          <p className="palate-kds-empty-text">No completed kitchen orders yet.</p>
+        </div>
+      );
+    }
+    return (
+      <div className="palate-kds-empty">
+        <div className="palate-kds-empty-icon">
+          <XCircle size={24} strokeWidth={1.8} aria-hidden />
+        </div>
+        <h2 className="palate-kds-empty-title">No rejected orders</h2>
+        <p className="palate-kds-empty-text">No rejected orders.</p>
+      </div>
     );
   };
 
   return (
-    <>
-      <Header aria-label="Palate Kitchen Display System">
-        <HeaderName prefix="Palate">Kitchen Display</HeaderName>
-        <HeaderGlobalBar>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', paddingRight: '0.75rem' }}>
-            <Tag type={connected ? 'green' : 'warm-gray'} size="sm">
-              {connected ? 'Live' : 'Reconnecting…'}
-            </Tag>
-            <Tag type="teal" size="sm">
+    <div className="palate-kds">
+      <header className="palate-kds-header" aria-label="Palate Kitchen Display System">
+        <div className="palate-kds-header-inner">
+          <div className="palate-kds-brand">
+            <span className="palate-kds-wordmark">palate.</span>
+            <span className="palate-kds-divider" aria-hidden="true" />
+            <span className="palate-kds-subtitle">Kitchen Display</span>
+            <span className="palate-kds-role-pill">
+              <ChefHat size={13} strokeWidth={2.2} aria-hidden />
               CHEF
-            </Tag>
+            </span>
           </div>
-          <HeaderGlobalAction
-            aria-label="Toggle light or dark theme"
-            tooltipAlignment="end"
-            onClick={toggleTheme}
-          >
-            {theme === 'g10' ? <Asleep size={20} /> : <Light size={20} />}
-          </HeaderGlobalAction>
-          <HeaderGlobalAction
-            aria-label="Sign out"
-            tooltipAlignment="end"
-            onClick={() => {
-              logout();
-              router.push('/chef/login');
-            }}
-          >
-            <Logout size={20} />
-          </HeaderGlobalAction>
-        </HeaderGlobalBar>
-      </Header>
 
-      <main
-        style={{
-          padding: '4.5rem 1.5rem 2rem',
-          maxWidth: '1400px',
-          margin: '0 auto',
-          minHeight: '100vh',
-          background: 'var(--cds-background)',
-        }}
-      >
-        <Stack gap={5}>
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: '1rem',
-            }}
-          >
-            <div>
-              <h1 className="cds--type-heading-04">Kitchen Orders</h1>
-              <p className="cds--type-body-compact-01" style={{ color: 'var(--cds-text-secondary)' }}>
-                {activeOrders.length} active · {completedOrders.length} completed · {rejectedOrders.length} rejected
-              </p>
-            </div>
+          <div className="palate-kds-header-controls">
+            <span
+              className={`palate-kds-conn-pill ${
+                connected ? 'palate-kds-conn-pill--live' : 'palate-kds-conn-pill--reconnecting'
+              }`}
+              role="status"
+              aria-live="polite"
+            >
+              {connected ? (
+                <span className="palate-kds-conn-dot" aria-hidden="true" />
+              ) : (
+                <WifiOff size={14} strokeWidth={2.2} aria-hidden />
+              )}
+              {connected ? 'Live' : 'Reconnecting…'}
+            </span>
+
             {chefRestaurants.length > 1 && (
-              <div style={{ width: '16rem' }}>
-                <Select
+              <div className="palate-kds-select-wrap">
+                <Store size={15} strokeWidth={2} className="palate-kds-select-icon" aria-hidden />
+                <select
                   id="chef-restaurant-select"
-                  labelText="Restaurant"
-                  size="sm"
+                  className="palate-kds-select"
+                  aria-label="Restaurant"
                   value={activeRestId}
-                  onChange={(e) => setSelectedRestId(e.target.value)}
+                  onChange={(event) => handleRestaurantChange(event.target.value)}
                 >
-                  {chefRestaurants.map((r) => (
-                    <SelectItem key={r.id} value={r.id} text={r.name} />
+                  {chefRestaurants.map((restaurant) => (
+                    <option key={restaurant.id} value={restaurant.id}>
+                      {restaurant.name}
+                    </option>
                   ))}
-                </Select>
+                </select>
               </div>
             )}
-          </div>
 
-          {chefRestaurants.length === 0 ? (
-            <InlineNotification
-              kind="info"
-              lowContrast
-              hideCloseButton
-              title="No restaurant assigned"
-              subtitle="Ask a restaurant administrator to assign your chef account to a kitchen."
-            />
-          ) : loading ? (
-            <SkeletonText paragraph lineCount={5} />
-          ) : (
-            <Tabs>
-              <TabList aria-label="Kitchen order views">
-                <Tab>Active Orders ({activeOrders.length})</Tab>
-                <Tab>Completed ({completedOrders.length})</Tab>
-                <Tab>Rejected ({rejectedOrders.length})</Tab>
-              </TabList>
-              <TabPanels>
-                <TabPanel>
-                  {activeOrders.length === 0 ? (
-                    <Tile style={{ padding: '2rem', textAlign: 'center' }}>
-                      <p style={{ color: 'var(--cds-text-secondary)' }}>
-                        Waiting for incoming customer orders. New orders will appear here automatically.
-                      </p>
-                    </Tile>
-                  ) : (
-                    <div
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))',
-                        gap: '1rem',
-                        paddingTop: '0.5rem',
+            <button
+              type="button"
+              className="palate-kds-signout"
+              aria-label="Sign out"
+              onClick={() => {
+                logout();
+                router.push('/chef/login');
+              }}
+            >
+              <LogOut size={16} strokeWidth={2} aria-hidden />
+              <span>Sign out</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="palate-kds-main">
+        <div className="palate-kds-titlebar">
+          <div>
+            <h1 className="palate-kds-title">Kitchen Orders</h1>
+            <p className="palate-kds-summary">
+              {activeOrders.length} active · {completedOrders.length} completed ·{' '}
+              {rejectedOrders.length} rejected
+            </p>
+          </div>
+        </div>
+
+        {chefRestaurants.length > 0 && !connected && !loading && !loadError && (
+          <div className="palate-kds-banner" role="status" aria-live="polite">
+            <div className="palate-kds-banner-body">
+              <WifiOff size={18} strokeWidth={2.2} aria-hidden />
+              <span>Connection interrupted. Reconnecting to live kitchen orders…</span>
+            </div>
+            <button type="button" className="palate-kds-banner-btn" onClick={handleRetry}>
+              <RefreshCw size={15} strokeWidth={2.2} aria-hidden />
+              Refresh
+            </button>
+          </div>
+        )}
+
+        {chefRestaurants.length === 0 ? (
+          <div className="palate-kds-empty" role="status">
+            <div className="palate-kds-empty-icon">
+              <Store size={24} strokeWidth={1.8} aria-hidden />
+            </div>
+            <h2 className="palate-kds-empty-title">No restaurant assigned</h2>
+            <p className="palate-kds-empty-text">
+              Ask a restaurant administrator to assign your chef account to a kitchen.
+            </p>
+          </div>
+        ) : loading ? (
+          <div className="palate-kds-grid" aria-busy="true" aria-label="Loading orders">
+            {[0, 1, 2].map((idx) => (
+              <div key={idx} className="palate-kds-skeleton-card">
+                <div className="palate-kds-skeleton-bar palate-kds-skeleton-bar--lg" />
+                <div className="palate-kds-skeleton-bar palate-kds-skeleton-bar--sm" />
+                <div className="palate-kds-skeleton-block" />
+                <div className="palate-kds-skeleton-block" />
+              </div>
+            ))}
+          </div>
+        ) : loadError && orders.length === 0 ? (
+          <div className="palate-kds-banner palate-kds-banner--error" role="alert">
+            <div className="palate-kds-banner-body">
+              <AlertCircle size={18} strokeWidth={2.2} aria-hidden />
+              <span>{loadError}</span>
+            </div>
+            <button type="button" className="palate-kds-banner-btn" onClick={handleRetry}>
+              <RefreshCw size={15} strokeWidth={2.2} aria-hidden />
+              Retry
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="palate-kds-tablist" role="tablist" aria-label="Kitchen order views">
+              <button
+                ref={(el) => {
+                  tabRefs.current.active = el;
+                }}
+                id="kds-tab-active"
+                type="button"
+                role="tab"
+                className="palate-kds-tab"
+                aria-selected={activeTab === 'active'}
+                aria-controls="kds-panel-active"
+                tabIndex={activeTab === 'active' ? 0 : -1}
+                onClick={() => setActiveTab('active')}
+                onKeyDown={(event) => handleTabKeyDown(event, 'active')}
+              >
+                <span>Active Orders</span>
+                <span className="palate-kds-tab-count palate-kds-tab-count--active">
+                  {activeOrders.length}
+                </span>
+              </button>
+
+              <button
+                ref={(el) => {
+                  tabRefs.current.completed = el;
+                }}
+                id="kds-tab-completed"
+                type="button"
+                role="tab"
+                className="palate-kds-tab"
+                aria-selected={activeTab === 'completed'}
+                aria-controls="kds-panel-completed"
+                tabIndex={activeTab === 'completed' ? 0 : -1}
+                onClick={() => setActiveTab('completed')}
+                onKeyDown={(event) => handleTabKeyDown(event, 'completed')}
+              >
+                <span>Completed</span>
+                <span className="palate-kds-tab-count palate-kds-tab-count--completed">
+                  {completedOrders.length}
+                </span>
+              </button>
+
+              <button
+                ref={(el) => {
+                  tabRefs.current.rejected = el;
+                }}
+                id="kds-tab-rejected"
+                type="button"
+                role="tab"
+                className="palate-kds-tab"
+                aria-selected={activeTab === 'rejected'}
+                aria-controls="kds-panel-rejected"
+                tabIndex={activeTab === 'rejected' ? 0 : -1}
+                onClick={() => setActiveTab('rejected')}
+                onKeyDown={(event) => handleTabKeyDown(event, 'rejected')}
+              >
+                <span>Rejected</span>
+                <span className="palate-kds-tab-count">{rejectedOrders.length}</span>
+              </button>
+            </div>
+
+            <div
+              id={`kds-panel-${activeTab}`}
+              role="tabpanel"
+              aria-labelledby={`kds-tab-${activeTab}`}
+            >
+              {visibleOrders.length === 0 ? (
+                renderEmptyState()
+              ) : (
+                <div className="palate-kds-grid">
+                  {visibleOrders.map((order) => (
+                    <KitchenOrderCard
+                      key={order.id}
+                      order={order}
+                      showActions={activeTab === 'active'}
+                      isBusy={busyOrderId === order.id}
+                      busyItemId={busyItemId}
+                      nowMs={nowMs}
+                      onPreparing={(target) => void handleAction(target, 'preparing')}
+                      onComplete={(target) => void handleAction(target, 'complete')}
+                      onRequestReject={(target) => {
+                        setRejectTarget(target);
+                        setRejectItemTarget(null);
+                        setRejectReason('');
                       }}
-                    >
-                      {activeOrders.map((o) => renderOrderCard(o, true))}
-                    </div>
-                  )}
-                </TabPanel>
-                <TabPanel>
-                  {completedOrders.length === 0 ? (
-                    <Tile style={{ padding: '2rem', textAlign: 'center' }}>
-                      <p style={{ color: 'var(--cds-text-secondary)' }}>No completed kitchen orders yet.</p>
-                    </Tile>
-                  ) : (
-                    <div
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))',
-                        gap: '1rem',
-                        paddingTop: '0.5rem',
+                      onItemPreparing={(target, item) =>
+                        void handleItemAction(target, item, 'preparing')
+                      }
+                      onItemComplete={(target, item) =>
+                        void handleItemAction(target, item, 'complete')
+                      }
+                      onRequestItemReject={(target, item) => {
+                        setRejectTarget(target);
+                        setRejectItemTarget(item);
+                        setRejectReason('');
                       }}
-                    >
-                      {completedOrders.map((o) => renderOrderCard(o, false))}
-                    </div>
-                  )}
-                </TabPanel>
-                <TabPanel>
-                  {rejectedOrders.length === 0 ? (
-                    <Tile style={{ padding: '2rem', textAlign: 'center' }}>
-                      <p style={{ color: 'var(--cds-text-secondary)' }}>No rejected orders.</p>
-                    </Tile>
-                  ) : (
-                    <div
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))',
-                        gap: '1rem',
-                        paddingTop: '0.5rem',
-                      }}
-                    >
-                      {rejectedOrders.map((o) => renderOrderCard(o, false))}
-                    </div>
-                  )}
-                </TabPanel>
-              </TabPanels>
-            </Tabs>
-          )}
-        </Stack>
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
+        )}
       </main>
 
-      <Modal
-        open={rejectTarget !== null}
-        danger
-        modalHeading={
-          rejectTarget
-            ? `Reject ${rejectTarget.order_number} (${rejectTarget.table_number})?`
-            : 'Reject order?'
+      <RejectOrderModal
+        order={rejectTarget}
+        item={rejectItemTarget}
+        reason={rejectReason}
+        isBusy={
+          rejectTarget !== null &&
+          (busyOrderId === rejectTarget.id ||
+            (rejectItemTarget !== null && busyItemId === rejectItemTarget.id))
         }
-        primaryButtonText="Confirm Reject"
-        secondaryButtonText="Cancel"
-        onRequestClose={() => {
+        onReasonChange={setRejectReason}
+        onClose={() => {
           setRejectTarget(null);
+          setRejectItemTarget(null);
           setRejectReason('');
         }}
-        onRequestSubmit={() => {
-          if (rejectTarget) {
+        onConfirm={() => {
+          if (rejectTarget && rejectItemTarget) {
+            void handleItemAction(rejectTarget, rejectItemTarget, 'reject', rejectReason);
+          } else if (rejectTarget) {
             void handleAction(rejectTarget, 'reject', rejectReason);
           }
         }}
-      >
-        <Stack gap={4}>
-          <p className="cds--type-body-01">
-            The order will be marked as REJECTED and immediately visible on the Owner Dashboard. It will not be deleted.
-          </p>
-          <TextArea
-            id="chef-reject-reason"
-            labelText="Reason (optional)"
-            placeholder="e.g., Out of paneer, kitchen closing shortly…"
-            rows={2}
-            value={rejectReason}
-            onChange={(e) => setRejectReason(e.target.value)}
-          />
-        </Stack>
-      </Modal>
-    </>
+      />
+
+      {toasts.length > 0 && (
+        <div className="palate-kds-toasts" aria-live="polite" aria-relevant="additions">
+          {toasts.map((toast) => (
+            <div key={toast.id} className={`palate-kds-toast palate-kds-toast--${toast.kind}`}>
+              {toast.kind === 'success' ? (
+                <CheckCircle2 size={18} strokeWidth={2.2} aria-hidden />
+              ) : toast.kind === 'info' ? (
+                <Flame size={18} strokeWidth={2.2} aria-hidden />
+              ) : (
+                <AlertCircle size={18} strokeWidth={2.2} aria-hidden />
+              )}
+              <div className="palate-kds-toast-content">
+                <div className="palate-kds-toast-title">{toast.title}</div>
+                {toast.subtitle && (
+                  <div className="palate-kds-toast-subtitle">{toast.subtitle}</div>
+                )}
+              </div>
+              <button
+                type="button"
+                className="palate-kds-toast-close"
+                aria-label="Dismiss notification"
+                onClick={() => setToasts((prev) => prev.filter((item) => item.id !== toast.id))}
+              >
+                <X size={16} strokeWidth={2} aria-hidden />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

@@ -152,4 +152,133 @@ test.describe('Chef Dashboard (KDS) — Auth, RBAC & Real-Time Order Sync', () =
       await custCtx.close();
     }
   });
+
+  test('running table order: append preserves item status/timestamp, close by customer & owner, new ID after close', async ({
+    browser,
+  }) => {
+    const ownerCtx = await browser.newContext();
+    const chefCtx = await browser.newContext();
+    const custCtx = await browser.newContext();
+
+    const ownerPage = await ownerCtx.newPage();
+    const chefPage = await chefCtx.newPage();
+    const custPage = await custCtx.newPage();
+    const tableName = `Table R${Math.floor(100 + Math.random() * 899)}`;
+
+    try {
+      // Login Owner
+      await ownerPage.goto('/login');
+      await ownerPage.locator('#dev-email').fill('owner@cafestories.local');
+      await ownerPage.getByRole('button', { name: 'Sign in (Development Mode)' }).click();
+      await ownerPage.waitForURL(/\/dashboard/);
+      const ownerRestSelect = ownerPage.locator('#workspace-restaurant-select');
+      await ownerRestSelect.waitFor({ state: 'visible', timeout: 15000 });
+      await ownerRestSelect.selectOption({ label: 'Cafe Stories (Dev Preview)' });
+      await expect(ownerPage.getByTestId('owner-current-orders')).toBeVisible({ timeout: 15000 });
+
+      // Login Chef
+      await chefPage.goto('/chef/login');
+      await chefPage.locator('#chef-email').fill(CHEF_EMAIL);
+      await chefPage.locator('#chef-password').fill(CHEF_PASS);
+      await chefPage.getByRole('button', { name: 'Sign in to Kitchen' }).click();
+      await chefPage.waitForURL(/\/chef$/);
+      const chefSelect = chefPage.locator('#chef-restaurant-select');
+      await chefSelect.waitFor({ state: 'visible', timeout: 15000 });
+      await chefSelect.selectOption({ label: 'Cafe Stories (Dev Preview)' });
+
+      // 1. Customer places first item at tableName
+      await custPage.goto(`/m/cafe-stories-dev?table=${encodeURIComponent(tableName)}`);
+      await expect(custPage.getByText('Garden Burger')).toBeVisible({ timeout: 15000 });
+      await custPage.getByText('Garden Burger').first().click();
+      await custPage.getByRole('button', { name: /Add to Shortlist/i }).click();
+      await custPage.getByRole('button', { name: /Shortlist/i }).click();
+      await custPage.getByRole('button', { name: 'Place Order' }).click();
+      await expect(custPage.getByText(/Order Sent to Kitchen/i)).toBeVisible({ timeout: 10000 });
+      const confirm1 = await custPage.getByText(/Order Sent to Kitchen · ORD-\d+/i).innerText();
+      const firstOrderNum = confirm1.match(/ORD-\d+/)![0];
+
+      // 2. Chef starts the first item (per-item Preparing)
+      const chefCard = chefPage.getByTestId(`chef-order-${firstOrderNum}`);
+      await expect(chefCard).toBeVisible({ timeout: 10000 });
+      await chefCard.getByRole('button', { name: /Start Garden Burger/i }).click();
+      await expect(chefCard).toContainText('Status: Preparing', { timeout: 10000 });
+
+      // 3. Customer submits a second item on the SAME table -> appends to SAME order ID
+      await custPage.getByRole('button', { name: /Close/i }).first().click().catch(() => {});
+      await custPage.getByText('Garden Burger').first().click();
+      await custPage.getByRole('button', { name: /Add to Shortlist/i }).click();
+      await custPage.getByRole('button', { name: /Shortlist/i }).click();
+      await custPage.getByPlaceholder(/Special instructions for this item/i).fill('Second round');
+      await custPage.getByRole('button', { name: 'Place Order' }).click();
+      await expect(
+        custPage.getByText(new RegExp(`Order Sent to Kitchen · ${firstOrderNum}`))
+      ).toBeVisible({ timeout: 10000 });
+
+      // KDS shows BOTH items under the SAME order card with independent statuses
+      await expect(chefCard).toContainText('Second round', { timeout: 10000 });
+      await expect(chefCard).toContainText('Status: Preparing');
+      await expect(chefCard).toContainText('Status: Pending');
+
+      // Verify unauthenticated caller CANNOT read table's active order without session token
+      const unauthActiveRes = await custPage.request.get(
+        `http://127.0.0.1:8000/api/v1/public/restaurants/cafe-stories-dev/orders/active?table_number=${encodeURIComponent(tableName)}`
+      );
+      expect(unauthActiveRes.status()).toBe(401);
+
+      // Completing all items moves order from Active Orders to Completed tab on KDS
+      await chefCard.getByRole('button', { name: 'COMPLETE' }).click();
+      await expect(chefCard).toBeHidden({ timeout: 10000 });
+      await chefPage.getByRole('tab', { name: /Completed/i }).click();
+      await expect(chefCard).toBeVisible({ timeout: 10000 });
+
+      // Appending another item moves the SAME order back into Active Orders via SSE
+      await custPage.getByRole('button', { name: /Close/i }).first().click().catch(() => {});
+      await custPage.getByText('Garden Burger').first().click();
+      await custPage.getByRole('button', { name: /Add to Shortlist/i }).click();
+      await custPage.getByRole('button', { name: /Shortlist/i }).click();
+      await custPage.getByPlaceholder(/Special instructions for this item/i).fill('Third round');
+      await custPage.getByRole('button', { name: 'Place Order' }).click();
+      await expect(
+        custPage.getByText(new RegExp(`Order Sent to Kitchen · ${firstOrderNum}`))
+      ).toBeVisible({ timeout: 10000 });
+      await chefPage.getByRole('tab', { name: /Active Orders/i }).click();
+      await expect(chefCard).toContainText('Third round', { timeout: 10000 });
+
+      // 4. Customer clicks Close Order in the active order card
+      const activeBox = custPage.getByTestId(`customer-active-order-${firstOrderNum}`);
+      await expect(activeBox).toBeVisible({ timeout: 10000 });
+      await activeBox.getByRole('button', { name: 'Close Order' }).click();
+      await expect(custPage.getByText(new RegExp(`Order Closed · ${firstOrderNum}`))).toBeVisible({
+        timeout: 10000,
+      });
+
+      const ownerRow1 = ownerPage.getByTestId(`owner-order-${firstOrderNum}`);
+      await expect(ownerRow1).toContainText('Closed', { timeout: 10000 });
+      await chefPage.getByRole('tab', { name: /Completed/i }).click();
+      await expect(chefCard).toContainText('CLOSED', { timeout: 10000 });
+
+      // 5. Customer orders again on the same table -> brand new ORD number
+      await custPage.getByRole('button', { name: /Close/i }).first().click().catch(() => {});
+      await custPage.getByText('Garden Burger').first().click();
+      await custPage.getByRole('button', { name: /Add to Shortlist/i }).click();
+      await custPage.getByRole('button', { name: /Shortlist/i }).click();
+      await custPage.getByRole('button', { name: 'Place Order' }).click();
+      await expect(custPage.getByText(/Order Sent to Kitchen · ORD-\d+/i)).toBeVisible({
+        timeout: 10000,
+      });
+      const confirm2 = await custPage.getByText(/Order Sent to Kitchen · ORD-\d+/i).innerText();
+      const secondOrderNum = confirm2.match(/ORD-\d+/)![0];
+      expect(secondOrderNum).not.toBe(firstOrderNum);
+
+      // 6. Owner clicks Close Order from Restaurant Dashboard
+      const ownerRow2 = ownerPage.getByTestId(`owner-order-${secondOrderNum}`);
+      await expect(ownerRow2).toBeVisible({ timeout: 10000 });
+      await ownerRow2.getByRole('button', { name: 'Close Order' }).click();
+      await expect(ownerRow2).toContainText('Closed', { timeout: 10000 });
+    } finally {
+      await ownerCtx.close();
+      await chefCtx.close();
+      await custCtx.close();
+    }
+  });
 });

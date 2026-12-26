@@ -146,7 +146,9 @@ def create_app(
             "Idempotency-Key",
             "X-Request-ID",
             "X-Palate-Session-Token",
+            "X-Palate-Order-Session",
         ],
+        expose_headers=["X-Palate-Order-Session"],
     )
 
     @app.middleware("http")

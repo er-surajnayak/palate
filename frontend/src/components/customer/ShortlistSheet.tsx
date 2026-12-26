@@ -1,7 +1,19 @@
 'use client';
 
 import React, { useState } from 'react';
-import { AlertCircle, CheckCircle2, Minus, Plus, Sparkles, Trash2 } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  Flame,
+  Lock,
+  Minus,
+  Plus,
+  Sparkles,
+  Trash2,
+  XCircle,
+} from 'lucide-react';
+import type { OwnerOrderResponse } from '@/lib/api-client';
 import { formatMinorUnits, type ShortlistEntry } from '@/lib/customer/pricing';
 import { Badge, BottomSheet, Button } from './ui';
 
@@ -12,6 +24,40 @@ export interface PlacedOrderConfirmation {
   currency: string;
 }
 
+function itemStatusDisplay(status: string): {
+  label: string;
+  className: string;
+  Icon: React.ComponentType<{ className?: string }>;
+} {
+  switch (status) {
+    case 'preparing':
+      return {
+        label: 'Preparing',
+        className: 'bg-amber-500/15 text-amber-800 dark:text-amber-200',
+        Icon: Flame,
+      };
+    case 'completed':
+      return {
+        label: 'Completed',
+        className: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+        Icon: CheckCircle2,
+      };
+    case 'rejected':
+      return {
+        label: 'Rejected',
+        className: 'bg-red-500/15 text-[var(--palate-nonveg)]',
+        Icon: XCircle,
+      };
+    case 'pending':
+    default:
+      return {
+        label: 'Pending',
+        className: 'bg-[var(--palate-surface-muted)] text-[var(--palate-ink-muted)]',
+        Icon: Clock,
+      };
+  }
+}
+
 export function ShortlistSheet({
   open,
   onClose,
@@ -19,11 +65,13 @@ export function ShortlistSheet({
   notices,
   currency,
   tableNumber,
+  activeOrder = null,
   onUpdateQuantity,
   onRemove,
   onClear,
   onAskAboutShortlist,
   onPlaceOrder,
+  onCloseOrder,
 }: {
   open: boolean;
   onClose: () => void;
@@ -31,6 +79,7 @@ export function ShortlistSheet({
   notices: string[];
   currency: string;
   tableNumber?: string | null;
+  activeOrder?: OwnerOrderResponse | null;
   onUpdateQuantity: (key: string, delta: number) => void;
   onRemove: (key: string) => void;
   onClear: () => void;
@@ -40,15 +89,19 @@ export function ShortlistSheet({
     customerNotes: string;
     itemSpecs: Record<string, string>;
   }) => Promise<PlacedOrderConfirmation>;
+  onCloseOrder?: (order: OwnerOrderResponse) => Promise<void>;
 }) {
   const [tableInput, setTableInput] = useState('');
   const [customerNotes, setCustomerNotes] = useState('');
   const [itemSpecs, setItemSpecs] = useState<Record<string, string>>({});
   const [placing, setPlacing] = useState(false);
+  const [closing, setClosing] = useState(false);
   const [orderError, setOrderError] = useState<string | null>(null);
+  const [closeError, setCloseError] = useState<string | null>(null);
+  const [closedOrderNumber, setClosedOrderNumber] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<PlacedOrderConfirmation | null>(null);
 
-  const effectiveTableInput = tableInput || tableNumber || '';
+  const effectiveTableInput = tableInput || activeOrder?.table_number || tableNumber || '';
 
   const totalMinor = entries.reduce((sum, e) => sum + e.unitMinor * e.quantity, 0);
   const hasUnknown = entries.some((e) => e.hasUnknownAddonPrice);
@@ -61,6 +114,7 @@ export function ShortlistSheet({
       return;
     }
     setOrderError(null);
+    setClosedOrderNumber(null);
     setPlacing(true);
     try {
       const result = await onPlaceOrder({
@@ -78,12 +132,30 @@ export function ShortlistSheet({
     }
   };
 
+  const handleCloseOrder = async () => {
+    if (!activeOrder || !onCloseOrder) return;
+    setCloseError(null);
+    setClosing(true);
+    try {
+      const closingNumber = activeOrder.order_number;
+      await onCloseOrder(activeOrder);
+      setClosedOrderNumber(closingNumber);
+      setConfirmation(null);
+    } catch (err) {
+      setCloseError(err instanceof Error ? err.message : 'Could not close order. Please try again.');
+    } finally {
+      setClosing(false);
+    }
+  };
+
   return (
     <BottomSheet
       open={open}
       onClose={() => {
         setConfirmation(null);
+        setClosedOrderNumber(null);
         setOrderError(null);
+        setCloseError(null);
         onClose();
       }}
       title={tableNumber ? `Meal Shortlist · ${tableNumber}` : 'Your Meal Shortlist'}
@@ -96,8 +168,88 @@ export function ShortlistSheet({
               Order Sent to Kitchen · {confirmation.orderNumber}
             </div>
             <p className="text-xs text-[var(--palate-ink-muted)]">
-              {confirmation.tableNumber} · Total {formatMinorUnits(confirmation.totalMinor, confirmation.currency)}
+              {confirmation.tableNumber} · Total{' '}
+              {formatMinorUnits(confirmation.totalMinor, confirmation.currency)}
             </p>
+          </div>
+        )}
+
+        {closedOrderNumber && (
+          <div className="rounded-2xl border border-[var(--palate-border)] bg-[var(--palate-surface-muted)]/60 p-4 space-y-1">
+            <div className="flex items-center gap-2 font-semibold text-sm text-[var(--palate-ink)]">
+              <Lock className="h-4 w-4 text-[var(--palate-ink-muted)]" />
+              Order Closed · {closedOrderNumber}
+            </div>
+            <p className="text-xs text-[var(--palate-ink-muted)]">
+              Starting a new order will generate a new order ID.
+            </p>
+          </div>
+        )}
+
+        {activeOrder && activeOrder.is_active && (
+          <div
+            className="rounded-2xl border border-[var(--palate-border)] bg-[var(--palate-surface)] p-4 space-y-3"
+            data-testid={`customer-active-order-${activeOrder.order_number}`}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-wide text-[var(--palate-accent)]">
+                  Active Order · {activeOrder.order_number}
+                </div>
+                <p className="text-xs text-[var(--palate-ink-muted)]">
+                  {activeOrder.table_number} ·{' '}
+                  {formatMinorUnits(activeOrder.total_minor, activeOrder.currency)}
+                </p>
+              </div>
+              {onCloseOrder && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={closing}
+                  onClick={() => void handleCloseOrder()}
+                >
+                  {closing ? 'Closing…' : 'Close Order'}
+                </Button>
+              )}
+            </div>
+
+            {closeError && (
+              <p className="text-xs text-[var(--palate-nonveg)]">{closeError}</p>
+            )}
+
+            <ul className="space-y-2 border-t border-[var(--palate-border)] pt-2.5">
+              {activeOrder.items.map((item) => {
+                const st = itemStatusDisplay(item.status);
+                const StatusIcon = st.Icon;
+                const timeStr = new Date(item.created_at).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                });
+                return (
+                  <li key={item.id} className="flex items-start justify-between gap-2 text-xs">
+                    <div className="min-w-0 flex-1">
+                      <div className="font-medium text-[var(--palate-ink)]">
+                        {item.quantity}× {item.item_name}
+                      </div>
+                      <div className="text-[11px] text-[var(--palate-ink-muted)]">
+                        {timeStr}
+                        {item.specifications ? ` · ${item.specifications}` : ''}
+                      </div>
+                      {item.status === 'rejected' && item.rejection_reason && (
+                        <div className="text-[11px] text-[var(--palate-nonveg)]">
+                          Reason: {item.rejection_reason}
+                        </div>
+                      )}
+                    </div>
+                    <Badge className={`shrink-0 ${st.className}`}>
+                      <StatusIcon className="h-3 w-3" />
+                      {st.label}
+                    </Badge>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         )}
 
@@ -113,10 +265,12 @@ export function ShortlistSheet({
         )}
 
         {entries.length === 0 ? (
-          <div className="py-8 text-center text-sm text-[var(--palate-ink-muted)]">
+          <div className="py-6 text-center text-sm text-[var(--palate-ink-muted)]">
             {confirmation
               ? 'Your order has been sent to the kitchen. Feel free to browse and add more items.'
-              : 'Your shortlist is empty. Tap any dish to add it here while deciding.'}
+              : activeOrder && activeOrder.is_active
+                ? 'Add more items anytime to append them to your active table order.'
+                : 'Your shortlist is empty. Tap any dish to add it here while deciding.'}
           </div>
         ) : (
           <div className="space-y-3">
@@ -231,7 +385,9 @@ export function ShortlistSheet({
               </div>
               <p className="text-xs text-[var(--palate-ink-muted)]">
                 {onPlaceOrder
-                  ? 'Sending your order notifies the kitchen directly.'
+                  ? activeOrder && activeOrder.is_active
+                    ? `These items will be added to your active order (${activeOrder.order_number}).`
+                    : 'Sending your order notifies the kitchen directly.'
                   : 'Decision shortlist only — share your selections with your server to place an order.'}
               </p>
             </div>

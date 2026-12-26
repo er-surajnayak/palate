@@ -35,6 +35,13 @@ export interface ChefOrderItemResponse {
   addon_labels: string[];
   combo_labels: string[];
   specifications?: string | null;
+  status: 'pending' | 'preparing' | 'completed' | 'rejected' | string;
+  created_at: string;
+  updated_at: string;
+  preparing_at?: string | null;
+  completed_at?: string | null;
+  rejected_at?: string | null;
+  rejection_reason?: string | null;
 }
 
 export interface ChefOrderResponse {
@@ -42,7 +49,8 @@ export interface ChefOrderResponse {
   restaurant_id: string;
   order_number: string;
   table_number: string;
-  status: 'placed' | 'preparing' | 'kitchen_completed' | 'rejected' | string;
+  status: 'placed' | 'preparing' | 'kitchen_completed' | 'rejected' | 'closed' | string;
+  is_active: boolean;
   customer_notes?: string | null;
   rejection_reason?: string | null;
   version: number;
@@ -51,6 +59,8 @@ export interface ChefOrderResponse {
   preparing_at?: string | null;
   completed_at?: string | null;
   rejected_at?: string | null;
+  closed_at?: string | null;
+  closed_by?: string | null;
   items: ChefOrderItemResponse[];
 }
 
@@ -128,9 +138,19 @@ export function configureApiAuth(
 
 export async function apiFetch<T>(
   path: string,
-  options: RequestInit & { skipAuth?: boolean; isFormData?: boolean } = {}
+  options: RequestInit & {
+    skipAuth?: boolean;
+    isFormData?: boolean;
+    onResponse?: (resp: Response) => void;
+  } = {}
 ): Promise<T> {
-  const { skipAuth = false, isFormData = false, headers: customHeaders, ...rest } = options;
+  const {
+    skipAuth = false,
+    isFormData = false,
+    onResponse,
+    headers: customHeaders,
+    ...rest
+  } = options;
 
   const buildHeaders = (token: string | null): HeadersInit => {
     const h: Record<string, string> = {};
@@ -151,6 +171,10 @@ export async function apiFetch<T>(
     if (refreshedToken) {
       resp = await fetch(url, { ...rest, headers: buildHeaders(refreshedToken) });
     }
+  }
+
+  if (onResponse) {
+    onResponse(resp);
   }
 
   const text = await resp.text();

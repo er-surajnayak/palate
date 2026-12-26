@@ -39,7 +39,7 @@ export async function handleStaging(request, env, application, upstreamFetch = f
   target.pathname = url.pathname;
   target.search = url.search;
   const headers = new Headers({ 'X-Palate-Staging-Proxy-Token': token });
-  for (const name of ['accept', 'content-type', 'idempotency-key', 'x-palate-session-token']) {
+  for (const name of ['accept', 'content-type', 'idempotency-key', 'x-palate-session-token', 'x-palate-order-session']) {
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
   }

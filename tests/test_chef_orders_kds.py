@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
+import time
 import uuid
 
 from fastapi.testclient import TestClient
@@ -17,7 +19,7 @@ from backend.app.api.main import create_app
 from backend.app.auth.dev_auth import DevAuthManager
 from backend.app.auth.password_auth import provision_chef_account, verify_password
 from backend.app.core.config import Settings
-from backend.app.db.models import Restaurant, RestaurantMembership, UserProfile
+from backend.app.db.models import AuditLog, Order, Restaurant, RestaurantMembership, RestaurantTable, UserProfile
 from backend.app.schemas.menu import (
     AvailabilityStatus,
     DietaryType,
@@ -26,7 +28,7 @@ from backend.app.schemas.menu import (
     RestaurantMenu,
     SourceReference,
 )
-from backend.app.services.orders import OrderEventBroker
+from backend.app.services.orders import OrderEventBroker, OrderItemInput, create_public_order
 from backend.app.services.persistence import MenuLifecycleService
 
 
@@ -301,6 +303,388 @@ def test_chef_auth_rbac_order_lifecycle_and_privacy():
         assert rejected_row["rejection_reason"] == "Out of paneer"
     finally:
         session.close()
+        engine.dispose()
+
+
+def test_running_table_order_append_item_statuses_closure_and_idempotency():
+    engine, factory = _migrate_and_session()
+    session = factory()
+    try:
+        rest, _menu, owner_id, owner_email, _chef, chef_email = _seed_restaurant_and_chef(session)
+        dev_mgr = DevAuthManager()
+        app = create_app(
+            settings=Settings(PALATE_ENV="local", PALATE_ENABLE_DEV_AUTH=True),
+            token_verifier=dev_mgr,
+            session_factory=factory,
+        )
+        app.state.dev_auth_manager = dev_mgr
+        client = TestClient(app)
+
+        chef_token = client.post(
+            "/api/v1/auth/chef-login", json={"email": chef_email, "password": "iwillcook"}
+        ).json()["access_token"]
+        chef_hdr = {"Authorization": f"Bearer {chef_token}"}
+        owner_token = dev_mgr.issue_token(email=owner_email, full_name="Owner", user_id=owner_id)[
+            "access_token"
+        ]
+        owner_hdr = {"Authorization": f"Bearer {owner_token}"}
+
+        # 1. Initial submission on Table 5
+        req1 = f"req-init-{uuid.uuid4().hex}"
+        r1 = client.post(
+            f"/api/v1/public/restaurants/{rest.slug}/orders",
+            json={
+                "table_number": "Table 5",
+                "client_request_id": req1,
+                "items": [{"item_id": "biryani-1", "quantity": 2}],
+            },
+        )
+        assert r1.status_code == 201
+        ord1 = r1.json()
+        session_token_1 = r1.headers.get("X-Palate-Order-Session")
+        assert session_token_1 and len(session_token_1) >= 32
+        assert session_token_1 not in r1.text
+        assert "customer_session_token_hash" not in ord1
+        assert ord1["is_active"] is True
+        assert ord1["total_minor"] == 60000
+        biryani_item = ord1["items"][0]
+        assert biryani_item["status"] == "pending"
+        biryani_created_at = biryani_item["created_at"]
+        session_hdr_1 = {"X-Palate-Order-Session": session_token_1}
+
+        # 2. Chef starts ONLY Paneer Biryani (per-item transition)
+        r_start = client.post(
+            f"/api/v1/chef/restaurants/{rest.id}/orders/{ord1['id']}/items/{biryani_item['id']}/status",
+            headers=chef_hdr,
+            json={"action": "preparing"},
+        )
+        assert r_start.status_code == 200
+        started = r_start.json()
+        assert started["status"] == "preparing"
+        assert started["items"][0]["status"] == "preparing"
+        assert started["items"][0]["created_at"] == biryani_created_at
+        for forbidden in ("currency", "total_minor", "unit_price_minor", "line_total_minor"):
+            assert forbidden not in started
+
+        time.sleep(0.05)
+
+        # 3. Second customer submission for 'table  5' (whitespace/case normalized) appends to SAME order ID
+        req2 = f"req-append-{uuid.uuid4().hex}"
+        r2 = client.post(
+            f"/api/v1/public/restaurants/{rest.slug}/orders",
+            json={
+                "table_number": "  table  5 ",
+                "client_request_id": req2,
+                "items": [{"item_id": "dosa-1", "quantity": 1}],
+            },
+        )
+        assert r2.status_code == 201
+        ord2 = r2.json()
+        assert ord2["id"] == ord1["id"]
+        assert ord2["order_number"] == ord1["order_number"]
+        assert ord2["total_minor"] == 72000  # 60000 + 12000
+        assert len(ord2["items"]) == 2
+
+        by_id = {it["id"]: it for it in ord2["items"]}
+        # Existing item status & created_at MUST NOT be overwritten
+        assert by_id[biryani_item["id"]]["status"] == "preparing"
+        assert by_id[biryani_item["id"]]["created_at"] == biryani_created_at
+        dosa_item = next(it for it in ord2["items"] if it["id"] != biryani_item["id"])
+        assert dosa_item["status"] == "pending"
+        assert dosa_item["created_at"] != biryani_created_at
+
+        # 4. Duplicate append client_request_id is idempotent (no 3rd item added)
+        r2_dup = client.post(
+            f"/api/v1/public/restaurants/{rest.slug}/orders",
+            json={
+                "table_number": "Table 5",
+                "client_request_id": req2,
+                "items": [{"item_id": "dosa-1", "quantity": 1}],
+            },
+        )
+        assert r2_dup.status_code == 201
+        assert len(r2_dup.json()["items"]) == 2
+
+        # 5. Active order lookup requires valid matching session token
+        assert (
+            client.get(
+                f"/api/v1/public/restaurants/{rest.slug}/orders/active",
+                params={"table_number": "table 5"},
+            ).status_code
+            == 401
+        )
+        assert (
+            client.get(
+                f"/api/v1/public/restaurants/{rest.slug}/orders/active",
+                params={"table_number": "table 5"},
+                headers={"X-Palate-Order-Session": "invalid-token"},
+            ).status_code
+            == 401
+        )
+        r_active = client.get(
+            f"/api/v1/public/restaurants/{rest.slug}/orders/active",
+            params={"table_number": "table 5"},
+            headers=session_hdr_1,
+        )
+        assert r_active.status_code == 200
+        assert r_active.json()["id"] == ord1["id"]
+        assert session_token_1 not in r_active.text
+
+        # Explicit invalid table_code must NOT silently fall back to table_number
+        r_bad_code = client.get(
+            f"/api/v1/public/restaurants/{rest.slug}/orders/active",
+            params={"table_number": "Table 5", "table_code": "INVALID-CODE-999"},
+            headers=session_hdr_1,
+        )
+        assert r_bad_code.status_code == 400
+
+        # 6. Rejecting just the appended Dosa leaves Biryani preparing and recomputes total
+        r_drop_dosa = client.post(
+            f"/api/v1/chef/restaurants/{rest.id}/orders/{ord1['id']}/items/{dosa_item['id']}/status",
+            headers=chef_hdr,
+            json={"action": "reject", "rejection_reason": "Batter finished"},
+        )
+        assert r_drop_dosa.status_code == 200
+        after_drop = r_drop_dosa.json()
+        assert after_drop["status"] == "preparing"
+        assert next(i for i in after_drop["items"] if i["id"] == dosa_item["id"])["status"] == "rejected"
+        assert next(i for i in after_drop["items"] if i["id"] == biryani_item["id"])["status"] == "preparing"
+
+        owner_after_drop = client.get(
+            f"/api/v1/restaurants/{rest.id}/orders", headers=owner_hdr
+        ).json()[0]
+        assert owner_after_drop["total_minor"] == 60000
+
+        # 7. Chef is blocked (403) from Owner close endpoint
+        assert (
+            client.post(
+                f"/api/v1/restaurants/{rest.id}/orders/{ord1['id']}/close",
+                headers=chef_hdr,
+            ).status_code
+            == 403
+        )
+
+        # 8. Customer close requires valid matching session token & table
+        assert (
+            client.post(
+                f"/api/v1/public/restaurants/{rest.slug}/orders/{ord1['id']}/close",
+                json={"table_number": "Table 5"},
+            ).status_code
+            == 401
+        )
+        assert (
+            client.post(
+                f"/api/v1/public/restaurants/{rest.slug}/orders/{ord1['id']}/close",
+                json={"table_number": "Table 5"},
+                headers={"X-Palate-Order-Session": "forged-token"},
+            ).status_code
+            == 401
+        )
+        r_wrong_tbl = client.post(
+            f"/api/v1/public/restaurants/{rest.slug}/orders/{ord1['id']}/close",
+            json={"table_number": "Table 99"},
+            headers=session_hdr_1,
+        )
+        assert r_wrong_tbl.status_code == 403
+
+        # 8b. Cross-table isolation: Table 6 cannot read or close Table 5's order
+        r_t6 = client.post(
+            f"/api/v1/public/restaurants/{rest.slug}/orders",
+            json={"table_number": "Table 6", "items": [{"item_id": "dosa-1", "quantity": 1}]},
+        )
+        assert r_t6.status_code == 201
+        ord_t6 = r_t6.json()
+        session_token_t6 = r_t6.headers.get("X-Palate-Order-Session")
+        assert session_token_t6 and session_token_t6 != session_token_1
+        session_hdr_t6 = {"X-Palate-Order-Session": session_token_t6}
+
+        assert (
+            client.get(
+                f"/api/v1/public/restaurants/{rest.slug}/orders/active",
+                params={"table_number": "Table 5"},
+                headers=session_hdr_t6,
+            ).status_code
+            == 403
+        )
+        assert (
+            client.post(
+                f"/api/v1/public/restaurants/{rest.slug}/orders/{ord1['id']}/close",
+                json={"table_number": "Table 5"},
+                headers=session_hdr_t6,
+            ).status_code
+            == 403
+        )
+
+        # 8c. Token must never appear in Chef responses or AuditLog entries
+        chef_snapshot = client.get(f"/api/v1/chef/restaurants/{rest.id}/orders", headers=chef_hdr)
+        assert session_token_1 not in chef_snapshot.text
+        assert "customer_session_token_hash" not in chef_snapshot.text
+        audit_rows = session.scalars(
+            select(AuditLog).where(AuditLog.restaurant_id == rest.id)
+        ).all()
+        for row in audit_rows:
+            assert session_token_1 not in str(row.details)
+            assert "customer_session_token_hash" not in str(row.details)
+
+        # 9. Customer closes order using shared lifecycle logic
+        r_close_cust = client.post(
+            f"/api/v1/public/restaurants/{rest.slug}/orders/{ord1['id']}/close",
+            json={"table_number": "Table 5"},
+            headers=session_hdr_1,
+        )
+        assert r_close_cust.status_code == 200
+        closed_ord = r_close_cust.json()
+        assert closed_ord["status"] == "closed"
+        assert closed_ord["is_active"] is False
+        assert closed_ord["closed_at"] is not None
+        assert closed_ord["closed_by"] == "customer"
+        # Item statuses & timestamps preserved through closure
+        assert next(i for i in closed_ord["items"] if i["id"] == biryani_item["id"])["created_at"] == biryani_created_at
+        assert next(i for i in closed_ord["items"] if i["id"] == biryani_item["id"])["status"] == "preparing"
+
+        # Session token is invalidated immediately after closure
+        assert (
+            client.get(
+                f"/api/v1/public/restaurants/{rest.slug}/orders/active",
+                params={"table_number": "Table 5"},
+                headers=session_hdr_1,
+            ).status_code
+            == 401
+        )
+        assert (
+            client.post(
+                f"/api/v1/public/restaurants/{rest.slug}/orders/{ord1['id']}/close",
+                json={"table_number": "Table 5"},
+                headers=session_hdr_1,
+            ).status_code
+            == 401
+        )
+
+        # 10. New customer session on Table 5 generates a brand-new order ID, number, AND session token
+        r_new = client.post(
+            f"/api/v1/public/restaurants/{rest.slug}/orders",
+            json={"table_number": "Table 5", "items": [{"item_id": "dosa-1", "quantity": 1}]},
+        )
+        assert r_new.status_code == 201
+        new_ord = r_new.json()
+        session_token_new = r_new.headers.get("X-Palate-Order-Session")
+        assert session_token_new and session_token_new != session_token_1
+        assert new_ord["id"] != ord1["id"]
+        assert new_ord["order_number"] != ord1["order_number"]
+        assert len(new_ord["items"]) == 1
+
+        # 11. Owner closes the new order via the exact same lifecycle logic (also invalidates token)
+        r_close_owner = client.post(
+            f"/api/v1/restaurants/{rest.id}/orders/{new_ord['id']}/close",
+            headers=owner_hdr,
+        )
+        assert r_close_owner.status_code == 200
+        assert r_close_owner.json()["status"] == "closed"
+        assert r_close_owner.json()["closed_by"] == owner_email
+        assert (
+            client.get(
+                f"/api/v1/public/restaurants/{rest.slug}/orders/active",
+                headers={"X-Palate-Order-Session": session_token_new},
+            ).status_code
+            == 401
+        )
+
+        r_close_repeat = client.post(
+            f"/api/v1/restaurants/{rest.id}/orders/{new_ord['id']}/close",
+            headers=owner_hdr,
+        )
+        assert r_close_repeat.status_code == 200
+        assert r_close_repeat.json()["version"] == r_close_owner.json()["version"]
+
+        # 12. Expired session token rejected with 401
+        from datetime import datetime, timedelta, timezone
+
+        ord_t6_row = session.get(Order, uuid.UUID(ord_t6["id"]))
+        assert ord_t6_row is not None
+        ord_t6_row.customer_session_expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        session.commit()
+        assert (
+            client.get(
+                f"/api/v1/public/restaurants/{rest.slug}/orders/active",
+                headers=session_hdr_t6,
+            ).status_code
+            == 401
+        )
+        assert (
+            client.post(
+                f"/api/v1/public/restaurants/{rest.slug}/orders/{ord_t6['id']}/close",
+                json={"table_number": "Table 6"},
+                headers=session_hdr_t6,
+            ).status_code
+            == 401
+        )
+
+        # 13. Invalid/inactive table_code on POST /orders returns 400 (no silent fallback)
+        r_bad_order_code = client.post(
+            f"/api/v1/public/restaurants/{rest.slug}/orders",
+            json={
+                "table_number": "Table 5",
+                "table_code": "DOES-NOT-EXIST",
+                "items": [{"item_id": "dosa-1", "quantity": 1}],
+            },
+        )
+        assert r_bad_order_code.status_code == 400
+    finally:
+        session.close()
+        engine.dispose()
+
+
+def test_concurrent_table_submissions_create_single_active_order():
+    engine, factory = _migrate_and_session()
+    session = factory()
+    try:
+        rest, _menu, _owner_id, _owner_email, _chef, _chef_email = _seed_restaurant_and_chef(session)
+        slug = rest.slug
+    finally:
+        session.close()
+
+    def _submit(idx: int):
+        s = factory()
+        try:
+            order, event_type, issued_token = create_public_order(
+                s,
+                slug=slug,
+                table_number="Table 5",
+                client_request_id=f"conc-{idx}-{uuid.uuid4().hex}",
+                items=[OrderItemInput(item_id="dosa-1", quantity=1, specifications=f"note-{idx}")],
+            )
+            oid = order.id
+            onum = order.order_number
+            s.commit()
+            return oid, onum, event_type, issued_token
+        finally:
+            s.close()
+
+    try:
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            results = list(pool.map(_submit, range(5)))
+
+        order_ids = {r[0] for r in results}
+        order_numbers = {r[1] for r in results}
+        events = [r[2] for r in results]
+        tokens = [r[3] for r in results if r[3] is not None]
+        assert len(order_ids) == 1, f"Expected 1 active order, got {order_ids}"
+        assert len(order_numbers) == 1
+        assert events.count("order_created") == 1
+        assert events.count("order_updated") == 4
+        assert len(tokens) == 1
+
+        verify = factory()
+        try:
+            from backend.app.db.models import OrderItem
+
+            item_rows = verify.scalars(
+                select(OrderItem).where(OrderItem.order_id == next(iter(order_ids)))
+            ).all()
+            assert len(item_rows) == 5
+        finally:
+            verify.close()
+    finally:
         engine.dispose()
 
 

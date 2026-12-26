@@ -160,6 +160,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/chef-login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chef Login
+         * @description Dedicated password-authenticated login for kitchen chef accounts only.
+         */
+        post: operations["chef_login_api_v1_auth_chef_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/dev-login": {
         parameters: {
             query?: never;
@@ -1115,6 +1135,193 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/restaurants/{slug}/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Place Public Order */
+        post: operations["place_public_order_api_v1_public_restaurants__slug__orders_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/restaurants/{slug}/orders/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Public Active Order */
+        get: operations["read_public_active_order_api_v1_public_restaurants__slug__orders_active_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/restaurants/{slug}/orders/{order_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close Public Order */
+        post: operations["close_public_order_api_v1_public_restaurants__slug__orders__order_id__close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chef/restaurants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Chef Restaurants */
+        get: operations["list_chef_restaurants_api_v1_chef_restaurants_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chef/restaurants/{restaurant_id}/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Chef Orders */
+        get: operations["get_chef_orders_api_v1_chef_restaurants__restaurant_id__orders_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chef/restaurants/{restaurant_id}/orders/{order_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Update Chef Order Status */
+        post: operations["update_chef_order_status_api_v1_chef_restaurants__restaurant_id__orders__order_id__status_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chef/restaurants/{restaurant_id}/orders/{order_id}/items/{item_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Update Chef Order Item Status */
+        post: operations["update_chef_order_item_status_api_v1_chef_restaurants__restaurant_id__orders__order_id__items__item_id__status_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chef/restaurants/{restaurant_id}/orders/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream Chef Orders */
+        get: operations["stream_chef_orders_api_v1_chef_restaurants__restaurant_id__orders_stream_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Owner Orders */
+        get: operations["get_owner_orders_api_v1_restaurants__restaurant_id__orders_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/orders/{order_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close Owner Order */
+        post: operations["close_owner_order_api_v1_restaurants__restaurant_id__orders__order_id__close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/orders/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream Owner Orders */
+        get: operations["stream_owner_orders_api_v1_restaurants__restaurant_id__orders_stream_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/restaurants/{slug}/conversations": {
         parameters: {
             query?: never;
@@ -1568,6 +1775,101 @@ export interface components {
          * @enum {string}
          */
         ChangeType: "new_item" | "modified_item" | "unchanged_item" | "removal_candidate" | "ambiguous_match" | "conflict";
+        /**
+         * ChefOrderItemResponse
+         * @description STRICT kitchen projection: zero price, total, discount, tax, or payment fields.
+         */
+        ChefOrderItemResponse: {
+            /** Id */
+            id: string;
+            /** Item Id */
+            item_id: string;
+            /** Item Name */
+            item_name: string;
+            /** Quantity */
+            quantity: number;
+            /** Variant Label */
+            variant_label?: string | null;
+            /** Addon Labels */
+            addon_labels?: string[];
+            /** Combo Labels */
+            combo_labels?: string[];
+            /** Specifications */
+            specifications?: string | null;
+            /** Status */
+            status: string;
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string;
+            /** Preparing At */
+            preparing_at?: string | null;
+            /** Completed At */
+            completed_at?: string | null;
+            /** Rejected At */
+            rejected_at?: string | null;
+            /** Rejection Reason */
+            rejection_reason?: string | null;
+        };
+        /**
+         * ChefOrderResponse
+         * @description STRICT kitchen projection: zero price, total, currency, discount, tax, or payment fields.
+         */
+        ChefOrderResponse: {
+            /** Id */
+            id: string;
+            /** Restaurant Id */
+            restaurant_id: string;
+            /** Order Number */
+            order_number: string;
+            /** Table Number */
+            table_number: string;
+            /** Status */
+            status: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Customer Notes */
+            customer_notes?: string | null;
+            /** Rejection Reason */
+            rejection_reason?: string | null;
+            /** Version */
+            version: number;
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string;
+            /** Preparing At */
+            preparing_at?: string | null;
+            /** Completed At */
+            completed_at?: string | null;
+            /** Rejected At */
+            rejected_at?: string | null;
+            /** Closed At */
+            closed_at?: string | null;
+            /** Closed By */
+            closed_by?: string | null;
+            /** Items */
+            items?: components["schemas"]["ChefOrderItemResponse"][];
+        };
+        /** ChefRestaurantSummary */
+        ChefRestaurantSummary: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+        };
+        /** ChefStatusActionRequest */
+        ChefStatusActionRequest: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "preparing" | "complete" | "reject";
+            /** Rejection Reason */
+            rejection_reason?: string | null;
+        };
         /** ColumnMappingResumeRequest */
         ColumnMappingResumeRequest: {
             /** Column Mappings */
@@ -2398,6 +2700,84 @@ export interface components {
             /** Note */
             note?: string | null;
         };
+        /** OwnerOrderItemResponse */
+        OwnerOrderItemResponse: {
+            /** Id */
+            id: string;
+            /** Item Id */
+            item_id: string;
+            /** Item Name */
+            item_name: string;
+            /** Quantity */
+            quantity: number;
+            /** Variant Label */
+            variant_label?: string | null;
+            /** Addon Labels */
+            addon_labels?: string[];
+            /** Combo Labels */
+            combo_labels?: string[];
+            /** Specifications */
+            specifications?: string | null;
+            /** Status */
+            status: string;
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string;
+            /** Preparing At */
+            preparing_at?: string | null;
+            /** Completed At */
+            completed_at?: string | null;
+            /** Rejected At */
+            rejected_at?: string | null;
+            /** Rejection Reason */
+            rejection_reason?: string | null;
+            /** Unit Price Minor */
+            unit_price_minor: number;
+            /** Line Total Minor */
+            line_total_minor: number;
+        };
+        /** OwnerOrderResponse */
+        OwnerOrderResponse: {
+            /** Id */
+            id: string;
+            /** Restaurant Id */
+            restaurant_id: string;
+            /** Order Number */
+            order_number: string;
+            /** Table Number */
+            table_number: string;
+            /** Status */
+            status: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Customer Notes */
+            customer_notes?: string | null;
+            /** Rejection Reason */
+            rejection_reason?: string | null;
+            /** Version */
+            version: number;
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string;
+            /** Preparing At */
+            preparing_at?: string | null;
+            /** Completed At */
+            completed_at?: string | null;
+            /** Rejected At */
+            rejected_at?: string | null;
+            /** Closed At */
+            closed_at?: string | null;
+            /** Closed By */
+            closed_by?: string | null;
+            /** Items */
+            items?: components["schemas"]["OwnerOrderItemResponse"][];
+            /** Currency */
+            currency: string;
+            /** Total Minor */
+            total_minor: number;
+        };
         /**
          * PriceVariant
          * @description Represents a distinct priced option (portion, preparation, or dietary variant).
@@ -2527,6 +2907,45 @@ export interface components {
             published_at?: string | null;
             /** Categories */
             categories?: components["schemas"]["PublicCategoryResponse"][];
+        };
+        /** PublicOrderCloseRequest */
+        PublicOrderCloseRequest: {
+            /** Table Number */
+            table_number?: string | null;
+            /** Table Code */
+            table_code?: string | null;
+        };
+        /** PublicOrderCreateRequest */
+        PublicOrderCreateRequest: {
+            /** Table Number */
+            table_number: string;
+            /** Menu Id */
+            menu_id?: string | null;
+            /** Table Code */
+            table_code?: string | null;
+            /** Customer Notes */
+            customer_notes?: string | null;
+            /** Client Request Id */
+            client_request_id?: string | null;
+            /** Items */
+            items: components["schemas"]["PublicOrderItemRequest"][];
+        };
+        /** PublicOrderItemRequest */
+        PublicOrderItemRequest: {
+            /** Item Id */
+            item_id: string;
+            /** Quantity */
+            quantity: number;
+            /** Variant Id */
+            variant_id?: string | null;
+            /** Addon Ids */
+            addon_ids?: string[];
+            /** Combo Selections */
+            combo_selections?: {
+                [key: string]: string[];
+            };
+            /** Specifications */
+            specifications?: string | null;
         };
         /** PublicRestaurantResponse */
         PublicRestaurantResponse: {
@@ -3394,6 +3813,11 @@ export interface components {
             full_name?: string | null;
             /** Is Active */
             is_active: boolean;
+            /**
+             * Account Role
+             * @default standard
+             */
+            account_role: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -3661,6 +4085,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    chef_login_api_v1_auth_chef_login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -5761,6 +6218,370 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicEventResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    place_public_order_api_v1_public_restaurants__slug__orders_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Palate-Order-Session"?: string | null;
+            };
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicOrderCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerOrderResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_public_active_order_api_v1_public_restaurants__slug__orders_active_get: {
+        parameters: {
+            query?: {
+                table_number?: string | null;
+                table_code?: string | null;
+            };
+            header?: {
+                "X-Palate-Order-Session"?: string | null;
+            };
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerOrderResponse"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    close_public_order_api_v1_public_restaurants__slug__orders__order_id__close_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Palate-Order-Session"?: string | null;
+            };
+            path: {
+                slug: string;
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicOrderCloseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerOrderResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_chef_restaurants_api_v1_chef_restaurants_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChefRestaurantSummary"][];
+                };
+            };
+        };
+    };
+    get_chef_orders_api_v1_chef_restaurants__restaurant_id__orders_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChefOrderResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_chef_order_status_api_v1_chef_restaurants__restaurant_id__orders__order_id__status_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChefStatusActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChefOrderResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_chef_order_item_status_api_v1_chef_restaurants__restaurant_id__orders__order_id__items__item_id__status_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                order_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChefStatusActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChefOrderResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stream_chef_orders_api_v1_chef_restaurants__restaurant_id__orders_stream_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_owner_orders_api_v1_restaurants__restaurant_id__orders_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerOrderResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    close_owner_order_api_v1_restaurants__restaurant_id__orders__order_id__close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerOrderResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stream_owner_orders_api_v1_restaurants__restaurant_id__orders_stream_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

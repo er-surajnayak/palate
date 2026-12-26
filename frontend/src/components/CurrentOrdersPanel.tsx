@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Button,
   SkeletonText,
   StructuredListBody,
   StructuredListCell,
@@ -12,10 +13,12 @@ import {
   Tile,
 } from '@carbon/react';
 import {
+  ApiError,
   apiFetch,
   streamAuthenticatedEvents,
   type OwnerOrderResponse,
 } from '@/lib/api-client';
+import { useToast } from '@/context/ToastContext';
 import { formatMinorUnits } from '@/lib/customer/pricing';
 
 function mergeOwnerOrder(
@@ -47,6 +50,8 @@ function ownerStatusTag(status: string): {
       return { label: 'Preparing', type: 'magenta' };
     case 'kitchen_completed':
       return { label: 'Kitchen Completed', type: 'green' };
+    case 'closed':
+      return { label: 'Closed', type: 'gray' };
     case 'rejected':
       return { label: 'Rejected', type: 'red' };
     default:
@@ -54,10 +59,26 @@ function ownerStatusTag(status: string): {
   }
 }
 
+function itemStatusLabel(status: string): string {
+  switch (status) {
+    case 'preparing':
+      return 'Preparing';
+    case 'completed':
+      return 'Completed';
+    case 'rejected':
+      return 'Rejected';
+    case 'pending':
+    default:
+      return 'Pending';
+  }
+}
+
 export function CurrentOrdersPanel({ restaurantId }: { restaurantId?: string }) {
+  const { notify } = useToast();
   const [orders, setOrders] = useState<OwnerOrderResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [connected, setConnected] = useState(false);
+  const [closingOrderId, setClosingOrderId] = useState<string | null>(null);
 
   const fetchSnapshot = useCallback(async (restId: string) => {
     const data = await apiFetch<OwnerOrderResponse[]>(`/api/v1/restaurants/${restId}/orders`);
@@ -132,6 +153,27 @@ export function CurrentOrdersPanel({ restaurantId }: { restaurantId?: string }) 
     };
   }, [restaurantId, fetchSnapshot]);
 
+  const handleCloseOrder = async (order: OwnerOrderResponse) => {
+    if (!restaurantId) return;
+    setClosingOrderId(order.id);
+    try {
+      const updated = await apiFetch<OwnerOrderResponse>(
+        `/api/v1/restaurants/${restaurantId}/orders/${order.id}/close`,
+        { method: 'POST' }
+      );
+      setOrders((prev) => mergeOwnerOrder(prev, updated));
+      notify('success', `${order.order_number} closed`);
+    } catch (err) {
+      notify(
+        'error',
+        'Could not close order',
+        err instanceof ApiError ? err.message : 'Please try again.'
+      );
+    } finally {
+      setClosingOrderId(null);
+    }
+  };
+
   if (!restaurantId) return null;
 
   return (
@@ -165,11 +207,17 @@ export function CurrentOrdersPanel({ restaurantId }: { restaurantId?: string }) 
               <StructuredListCell head>Items</StructuredListCell>
               <StructuredListCell head>Total</StructuredListCell>
               <StructuredListCell head>Kitchen Status</StructuredListCell>
+              <StructuredListCell head>Actions</StructuredListCell>
             </StructuredListRow>
           </StructuredListHead>
           <StructuredListBody>
             {orders.slice(0, 20).map((order) => {
               const badge = ownerStatusTag(order.status);
+              const isOpen =
+                order.is_active &&
+                !order.closed_at &&
+                order.status !== 'closed' &&
+                order.status !== 'rejected';
               return (
                 <StructuredListRow key={order.id} data-testid={`owner-order-${order.order_number}`}>
                   <StructuredListCell>
@@ -186,7 +234,14 @@ export function CurrentOrdersPanel({ restaurantId }: { restaurantId?: string }) 
                     {order.items.map((it) => (
                       <div key={it.id} className="cds--type-body-compact-01">
                         {it.quantity}× {it.item_name}
-                        {it.specifications ? ` (${it.specifications})` : ''}
+                        {it.specifications ? ` (${it.specifications})` : ''}{' '}
+                        <span style={{ color: 'var(--cds-text-secondary)', fontSize: '0.75rem' }}>
+                          · {new Date(it.created_at).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}{' '}
+                          · {itemStatusLabel(it.status)}
+                        </span>
                       </div>
                     ))}
                     {order.customer_notes && (
@@ -207,10 +262,27 @@ export function CurrentOrdersPanel({ restaurantId }: { restaurantId?: string }) 
                         Ready for owner handoff
                       </div>
                     )}
+                    {order.status === 'closed' && order.closed_by && (
+                      <div className="cds--type-helper-text-01">
+                        Closed by {order.closed_by}
+                      </div>
+                    )}
                     {order.status === 'rejected' && order.rejection_reason && (
                       <div className="cds--type-helper-text-01" style={{ color: 'var(--cds-support-error)' }}>
                         {order.rejection_reason}
                       </div>
+                    )}
+                  </StructuredListCell>
+                  <StructuredListCell>
+                    {isOpen && (
+                      <Button
+                        size="sm"
+                        kind="tertiary"
+                        disabled={closingOrderId === order.id}
+                        onClick={() => void handleCloseOrder(order)}
+                      >
+                        {closingOrderId === order.id ? 'Closing…' : 'Close Order'}
+                      </Button>
                     )}
                   </StructuredListCell>
                 </StructuredListRow>
