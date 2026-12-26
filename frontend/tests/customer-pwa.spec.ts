@@ -7,7 +7,7 @@ test('Customer Mobile PWA: QR entry, discovery, variants/addons/combo, shortlist
 }) => {
   page.on('pageerror', (err) => console.error('BROWSER_PAGEERROR:', err.message));
   const suffix = Date.now().toString(36);
-  const slug = `cust-pwa-${suffix}`;
+  const slug = `bistro-${suffix}`; // auto-slug from onboarding name
 
   // Seed & publish synthetic_menu.json via dashboard
   await page.setViewportSize({ width: 1440, height: 900 });

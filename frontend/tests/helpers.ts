@@ -22,7 +22,15 @@ export async function createRestaurantAndMenu(
   _slug: string,
   menuName = 'Main Menu',
 ) {
-  await page.goto('/dashboard/onboarding', { waitUntil: 'domcontentloaded' });
+  // D4 shell client-redirects /dashboard (no restaurant → portfolio), which
+  // can abort a racing goto; settle first and retry once on abort.
+  await page.waitForLoadState('networkidle').catch(() => {});
+  try {
+    await page.goto('/dashboard/onboarding', { waitUntil: 'domcontentloaded' });
+  } catch {
+    await page.waitForLoadState('networkidle').catch(() => {});
+    await page.goto('/dashboard/onboarding', { waitUntil: 'domcontentloaded' });
+  }
   await page.locator('#restaurant-name').waitFor({ state: 'visible', timeout: 25_000 });
   await page.locator('#restaurant-name').fill(name);
   const [restResp] = await Promise.all([
