@@ -1069,3 +1069,7 @@ No commit, push or cloud deployment was made.
 - **Verified:** `npx tsc --noEmit`, `npx eslint src tests`, and `npm run build` pass (21 routes). No backend schema or migration changes.
 - **Unverified:** live `MediaRecorder` + Groq Whisper audio transcription against hosted backend remains untested in headless Playwright. Local Amplify test artifacts excluded.
 - **Status:** PR #14 updated (do not merge — Tara re-verifies).
+
+## 2026-12-26 — Hotfix: AI Studio chat bubbles empty (branch fix/studio-message-text)
+- Root cause: backend studio messages are `{role, text, created_at}` (`backend/app/api/routers/studio.py`), but `frontend/src/app/dashboard/studio/page.tsx` rendered `m.content`, so live bubbles were empty. The mocked E2E fixture used the same wrong `content` shape, masking it.
+- Fix: render `m.text` (fallback `m.content`); E2E fixture corrected to real `{role, text}` shape + assertions that user/assistant bubble text is visible. Verified `pending_proposal.summary`/`proposal_id` already match backend `StudioProposal`.
