@@ -25,12 +25,18 @@ interface NavItem {
   href: string;
   icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
   matchExact?: boolean;
+  matchPrefixes?: string[];
 }
 
 const ACTIVE_NAV_ITEMS: NavItem[] = [
   { label: 'Overview', href: '/dashboard', icon: LayoutDashboard, matchExact: true },
   { label: 'Menu management', href: '/dashboard/menu', icon: UtensilsCrossed },
-  { label: 'Tables & QR', href: '/dashboard/tables', icon: QrCode },
+  {
+    label: 'Tables & QR',
+    href: '/dashboard/tables',
+    icon: QrCode,
+    matchPrefixes: ['/dashboard/tables', '/dashboard/qr'],
+  },
   { label: 'Analytics', href: '/dashboard/analytics', icon: BarChart3 },
   { label: 'Settings', href: '/dashboard/settings', icon: Settings },
 ];
@@ -114,7 +120,9 @@ function SidebarContent({
               const Icon = item.icon;
               const isActive = item.matchExact
                 ? pathname === item.href || pathname === `${item.href}/`
-                : pathname?.startsWith(item.href);
+                : item.matchPrefixes
+                  ? item.matchPrefixes.some((p) => pathname?.startsWith(p))
+                  : pathname?.startsWith(item.href);
 
               return (
                 <li key={item.href}>
