@@ -109,11 +109,11 @@ function DishCard({
     <button
       type="button"
       onClick={() => onSelect(item)}
-      className={`flex w-full gap-4 rounded-3xl border border-[var(--palate-border)] bg-[var(--palate-surface)] p-3 text-left transition hover:border-[var(--palate-accent)]/60 active:scale-[0.99] ${
+      className={`flex w-full gap-4 rounded-3xl md:flex-col md:gap-3 border border-[var(--palate-border)] bg-[var(--palate-surface)] p-3 text-left transition hover:border-[var(--palate-accent)]/60 active:scale-[0.99] ${
         isUnavailable ? 'opacity-65' : ''
       }`}
     >
-      <div aria-hidden="true" className="flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl bg-[var(--palate-surface-muted)] text-[var(--palate-veg)] sm:h-28 sm:w-28"><Utensils className="h-7 w-7 opacity-60" /></div>
+      <div aria-hidden="true" className="flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl bg-[var(--palate-surface-muted)] text-[var(--palate-veg)] sm:h-28 sm:w-28 md:h-28 md:w-full"><Utensils className="h-7 w-7 opacity-60" /></div>
       <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -819,7 +819,7 @@ function PublicMenuContent({
                 Available Only
               </button>
               </div>
-              <p className="mt-4 text-xs font-semibold text-[var(--palate-ink-muted)]">Exclude allergens · unknown allergen information is hidden</p>
+              <p className="mt-4 text-xs font-semibold text-[var(--palate-ink-muted)]">Exclude allergens · unknown allergen information is hidden · always tell your server about allergies</p>
               <div className="mt-2 flex flex-wrap gap-2">{knownAllergens.map((allergen) => <button key={allergen} type="button" aria-pressed={excludedAllergens.includes(allergen)} onClick={() => setExcludedAllergens((current) => current.includes(allergen) ? current.filter((value) => value !== allergen) : [...current, allergen])} className={`rounded-full border px-3 py-1.5 text-xs ${excludedAllergens.includes(allergen) ? 'border-[var(--palate-accent)] bg-[var(--palate-accent)] text-white' : 'border-[var(--palate-border)]'}`}>{allergen}</button>)}</div>
               <p className="mt-4 text-xs text-[var(--palate-ink-muted)]">Spice level filter will appear when restaurants can provide a verified spice level for each dish.</p>
               <button type="button" onClick={() => setFiltersOpen(false)} className="mt-4 w-full rounded-xl bg-[var(--palate-accent)] px-4 py-3 text-sm font-bold text-white">Apply · {visibleCount} dishes</button>
@@ -863,7 +863,7 @@ function PublicMenuContent({
                   </div>
 
                   {cat.items.length > 0 && (
-                    <div className="grid gap-3 lg:grid-cols-2">
+                    <div className="grid gap-3 md:grid-cols-2">
                       {cat.items.map((item) => (
                         <DishCard
                           key={item.item_id}
@@ -880,7 +880,7 @@ function PublicMenuContent({
                       <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--palate-ink-muted)]">
                         {sub.name}
                       </h3>
-                      <div className="grid gap-3 lg:grid-cols-2">
+                      <div className="grid gap-3 md:grid-cols-2">
                         {sub.items.map((item) => (
                           <DishCard
                             key={item.item_id}
@@ -904,7 +904,7 @@ function PublicMenuContent({
 
       {viewMode === 'menu' && <div className={`fixed inset-x-4 z-40 md:hidden ${shortlistCount > 0 ? 'bottom-20' : 'bottom-5'}`}>
         <button type="button" onClick={() => setViewMode('ask')} className="flex w-full items-center justify-between rounded-2xl bg-[var(--palate-ink)] px-5 py-4 text-sm font-bold text-white shadow-xl">
-          <span className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-[#F2A93B]" /> Ask Palate <span className="font-normal text-white/70">· talk about this menu</span></span><Mic className="h-4 w-4 text-[#F2A93B]" />
+          <span className="flex min-w-0 items-center gap-2 whitespace-nowrap"><Sparkles className="h-4 w-4 text-[#F2A93B]" /> Ask Palate <span className="truncate font-normal text-white/70">· Ask: something spicy and veg under ₹300</span></span><Mic className="h-4 w-4 text-[#F2A93B]" />
         </button>
       </div>}
       {/* Floating Shortlist Bar (Menu view only; Ask Palate shows shortlist pill in top bar) */}

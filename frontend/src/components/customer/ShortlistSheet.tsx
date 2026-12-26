@@ -123,7 +123,7 @@ export function ShortlistSheet({
                 </span>
               </div>
               <p className="text-xs text-[var(--palate-ink-muted)]">
-                Decision shortlist only — share your selections with your server to place an order.
+                Estimate only — taxes and final price at billing. Decision shortlist only — share your selections with your server to place an order.
               </p>
               <p className="text-xs font-semibold text-[#9A6700]">Show to server to order · online ordering coming soon</p>
             </div>
