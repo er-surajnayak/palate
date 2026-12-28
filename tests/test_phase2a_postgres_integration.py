@@ -12,6 +12,7 @@ import pytest
 from backend.app.core.config import Settings
 from backend.app.db.session import create_db_engine, create_session_factory, session_scope
 from backend.app.schemas.menu import (
+    AvailabilityStatus,
     DietaryType,
     FieldProvenance,
     MenuCategory,
@@ -143,9 +144,19 @@ def test_full_postgres_lifecycle_isolation_concurrency_and_idempotency(pg_sessio
         # Persistent change-set idempotency
         current_draft = RestaurantMenu.model_validate(rev3_draft.snapshot)
         incoming = _sample_menu(str(rest_a.id), "Restaurant A")
-        incoming.categories[0].items[0].base_price = Decimal("125.00")
+        incoming.categories[0].items.append(
+            MenuItem(
+                item_id="paneer_roll",
+                original_name="Paneer Roll",
+                normalised_name="paneer roll",
+                base_price=Decimal("125.00"),
+                dietary_type=DietaryType.VEG,
+                availability=AvailabilityStatus.AVAILABLE,
+                source=SourceReference(image_filename="update.jpg", page_number=1),
+            )
+        )
         cs = compare_menus(current_draft, incoming, mode=IngestionMode.MERGE_UPDATE)
-        approve_all_valid(cs)
+        assert approve_all_valid(cs) == 1
         cs_rec = svc.persist_change_set(
             restaurant_id=rest_a.id, menu_id=menu_a.id, change_set=cs, idempotency_key="idem-1"
         )

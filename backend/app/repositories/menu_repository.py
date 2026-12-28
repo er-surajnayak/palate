@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from backend.app.db.models import (
@@ -170,6 +170,13 @@ class MenuItemIndexRepository:
         menu_snapshot: RestaurantMenu,
     ) -> int:
         """Transactionally project MenuItemIndex rows from the authoritative JSONB snapshot."""
+        self.session.execute(
+            delete(MenuItemIndex).where(
+                MenuItemIndex.restaurant_id == restaurant_id,
+                MenuItemIndex.revision_id == revision_id,
+            )
+        )
+        self.session.flush()
         rows: list[MenuItemIndex] = []
         for cat in menu_snapshot.categories:
             for item in cat.items:
