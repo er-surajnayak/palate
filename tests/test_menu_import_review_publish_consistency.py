@@ -8,7 +8,7 @@ import uuid
 
 from fastapi.testclient import TestClient
 import pytest
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, delete, select
 from sqlalchemy.orm import sessionmaker
 
 from alembic import command
@@ -17,6 +17,7 @@ from backend.app.api.main import create_app
 from backend.app.auth.dev_auth import DevAuthManager
 from backend.app.core.config import Settings
 from backend.app.db.models import MenuItemIndex, RestaurantMembership, UserProfile
+from backend.app.repositories.menu_repository import MenuItemIndexRepository
 from backend.app.schemas.menu import (
     AvailabilityStatus,
     DietaryType,
@@ -271,6 +272,191 @@ def test_end_to_end_api_import_review_apply_publish_and_public_menu(tmp_path: Pa
         assert pub_items["Paneer Biryani"] == Decimal("220")
         assert pub_items["Chicken Biryani"] == Decimal("250")
         assert pub_items["Gulab Jamun (2 pcs)"] == Decimal("60")
+    finally:
+        session.close()
+        engine.dispose()
+
+
+def test_rebuild_for_revision_deletes_existing_rows_before_inserting():
+    events: list[tuple[str, object]] = []
+
+    class _FakeSession:
+        def execute(self, stmt):
+            events.append(("execute", str(stmt)))
+
+        def flush(self):
+            events.append(("flush", None))
+
+        def add_all(self, rows):
+            events.append(("add_all", len(rows)))
+
+    rest_id = uuid.uuid4()
+    menu_id = uuid.uuid4()
+    rev_id = uuid.uuid4()
+    menu = RestaurantMenu(
+        restaurant_id=str(rest_id),
+        restaurant_name="Test",
+        currency="INR",
+        categories=[
+            MenuCategory(
+                category_id="cat1",
+                original_name="Mains",
+                normalised_name="mains",
+                items=[
+                    MenuItem(
+                        item_id="dosa_1",
+                        original_name="Masala Dosa",
+                        normalised_name="masala dosa",
+                        base_price=Decimal("80.00"),
+                        dietary_type=DietaryType.VEG,
+                        availability=AvailabilityStatus.AVAILABLE,
+                        source=SourceReference(image_filename="menu.csv", page_number=1),
+                    ),
+                    MenuItem(
+                        item_id="idli_1",
+                        original_name="Idli",
+                        normalised_name="idli",
+                        base_price=Decimal("40.00"),
+                        dietary_type=DietaryType.VEG,
+                        availability=AvailabilityStatus.AVAILABLE,
+                        source=SourceReference(image_filename="menu.csv", page_number=1),
+                    ),
+                ],
+            )
+        ],
+    )
+    repo = MenuItemIndexRepository(_FakeSession())
+    count = repo.rebuild_for_revision(
+        restaurant_id=rest_id,
+        menu_id=menu_id,
+        revision_id=rev_id,
+        menu_snapshot=menu,
+    )
+    assert count == 2
+    assert events[0][0] == "execute"
+    sql = str(events[0][1]).lower()
+    assert "delete from menu_item_index" in sql
+    assert "restaurant_id" in sql
+    assert "revision_id" in sql
+    assert events[1] == ("flush", None)
+    assert events[2] == ("add_all", 2)
+    assert events[3] == ("flush", None)
+
+
+def test_publish_rebuilds_partial_menu_item_index_without_integrity_error():
+    engine, factory = _migrate_and_session()
+    session = factory()
+    try:
+        suffix = uuid.uuid4().hex[:8]
+        owner_id = uuid.uuid4()
+        owner_email = f"owner-partial-{suffix}@palate.local"
+        session.add(UserProfile(id=owner_id, email=owner_email, full_name="Owner"))
+        session.flush()
+
+        svc = MenuLifecycleService(session)
+        rest = svc.create_restaurant(
+            name=f"PartialIdx {suffix}",
+            slug=f"partial-idx-{suffix}",
+            currency="INR",
+            actor=owner_email,
+        )
+        session.add(RestaurantMembership(restaurant_id=rest.id, user_id=owner_id, role="owner"))
+        menu = svc.create_menu(restaurant_id=rest.id, name="Main Menu", actor=owner_email)
+
+        snapshot = RestaurantMenu(
+            restaurant_id=str(rest.id),
+            restaurant_name=rest.name,
+            currency="INR",
+            categories=[
+                MenuCategory(
+                    category_id="mains",
+                    original_name="Mains",
+                    normalised_name="mains",
+                    items=[
+                        MenuItem(
+                            item_id="dosa_1",
+                            original_name="Masala Dosa",
+                            normalised_name="masala dosa",
+                            base_price=Decimal("80.00"),
+                            dietary_type=DietaryType.VEG,
+                            availability=AvailabilityStatus.AVAILABLE,
+                            source=SourceReference(image_filename="menu.csv", page_number=1),
+                        ),
+                        MenuItem(
+                            item_id="idli_1",
+                            original_name="Idli",
+                            normalised_name="idli",
+                            base_price=Decimal("40.00"),
+                            dietary_type=DietaryType.VEG,
+                            availability=AvailabilityStatus.AVAILABLE,
+                            source=SourceReference(image_filename="menu.csv", page_number=1),
+                        ),
+                        MenuItem(
+                            item_id="vada_1",
+                            original_name="Medu Vada",
+                            normalised_name="medu vada",
+                            base_price=Decimal("50.00"),
+                            dietary_type=DietaryType.VEG,
+                            availability=AvailabilityStatus.AVAILABLE,
+                            source=SourceReference(image_filename="menu.csv", page_number=1),
+                        ),
+                    ],
+                )
+            ],
+        )
+        draft_rev = svc.persist_draft_revision(
+            restaurant_id=rest.id,
+            menu_id=menu.id,
+            menu_snapshot=snapshot,
+            change_reason="Three item draft",
+            actor=owner_email,
+        )
+        reviewed_rev = svc.review_and_approve_revision(
+            restaurant_id=rest.id,
+            menu_id=menu.id,
+            revision_id=draft_rev.id,
+            reviewer=owner_email,
+            allow_unresolved_ambiguities=True,
+        )
+        # Seed a partial index (1 of 3 items remaining) to simulate drift before publish
+        session.execute(
+            delete(MenuItemIndex).where(
+                MenuItemIndex.revision_id == reviewed_rev.id,
+                MenuItemIndex.persistent_item_id.in_(["idli_1", "vada_1"]),
+            )
+        )
+        session.flush()
+        partial_rows = session.scalars(
+            select(MenuItemIndex).where(MenuItemIndex.revision_id == reviewed_rev.id)
+        ).all()
+        assert [r.persistent_item_id for r in partial_rows] == ["dosa_1"]
+
+        published_menu = svc.publish_revision(
+            restaurant_id=rest.id,
+            menu_id=menu.id,
+            revision_id=reviewed_rev.id,
+            actor=owner_email,
+        )
+        session.commit()
+        assert published_menu.current_published_revision_id == reviewed_rev.id
+
+        rebuilt_rows = session.scalars(
+            select(MenuItemIndex).where(MenuItemIndex.revision_id == reviewed_rev.id)
+        ).all()
+        assert {r.persistent_item_id for r in rebuilt_rows} == {"dosa_1", "idli_1", "vada_1"}
+
+        # Rebuilding the same revision again must remain idempotent with zero IntegrityError
+        svc.item_index.rebuild_for_revision(
+            restaurant_id=rest.id,
+            menu_id=menu.id,
+            revision_id=reviewed_rev.id,
+            menu_snapshot=RestaurantMenu.model_validate(reviewed_rev.snapshot),
+        )
+        session.commit()
+        rebuilt_again = session.scalars(
+            select(MenuItemIndex).where(MenuItemIndex.revision_id == reviewed_rev.id)
+        ).all()
+        assert {r.persistent_item_id for r in rebuilt_again} == {"dosa_1", "idli_1", "vada_1"}
     finally:
         session.close()
         engine.dispose()
