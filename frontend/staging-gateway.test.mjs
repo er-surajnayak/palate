@@ -23,7 +23,8 @@ test('gateway injects proxy token, strips cookies, forwards Bearer/session heade
   const request = new Request('https://web.example/api/v1/public/restaurants/test/conversations/messages/stream', {
     method: 'POST', body: '{}', headers: {
       Cookie: 'session=ignored', Origin: 'https://web.example', Authorization: 'Bearer fixture',
-      'X-Palate-Session-Token': 'fixture', 'X-Palate-Staging-Proxy-Token': 'forged',
+      'X-Palate-Session-Token': 'fixture', 'X-Palate-Order-Session': 'order-fixture',
+      'X-Palate-Staging-Proxy-Token': 'forged',
     },
   });
   const response = await handleStaging(request, env, application, async (url, init) => {
@@ -31,6 +32,7 @@ test('gateway injects proxy token, strips cookies, forwards Bearer/session heade
     assert.equal(init.redirect, 'manual');
     assert.equal(init.headers.get('authorization'), 'Bearer fixture');
     assert.equal(init.headers.get('x-palate-session-token'), 'fixture');
+    assert.equal(init.headers.get('x-palate-order-session'), 'order-fixture');
     assert.equal(init.headers.get('cookie'), null);
     assert.equal(init.headers.get('x-palate-staging-proxy-token'), env.PALATE_STAGING_PROXY_TOKEN);
     return new Response('event: done\ndata: {}\n\n', { headers: { 'Content-Type': 'text/event-stream' } });

@@ -1,9 +1,9 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import dynamic from 'next/dynamic';
-import { usePathname } from 'next/navigation';
-import { AuthProvider } from '@/context/AuthContext';
+import { usePathname, useRouter } from 'next/navigation';
+import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { ToastProvider } from '@/context/ToastContext';
 import { isNonCarbonRoute } from '@/lib/navigation-boundary';
 
@@ -13,19 +13,35 @@ const DashboardShell = dynamic(() => import('@/components/DashboardShell'), {
   ssr: false,
 });
 
-// D3/D4: restaurant selection (13/14/22), onboarding (15/16/23/24), and
-// manager overview (/dashboard, 17–21/25–29) are Modern Gastronomy screens
-// that bypass the Carbon AppShell and PortalProviders' Carbon stylesheet
-// (whose unlayered reset overrides Tailwind utilities, as on /login).
-// /dashboard matches exactly so sub-routes (menu, tables, analytics, etc.)
-// keep using the Carbon DashboardShell unchanged.
+function ChefRouteGuard({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const { ready, user, isChef } = useAuth();
+
+  useEffect(() => {
+    if (ready && user && isChef) {
+      router.replace('/chef');
+    }
+  }, [ready, user, isChef, router]);
+
+  if (ready && user && isChef) {
+    return null;
+  }
+  return <>{children}</>;
+}
+
+// D3/D4/D5/D6/D7 + Orders/Staff: Modern Gastronomy screens that bypass the
+// Carbon AppShell and PortalProviders' Carbon stylesheet (whose unlayered reset
+// overrides Tailwind utilities). Any remaining legacy Carbon sub-routes keep
+// using DashboardShell unchanged.
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   if (isNonCarbonRoute(pathname)) {
     return (
       <ToastProvider>
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider>
+          <ChefRouteGuard>{children}</ChefRouteGuard>
+        </AuthProvider>
       </ToastProvider>
     );
   }

@@ -40,10 +40,50 @@ test('guest menu, filters, sheet and shortlist at 390 and 768', async ({ page })
   await page.getByRole('button', { name: /Paneer Tikka/ }).click();
   await expect(page.getByRole('dialog', { name: 'Paneer Tikka' })).toBeVisible();
   await page.screenshot({ path: path.join(screenshots, 'dish-390.png'), fullPage: true });
+  await page.route('**/api/v1/public/restaurants/d8-fixture/orders', async (route) => {
+    if (route.request().method() === 'POST') {
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        headers: { 'X-Palate-Order-Session': 'd8-order-session-token' },
+        body: JSON.stringify({
+          id: 'ord-d8-1',
+          restaurant_id: 'r1',
+          order_number: 'ORD-0001',
+          table_number: 'Table 7',
+          status: 'placed',
+          is_active: true,
+          version: 1,
+          currency: 'INR',
+          total_minor: 22000,
+          created_at: '2026-12-28T10:00:00Z',
+          updated_at: '2026-12-28T10:00:00Z',
+          items: [
+            {
+              id: 'oi-1',
+              item_id: 'paneer',
+              item_name: 'Paneer Tikka',
+              quantity: 1,
+              unit_price_minor: 22000,
+              line_total_minor: 22000,
+              addon_labels: [],
+              combo_labels: [],
+              status: 'pending',
+              created_at: '2026-12-28T10:00:00Z',
+              updated_at: '2026-12-28T10:00:00Z',
+            },
+          ],
+        }),
+      });
+      return;
+    }
+    await route.continue();
+  });
   await page.getByRole('button', { name: /Add to Shortlist/ }).click();
   await page.getByRole('button', { name: /Shortlist · 1 item/ }).click();
-  await expect(page.getByText('Estimated total')).toBeVisible();
-  await page.getByRole('button', { name: 'Show to server', exact: true }).click();
-  await expect(page.getByText(/Ordering is coming soon/)).toBeVisible();
+  await expect(page.getByText('Estimated subtotal')).toBeVisible();
+  await expect(page.getByText(/no online payment is taken here/i)).toBeVisible();
+  await page.getByRole('button', { name: 'Place Order', exact: true }).click();
+  await expect(page.getByText(/Order Sent to Kitchen · ORD-0001/)).toBeVisible();
   await page.screenshot({ path: path.join(screenshots, 'shortlist-390.png'), fullPage: true });
 });

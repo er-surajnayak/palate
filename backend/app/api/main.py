@@ -24,6 +24,7 @@ from backend.app.api.routers import (
     conversations,
     ingestion,
     menus,
+    orders,
     public,
     qr,
     restaurants,
@@ -33,9 +34,11 @@ from backend.app.api.routers import (
 from backend.app.api.schemas import ErrorResponse, HealthResponse
 from backend.app.auth.dev_auth import DevAuthManager
 from backend.app.auth.jwt_verifier import SupabaseJWKSValidator, TokenVerifier
+from backend.app.auth.password_auth import ChefAuthManager, CompositeTokenVerifier
 from backend.app.auth.supabase_auth_client import AuthProviderClient, SupabaseAuthClient
 from backend.app.core.config import Settings, get_settings
 from backend.app.db.session import create_db_engine, create_session_factory
+from backend.app.services.orders import OrderEventBroker
 from backend.app.services.persistence import ConcurrencyConflictError
 from backend.app.storage import LocalObjectStorage, ObjectStorage, StorageSecurityError, SupabaseObjectStorage
 
@@ -93,21 +96,36 @@ def create_app(
     app.state.chat_rate_limiter = SlidingWindowRateLimiter(
         max_requests=cfg.palate_rate_limit_chat_per_min, window_seconds=60
     )
+    app.state.order_broker = OrderEventBroker()
     app.state.intelligence_provider = intelligence_provider
 
     app.state.dev_auth_manager = None
+    primary_verifier: TokenVerifier | None = None
     if token_verifier is not None:
-        app.state.token_verifier = token_verifier
+        primary_verifier = token_verifier
     elif cfg.palate_env == "local" and cfg.palate_enable_dev_auth:
         dev_mgr = DevAuthManager()
         app.state.dev_auth_manager = dev_mgr
-        app.state.token_verifier = dev_mgr
+        primary_verifier = dev_mgr
     elif cfg.supabase_url:
-        app.state.token_verifier = SupabaseJWKSValidator(
+        primary_verifier = SupabaseJWKSValidator(
             supabase_url=cfg.supabase_url, audience=cfg.supabase_jwt_audience
         )
+
+    chef_jwt_secret = (cfg.palate_chef_jwt_secret or "").strip()
+    if len(chef_jwt_secret) >= 32:
+        chef_mgr = ChefAuthManager(secret=chef_jwt_secret)
+        app.state.chef_auth_manager = chef_mgr
+        app.state.token_verifier = CompositeTokenVerifier(
+            primary=primary_verifier,
+            chef_verifier=chef_mgr,
+        )
+    elif app.state.dev_auth_manager is not None:
+        app.state.chef_auth_manager = app.state.dev_auth_manager
+        app.state.token_verifier = primary_verifier
     else:
-        app.state.token_verifier = None
+        app.state.chef_auth_manager = None
+        app.state.token_verifier = primary_verifier
 
     if auth_client is not None:
         app.state.auth_client = auth_client
@@ -143,7 +161,9 @@ def create_app(
             "Idempotency-Key",
             "X-Request-ID",
             "X-Palate-Session-Token",
+            "X-Palate-Order-Session",
         ],
+        expose_headers=["X-Palate-Order-Session"],
     )
 
     @app.middleware("http")
@@ -300,6 +320,7 @@ def create_app(
     app.include_router(ingestion.router, prefix=api_v1_prefix)
     app.include_router(changesets.router, prefix=api_v1_prefix)
     app.include_router(public.router, prefix=api_v1_prefix)
+    app.include_router(orders.router, prefix=api_v1_prefix)
     app.include_router(conversations.router, prefix=api_v1_prefix)
 
     return app

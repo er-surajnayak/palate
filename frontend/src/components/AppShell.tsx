@@ -45,6 +45,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const {
     ready,
     user,
+    isChef,
     authMode,
     restaurants,
     activeRestaurant,
@@ -60,12 +61,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [isSideNavExpanded, setIsSideNavExpanded] = useState(true);
 
   useEffect(() => {
-    if (ready && !user) {
+    if (!ready) return;
+    if (!user) {
       hardNavigate('/login', { replace: true });
+    } else if (isChef) {
+      hardNavigate('/chef', { replace: true });
     }
-  }, [ready, user]);
+  }, [ready, user, isChef]);
 
-  if (!ready || !user) {
+  if (!ready || !user || isChef) {
     return (
       <div style={{ padding: '4rem 2rem' }}>
         <SkeletonText paragraph lineCount={4} />

@@ -13,6 +13,9 @@ from sqlalchemy.orm import Session
 
 from backend.app.api.schemas import (
     DailyAnalyticsPoint,
+    KitchenManagerCreateRequest,
+    KitchenManagerResetPasswordRequest,
+    KitchenManagerResponse,
     MembershipResponse,
     RestaurantAnalyticsSummaryResponse,
     RestaurantCreateRequest,
@@ -24,11 +27,13 @@ from backend.app.auth.dependencies import (
     AuthenticatedUser,
     RestaurantAccessContext,
     RestaurantRole,
-    get_current_user,
     get_db_session,
+    require_non_chef_user,
     require_restaurant_role,
 )
+from backend.app.auth.password_auth import hash_password
 from backend.app.db.models import (
+    AuditLog,
     Menu,
     MenuItemIndex,
     QrVisitEvent,
@@ -156,7 +161,7 @@ def _build_restaurant_responses(
 @router.post("", response_model=RestaurantResponse, status_code=status.HTTP_201_CREATED)
 def create_restaurant(
     body: RestaurantCreateRequest,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(require_non_chef_user),
     session: Session = Depends(get_db_session),
 ):
     svc = MenuLifecycleService(session)
@@ -197,7 +202,7 @@ def create_restaurant(
 
 @router.get("", response_model=list[RestaurantResponse])
 def list_my_restaurants(
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(require_non_chef_user),
     session: Session = Depends(get_db_session),
 ):
     stmt = (
@@ -468,3 +473,247 @@ def list_memberships(
         )
         for m, email in rows
     ]
+
+
+# --- Restaurant-scoped Kitchen Manager management (Manager/Owner only) ---
+
+
+@router.get("/{restaurant_id}/kitchen-managers", response_model=list[KitchenManagerResponse])
+def list_kitchen_managers(
+    restaurant_id: uuid.UUID,
+    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    session: Session = Depends(get_db_session),
+):
+    stmt = (
+        select(RestaurantMembership, UserProfile)
+        .join(UserProfile, UserProfile.id == RestaurantMembership.user_id)
+        .where(
+            RestaurantMembership.restaurant_id == access.restaurant_id,
+            RestaurantMembership.role == RestaurantRole.CHEF.value,
+        )
+        .order_by(RestaurantMembership.created_at.asc())
+    )
+    rows = session.execute(stmt).all()
+    return [
+        KitchenManagerResponse(
+            user_id=profile.id,
+            restaurant_id=m.restaurant_id,
+            email=profile.email,
+            full_name=profile.full_name,
+            is_active=profile.is_active,
+            role=m.role,
+            created_at=m.created_at,
+            updated_at=profile.updated_at,
+        )
+        for m, profile in rows
+    ]
+
+
+@router.post(
+    "/{restaurant_id}/kitchen-managers",
+    response_model=KitchenManagerResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_kitchen_manager(
+    restaurant_id: uuid.UUID,
+    body: KitchenManagerCreateRequest,
+    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    session: Session = Depends(get_db_session),
+):
+    norm_email = body.email.strip().lower()
+    if "@" not in norm_email or "." not in norm_email.split("@", 1)[-1]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Enter a valid email address for the Kitchen Manager.",
+        )
+    clean_name = body.full_name.strip()
+    if len(clean_name) < 2:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Full name must be at least 2 characters.",
+        )
+
+    existing_profile = session.scalar(select(UserProfile).where(UserProfile.email == norm_email))
+    if existing_profile is not None:
+        if existing_profile.account_role != "chef":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This email is already used by an owner, manager, or staff account.",
+            )
+        existing_memberships = list(
+            session.scalars(
+                select(RestaurantMembership).where(
+                    RestaurantMembership.user_id == existing_profile.id
+                )
+            ).all()
+        )
+        if any(m.restaurant_id == access.restaurant_id for m in existing_memberships):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This Kitchen Manager is already added to this restaurant. Use reset password instead.",
+            )
+        if existing_memberships:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This email is already assigned to another restaurant. Use a dedicated email for this restaurant.",
+            )
+        existing_profile.full_name = clean_name
+        existing_profile.password_hash = hash_password(body.password)
+        existing_profile.is_active = True
+        profile = existing_profile
+        session.flush()
+    else:
+        profile = UserProfile(
+            id=uuid.uuid4(),
+            email=norm_email,
+            full_name=clean_name,
+            password_hash=hash_password(body.password),
+            account_role="chef",
+            is_active=True,
+        )
+        session.add(profile)
+        session.flush()
+
+    membership = RestaurantMembership(
+        restaurant_id=access.restaurant_id,
+        user_id=profile.id,
+        role=RestaurantRole.CHEF.value,
+    )
+    session.add(membership)
+    session.add(
+        AuditLog(
+            restaurant_id=access.restaurant_id,
+            action="kitchen_manager_added",
+            actor=access.user.email,
+            details={"user_id": str(profile.id), "email": profile.email},
+        )
+    )
+    session.flush()
+    return KitchenManagerResponse(
+        user_id=profile.id,
+        restaurant_id=membership.restaurant_id,
+        email=profile.email,
+        full_name=profile.full_name,
+        is_active=profile.is_active,
+        role=membership.role,
+        created_at=membership.created_at,
+        updated_at=profile.updated_at,
+    )
+
+
+@router.post(
+    "/{restaurant_id}/kitchen-managers/{user_id}/reset-password",
+    response_model=KitchenManagerResponse,
+)
+def reset_kitchen_manager_password(
+    restaurant_id: uuid.UUID,
+    user_id: uuid.UUID,
+    body: KitchenManagerResetPasswordRequest,
+    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    session: Session = Depends(get_db_session),
+):
+    row = session.execute(
+        select(RestaurantMembership, UserProfile)
+        .join(UserProfile, UserProfile.id == RestaurantMembership.user_id)
+        .where(
+            RestaurantMembership.restaurant_id == access.restaurant_id,
+            RestaurantMembership.user_id == user_id,
+            RestaurantMembership.role == RestaurantRole.CHEF.value,
+            UserProfile.account_role == "chef",
+        )
+    ).first()
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Kitchen Manager not found for this restaurant.",
+        )
+    membership, profile = row
+
+    other_count = int(
+        session.scalar(
+            select(func.count(RestaurantMembership.id)).where(
+                RestaurantMembership.user_id == profile.id,
+                RestaurantMembership.restaurant_id != access.restaurant_id,
+            )
+        )
+        or 0
+    )
+    if other_count > 0:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot reset password for a multi-restaurant Kitchen Manager account.",
+        )
+
+    profile.password_hash = hash_password(body.password)
+    profile.is_active = True
+    session.add(
+        AuditLog(
+            restaurant_id=access.restaurant_id,
+            action="kitchen_manager_password_reset",
+            actor=access.user.email,
+            details={"user_id": str(profile.id), "email": profile.email},
+        )
+    )
+    session.flush()
+    return KitchenManagerResponse(
+        user_id=profile.id,
+        restaurant_id=membership.restaurant_id,
+        email=profile.email,
+        full_name=profile.full_name,
+        is_active=profile.is_active,
+        role=membership.role,
+        created_at=membership.created_at,
+        updated_at=profile.updated_at,
+    )
+
+
+@router.delete("/{restaurant_id}/kitchen-managers/{user_id}")
+def revoke_kitchen_manager(
+    restaurant_id: uuid.UUID,
+    user_id: uuid.UUID,
+    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    session: Session = Depends(get_db_session),
+):
+    row = session.execute(
+        select(RestaurantMembership, UserProfile)
+        .join(UserProfile, UserProfile.id == RestaurantMembership.user_id)
+        .where(
+            RestaurantMembership.restaurant_id == access.restaurant_id,
+            RestaurantMembership.user_id == user_id,
+            RestaurantMembership.role == RestaurantRole.CHEF.value,
+        )
+    ).first()
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Kitchen Manager not found for this restaurant.",
+        )
+    membership, profile = row
+    session.delete(membership)
+    session.flush()
+
+    remaining = int(
+        session.scalar(
+            select(func.count(RestaurantMembership.id)).where(
+                RestaurantMembership.user_id == profile.id
+            )
+        )
+        or 0
+    )
+    if remaining == 0 and profile.account_role == "chef":
+        profile.is_active = False
+
+    session.add(
+        AuditLog(
+            restaurant_id=access.restaurant_id,
+            action="kitchen_manager_revoked",
+            actor=access.user.email,
+            details={"user_id": str(profile.id), "email": profile.email},
+        )
+    )
+    session.flush()
+    return {
+        "status": "revoked",
+        "user_id": str(profile.id),
+        "restaurant_id": str(access.restaurant_id),
+    }

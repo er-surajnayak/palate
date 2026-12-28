@@ -22,7 +22,10 @@ const serwist = new Serwist({
         request.headers.has('authorization') ||
         url.pathname.startsWith('/api/v1/auth') ||
         url.pathname.startsWith('/api/v1/restaurants') ||
+        url.pathname.startsWith('/api/v1/chef') ||
         url.pathname.includes('/conversations') ||
+        url.pathname.includes('/orders') ||
+        url.pathname.startsWith('/chef') ||
         url.pathname.startsWith('/dashboard') ||
         url.pathname.startsWith('/login'),
       handler: new NetworkOnly(),

@@ -26,6 +26,14 @@ test.beforeEach(async ({ page }) => {
     else if (pathname === '/api/v1/restaurants' && method === 'GET') body = [current];
     else if (pathname === '/api/v1/restaurants/d6-restaurant/menus') body = [];
     else if (pathname === '/api/v1/restaurants/d6-restaurant/tables') body = [];
+    else if (pathname === '/api/v1/restaurants/d6-restaurant/orders/stream') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/event-stream',
+        body: 'event: snapshot\ndata: {"orders":[]}\n\n',
+      });
+      return;
+    } else if (pathname === '/api/v1/restaurants/d6-restaurant/orders') body = [];
     else if (pathname.endsWith('/analytics/summary')) body = {
       restaurant_id: current.id, window_days: Number(url.searchParams.get('days')),
       total_qr_visits: 0, total_menu_views: 0, unique_sessions: 0, active_tables_count: 0,

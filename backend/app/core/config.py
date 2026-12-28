@@ -17,6 +17,7 @@ class Settings(BaseSettings):
 
     palate_env: str = Field(default="local", alias="PALATE_ENV")
     palate_enable_dev_auth: bool = Field(default=False, alias="PALATE_ENABLE_DEV_AUTH")
+    palate_chef_jwt_secret: str = Field(default="", alias="PALATE_CHEF_JWT_SECRET")
 
     gemini_api_key: str = Field(default="", alias="GEMINI_API_KEY")
     groq_api_key: str = Field(default="", alias="GROQ_API_KEY")

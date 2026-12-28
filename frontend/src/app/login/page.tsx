@@ -144,6 +144,7 @@ function LoginPageInner() {
     authMode,
     accessToken,
     user,
+    isChef,
     ready,
     authError,
     clearAuthError,
@@ -182,9 +183,9 @@ function LoginPageInner() {
   // whose hash tokens AuthProvider consumes): go to the workspace.
   useEffect(() => {
     if (ready && accessToken && user) {
-      router.replace('/dashboard');
+      router.replace(isChef ? '/chef' : '/dashboard');
     }
-  }, [ready, accessToken, user, router]);
+  }, [ready, accessToken, user, isChef, router]);
 
 
   const switchTab = (next: Tab) => {
@@ -542,6 +543,13 @@ function LoginPageInner() {
             </form>
           )}
           <p className="mt-10 text-center text-xs text-text-muted">
+            Kitchen Manager?{' '}
+            <Link href="/chef/login" className="font-semibold text-paprika hover:text-paprika-dark">
+              Kitchen Manager sign in
+            </Link>
+            <span className="mx-2 text-border" aria-hidden>
+              ·
+            </span>
             <Link href="/privacy" className="font-medium hover:text-paprika">
               Privacy Policy
             </Link>
