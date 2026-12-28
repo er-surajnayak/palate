@@ -574,6 +574,7 @@ def test_postgres_integration_km_crud_tenant_isolation_and_order_lifecycle():
         staff_id = uuid.uuid4()
         staff_email = f"staff-a-{uuid.uuid4().hex[:6]}@example.test"
         session.add(UserProfile(id=staff_id, email=staff_email, full_name="Staff A", account_role="standard"))
+        session.flush()
         session.add(RestaurantMembership(restaurant_id=rest_a.id, user_id=staff_id, role="staff"))
         session.commit()
 
