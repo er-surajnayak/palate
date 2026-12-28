@@ -1073,3 +1073,24 @@ No commit, push or cloud deployment was made.
 ## 2026-12-26 — Hotfix: AI Studio chat bubbles empty (branch fix/studio-message-text)
 - Root cause: backend studio messages are `{role, text, created_at}` (`backend/app/api/routers/studio.py`), but `frontend/src/app/dashboard/studio/page.tsx` rendered `m.content`, so live bubbles were empty. The mocked E2E fixture used the same wrong `content` shape, masking it.
 - Fix: render `m.text` (fallback `m.content`); E2E fixture corrected to real `{role, text}` shape + assertions that user/assistant bubble text is visible. Verified `pending_proposal.summary`/`proposal_id` already match backend `StudioProposal`.
+
+## 2026-12-28 — Split PR #18 (Slice A): Audio / voice dictation recovery (branch `feat/audio-voice-dictation`)
+- Re-applied audio/STT recovery from `person4` commit `156f593` cleanly onto current `main` (`c8f9170`) with zero `@carbon/*` imports and zero PR C (`require_non_chef_user` / `account_role`) coupling.
+- **Backend (`backend/app/core/config.py`, `backend/app/services/speech/`, `backend/app/api/routers/audio.py`):**
+  - Added `groq_whisper_model` setting (`GROQ_WHISPER_MODEL`), **keeping default `whisper-large-v3-turbo`** (switch to `whisper-large-v3` NOT shipped; flagged for separate approval based on `156f593` benchmark notes where `turbo` misrecognized Indian dish names).
+  - Added `backend/app/services/speech/normalizer.py` with context-gated Indian menu corrections (`those of` -> `dosa for` between verb and amount, `<modifier/qty> doses` -> `dosas`, `idly`/`idlies`/`idlys`, `panir`/`paner`, `biriyani`/`briyani`) and explicit INR-only `₹` normalization (leaves `Rp.`, bare numbers, and unrelated speech untouched).
+  - Upgraded `GroqWhisperProvider` with `is_silent_wav()` short-circuit, `temperature="0"`, `verbose_json` degenerate/no-speech/repetition segment filtering, `_is_prompt_echo()` guard, and typed exceptions (`SpeechProviderTimeoutError`, `SpeechProviderRateLimitError`, `SpeechAudioDecodeError`).
+  - Updated `POST /api/v1/audio/transcribe`: MIME allowlist, bounded 5 MB read, `asyncio.to_thread(...)`, noun-only Indian menu vocab hint for `en`/`auto` only (omitted for `hi`/`kn`), structured `504`/`429`/`400`/`503` mapping, transcript normalization. Auth remains `get_current_user`.
+  - No OpenAPI response/request schema changes (`TranscriptionResponse` unchanged).
+- **Frontend (`frontend/src/components/menu/useAudioInputDevices.ts`, `frontend/src/components/menu/VoiceDictationSheet.tsx`):**
+  - Left legacy Carbon `frontend/src/components/VoiceDictationButton.tsx` untouched.
+  - Integrated audio pipeline recovery into D7's zero-Carbon Modern Gastronomy `VoiceDictationSheet`: default language `en` (`English`, `हिन्दी`, `ಕನ್ನಡ`, `Auto`), persisted hardware mic selector filtering Chromium pseudo-devices, `{ echoCancellation: false, noiseSuppression: true, autoGainControl: true }`, fallback on `OverconstrainedError`/`NotFoundError`, muted-track unmute wait (1.2s) + Bluetooth HFP warmup (350ms), `AudioContext` + `AnalyserNode` 0-gain sink live waveform and float-RMS silence gate (`0.0015`), mid-recording disconnect guard, `requestData()` + 200ms drain, 60s auto-stop timer, 30s `AbortController` timeout, `Cancel recording` (zero upload) vs `Stop & review`, and inline error alerts with `Retry dictation` + manual transcript fallback.
+  - Preserved all D7 voice features (`Say more` duplicate-parse guard, parsed preview Accept/Edit/Reject/Remove/Discard, partial apply via `/operations` + rejecting superseded proposal).
+- **Dropped vs `person4`:** `whisper-large-v3` default model switch (not approved), Carbon `VoiceDictationButton.tsx` changes, 3 `docs/testing/AUDIO_*.md` reports, and PR C `require_non_chef_user`/`account_role`.
+- **Tests & screenshots:**
+  - `.\.venv\Scripts\pytest.exe -v tests/test_audio_stt.py` — **28 passed, 1 warning**.
+  - `frontend`: `npm run build` (**21/21 routes**), `npx tsc --noEmit`, `npx eslint src tests` — all passed; zero `@carbon` imports in diff.
+  - Playwright `tests/audio-dictation.spec.ts` (mocked real backend shapes) — **2/2 passed** (bubble `{role, text}` + proposal, mic select, `Stop & review`, `Say more` guard, partial apply to `/operations`, cancellation, and `denied`/`not_found`/`empty`/`disconnect`/`504` recovery).
+  - Visually inspected screenshots (`frontend/test-results/branch-a-screenshots/`): `studio-voice-capture-1440.png`, `studio-voice-capture-390.png`, `studio-voice-preview-1440.png`, `studio-voice-preview-390.png` (zero overflow, Modern Gastronomy tokens).
+- **Limitations / unverified:** Live Groq Whisper accuracy against real human Indian-English accents and physical Bluetooth HFP hardware was not exercised in this headless test run. Browser `serviceWorkers: 'block'` emitted a benign Serwist `waiting` console pageerror in Playwright.
+- **Status:** Committed locally on `feat/audio-voice-dictation`; awaiting user approval before push/PR.
