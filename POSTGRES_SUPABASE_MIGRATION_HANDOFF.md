@@ -13,10 +13,10 @@
 0009_order_session_auth              (merged on origin/main d188f7a)
   └─ 0010_billing_and_payments       (new tables: restaurant_billing_configs, bills, payment_records, refund_records)
        └─ 0011_billing_receipts_and_splits (altered tables: restaurant_billing_configs, bills)
-            └─ 0012_analytics_ai_telemetry_and_bi (head; new tables: ai_interaction_events, dish_cost_profiles, scheduled_report_configs, scheduled_report_runs + 3 indexes)
+            └─ 0012_analytics_ai_bi (head; file `0012_analytics_ai_telemetry_and_bi.py`; new tables: ai_interaction_events, dish_cost_profiles, scheduled_report_configs, scheduled_report_runs + 3 indexes)
 ```
 
-Verified locally: `alembic heads` → `0012_analytics_ai_telemetry_and_bi (head)`.
+Verified locally: `alembic heads` → `0012_analytics_ai_bi (head)` (20 chars; shortened from 34 chars to fit PostgreSQL `alembic_version.version_num VARCHAR(32)`).
 
 ### Commands to Review & Run (Integration Developer Only)
 
@@ -169,7 +169,7 @@ Added columns:
 
 ---
 
-## 5. Migration `0012_analytics_ai_telemetry_and_bi` (Parent: `0011_billing_receipts_and_splits`)
+## 5. Migration `0012_analytics_ai_bi` (Parent: `0011_billing_receipts_and_splits`, file `0012_analytics_ai_telemetry_and_bi.py`)
 
 ### 5.1 `ai_interaction_events` (New Table)
 **Purpose:** Privacy-conscious, append-only Ask Palate telemetry (scrubbed queries, tokens, latency, real costs, verified order conversions).

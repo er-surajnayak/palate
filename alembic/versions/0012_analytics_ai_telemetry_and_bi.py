@@ -6,7 +6,7 @@ from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
-revision = "0012_analytics_ai_telemetry_and_bi"
+revision = "0012_analytics_ai_bi"
 down_revision = "0011_billing_receipts_and_splits"
 branch_labels = None
 depends_on = None
