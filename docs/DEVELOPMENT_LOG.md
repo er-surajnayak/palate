@@ -1113,3 +1113,41 @@ No commit, push or cloud deployment was made.
   - Playwright `tests/menu-review-publish-consistency.spec.ts` (mocked real backend shapes) — **1/1 passed**.
   - Visually inspected screenshots (`frontend/test-results/branch-b-screenshots/`): `review-1440.png`, `review-390.png`, `revisions-1440.png`, `revisions-390.png` (zero horizontal overflow, Modern Gastronomy tokens).
 - **Status:** PR #20 open on `feat/menu-import-review-publish-consistency` (fix commit pushed after verification feedback); **do not merge — Tara verifies, Suraj approves gate, Tara merges.**
+
+## 2026-12-28 — Split PR #18 (Slice C): Orders + Kitchen Manager + Live Guest Ordering (branch `feat/orders-kitchen-manager`)
+- Re-applied and hardened Orders + Kitchen Display + live Guest Ordering from `person4` reference commits `ca406c9` and `fdfa749` cleanly onto `origin/main` (`fdcd433`), preserving all D2–D8 Modern Gastronomy redesigns, zero `@carbon/*` imports in any added/modified file, and keeping internal role/route names `chef` / `/chef` while using user-facing **"Kitchen Manager"** copy.
+- **Credential & scoping blockers fixed:**
+  1. `scripts/seed_chef_user.py`: removed all hardcoded defaults; fails closed unless `PALATE_CHEF_EMAIL`, `PALATE_CHEF_PASSWORD` (>= 8 chars), and explicit `PALATE_CHEF_RESTAURANT_ID` or `PALATE_CHEF_RESTAURANT_SLUG` are provided. Never prints secret values.
+  2. `backend/app/auth/password_auth.py`: added `ChefAuthManager` (HS256 JWT issuer/verifier requiring `PALATE_CHEF_JWT_SECRET` >= 32 chars) and `CompositeTokenVerifier` (strict issuer routing); killed all-active-restaurants default in `provision_chef_account()` (requires explicit single `restaurant_id`, rejects non-chef email collisions and cross-restaurant reuse).
+  3. **Credential audit:** No `HOSTED_DATABASE_URL` or `PALATE_CHEF_*` keys are present in this checkout's `.env`. Unable to verify from this checkout whether `person4`'s old defaults were ever seeded on hosted Supabase — external check/rotation required if `scripts/seed_chef_user.py` was ever run against hosted DB.
+- **Backend & OpenAPI:**
+  - Migrations `0007_chef_auth_and_orders.py`, `0008_running_table_orders.py`, `0009_order_session_auth.py` + `alembic/env.py` (`disable_existing_loggers=False`) + `Order`/`OrderItem`/`OrderSubmission` models and `UserProfile.{password_hash,account_role}`. **Hosted migrations were NOT run.**
+  - Added `PALATE_CHEF_JWT_SECRET` to `backend/app/core/config.py`, `.env.example`, and `render.yaml` (`sync: false`).
+  - Added restaurant-scoped Kitchen Manager Staff API in `backend/app/api/routers/restaurants.py`: `GET/POST /api/v1/restaurants/{id}/kitchen-managers`, `POST .../reset-password`, `DELETE .../{user_id}` (`Manager`/`Owner` only, 403 cross-tenant/staff, 409 owner or other-restaurant KM email reuse, immediate `is_active=False` on last membership revoke).
+  - Hardened `backend/app/services/orders/service.py`: checked structural selection errors (`missing_required_variant`, `invalid_`, `unavailable_`, `duplicate_`, `addon_below_min`, `addon_above_max`, `combo_below_min`, `combo_above_max`) before price fallback; fixed `person4` bug where `_resolve_labels()` accessed `opt.name`/`o.name` instead of `original_name`.
+  - Updated `backend/app/auth/dependencies.py`, `backend/app/api/routers/auth.py` (`POST /api/v1/auth/chef-login`, blocked `chef` from `/dev-login`), `backend/app/api/schemas.py`, `backend/app/api/main.py` (CORS `X-Palate-Order-Session` exposed, `OrderEventBroker`, `CompositeTokenVerifier`).
+  - Regenerated `frontend/openapi.json` and `frontend/src/lib/api-types.ts`.
+- **Frontend (zero `@carbon/*`, Modern Gastronomy):**
+  - Rebuilt `/chef/layout.tsx` (zero `PortalProviders`) and `/chef/login/page.tsx` (Porcelain/Espresso/Paprika/Oat/Herb, Fraunces/Manrope, Lucide icons, zero Marigold).
+  - Ported KDS (`/chef/page.tsx`, `KitchenOrderCard.tsx`, `RejectOrderModal.tsx`, `kitchen.css`) with `KITCHEN MANAGER` badge and single-restaurant name pill.
+  - Registered `/chef`, `/chef/login`, `/dashboard/orders`, and `/dashboard/staff` in `frontend/src/lib/navigation-boundary.ts`; added `ChefRouteGuard` in `dashboard/layout.tsx` + checks in `ManagerShell.tsx`/`AppShell.tsx`; moved `Live orders` and `Staff` to active nav in `ManagerShell.tsx` (only `Billing` remains `Soon`).
+  - Built `/dashboard/staff/page.tsx` (Add kitchen manager modal with crypto-generated temp password, one-time credentials handoff card, reset password, revoke access, workspace members list) and `/dashboard/orders/page.tsx` (reusing `CurrentOrdersPanel.tsx`, also mounted on `/dashboard`). Added Staff link in `/dashboard/settings/page.tsx`.
+  - Enabled live guest ordering in `ShortlistSheet.tsx` and `/m/[slug]/page.tsx` (removed `"Show to server"` / `"ordering coming soon"`, added honest server-side pricing & no-payment copy, table input lock for verified QR/active orders, `sessionStorage` `X-Palate-Order-Session`, Active Order status card, Close Order, immediate TanStack Query cache seeding, and prevented `"Table Table 7"` duplication).
+  - Updated `frontend/src/app/sw.ts` (`NetworkOnly` for `/chef`, `/api/v1/chef`, `/orders`) and `frontend/staging-gateway.mjs` (forward `x-palate-order-session`).
+- **Dropped / changed vs `person4`:**
+  - Dropped stale doc commit `b1d8485` (`docs/PROJECT_COMPLETE_CONTEXT.md`).
+  - Dropped hardcoded credentials (`seed_chef_user.py` and `chef-kds-e2e.spec.ts`) and all-active-restaurants provisioning default.
+  - Dropped Carbon `/chef/login` and Carbon `PortalProviders` wrapper in `/chef/layout.tsx`.
+  - Added dedicated `ChefAuthManager` + `PALATE_CHEF_JWT_SECRET` for production JWT issuance (instead of relying on `dev_auth_manager` only).
+  - Fixed `opt.original_name` / `o.original_name` bug in `orders/service.py`, structural validation bypass, `Array.isArray` guard in `CurrentOrdersPanel.tsx`, and immediate active-order cache seeding in `m/[slug]/page.tsx`.
+- **Migration plan (`0007`–`0009`):**
+  - CI runs `alembic upgrade head` against ephemeral Postgres 17 automatically.
+  - Render `scripts/start_staging.py` **fails closed** if DB migration heads do not match `alembic.ini` heads — it does NOT auto-migrate on startup.
+  - Hosted Supabase migrations (`make cloud-migrate`) must be coordinated externally BEFORE deploying `main` to Render, AND `PALATE_CHEF_JWT_SECRET` (>= 32 random chars) must be set on Render before Kitchen Manager sign-in works in staging.
+- **Local verification & screenshots:**
+  - `pytest -v tests/test_chef_orders_kds.py tests/test_audio_stt.py tests/test_menu_schema.py tests/test_auth_google_ready.py -k "not postgres_integration"`: **46 passed, 3 deselected**. (DB-backed tests including RLS & full tenant isolation run on CI Postgres 17.)
+  - Zero `@carbon` imports in `git diff origin/main -- frontend/src`.
+  - `frontend`: `node --test staging-gateway.test.mjs` (**2/2 passed**), `npx tsc --noEmit` (pass), `npm run lint` (0 errors, 0 warnings), `npm run build` (**25/25 routes**).
+  - Playwright mocked UI (`d6-analytics-settings`, `d8-guest-design`, `orders-kitchen-manager-ui`): **10/10 passed**. Polished re-run (`orders-kitchen-manager-ui`, `d8-guest-design`): **2/2 passed**.
+  - Visually inspected all 10 screenshots in `frontend/test-results/pr-c-screenshots/` (`kds-390/768/1440`, `km-login-390/1440`, `manager-staff-390/1440`, `guest-order-390`, `guest-active-order-390`, `owner-orders-1440`).
+- **Status:** PR opened on `feat/orders-kitchen-manager`; **do not merge — verification, gate approval, and merge are external.**

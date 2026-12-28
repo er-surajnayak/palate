@@ -64,6 +64,28 @@ class UserProfileResponse(BaseModel):
     email: str
     full_name: str | None = None
     is_active: bool
+    account_role: str = "standard"
+
+
+class KitchenManagerCreateRequest(BaseModel):
+    full_name: str = Field(..., min_length=2, max_length=255)
+    email: str = Field(..., min_length=5, max_length=255)
+    password: str = Field(..., min_length=8, max_length=128)
+
+
+class KitchenManagerResetPasswordRequest(BaseModel):
+    password: str = Field(..., min_length=8, max_length=128)
+
+
+class KitchenManagerResponse(BaseModel):
+    user_id: uuid.UUID
+    restaurant_id: uuid.UUID
+    email: str
+    full_name: str | None = None
+    is_active: bool
+    role: str = "chef"
+    created_at: datetime
+    updated_at: datetime
 
 
 # --- Restaurants ---

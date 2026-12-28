@@ -22,13 +22,15 @@ export async function createRestaurantAndMenu(
   _slug: string,
   menuName = 'Main Menu',
 ) {
-  // D4 shell client-redirects /dashboard (no restaurant → portfolio), which
-  // can abort a racing goto; settle first and retry once on abort.
-  await page.waitForLoadState('networkidle').catch(() => {});
+  // Wait for initial document load and any immediate client redirect
+  // (e.g. /dashboard with no restaurant -> /dashboard/restaurants) without
+  // blocking on persistent SSE streams like /orders/stream.
+  await page.waitForLoadState('domcontentloaded').catch(() => {});
+  await page.waitForTimeout(400);
   try {
     await page.goto('/dashboard/onboarding', { waitUntil: 'domcontentloaded' });
   } catch {
-    await page.waitForLoadState('networkidle').catch(() => {});
+    await page.waitForTimeout(500);
     await page.goto('/dashboard/onboarding', { waitUntil: 'domcontentloaded' });
   }
   await page.locator('#restaurant-name').waitFor({ state: 'visible', timeout: 25_000 });

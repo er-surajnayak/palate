@@ -9,12 +9,12 @@ import {
   CheckCircle2,
   ChevronRight,
   Circle,
-  Clock,
   RefreshCw,
   UtensilsCrossed,
   WifiOff,
   X,
 } from 'lucide-react';
+import { CurrentOrdersPanel } from '@/components/CurrentOrdersPanel';
 import { ManagerShell } from '@/components/ManagerShell';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -476,8 +476,8 @@ function OverviewContent() {
           </ul>
 
           <p className="mt-6 rounded-2xl bg-oat/70 px-4 py-3 text-xs font-medium text-text-muted">
-            No sales or orders yet. Ordering is coming soon — focus on publishing your menu and
-            getting table QR codes ready first.
+            No orders yet. Publish your menu and set up table QR codes so guests can browse and
+            place orders to your Kitchen Display.
           </p>
         </section>
       )}
@@ -588,7 +588,7 @@ function OverviewContent() {
           )}
         </section>
 
-        {/* Right column: Needs attention (hidden if empty) + Ordering coming soon */}
+        {/* Right column: Needs attention (hidden if empty) + Kitchen quick card */}
         <div className="space-y-5">
           {attentionItems.length > 0 && (
             <section
@@ -623,27 +623,41 @@ function OverviewContent() {
             </section>
           )}
 
-          {/* Honest Ordering coming soon placeholder */}
           <section
-            aria-labelledby="ordering-soon-heading"
+            aria-labelledby="kitchen-access-heading"
             className="rounded-3xl border border-border bg-oat/55 p-6"
           >
-            <div className="flex items-center gap-2">
-              <Clock className="h-4 w-4 text-text-muted" aria-hidden />
-              <h2
-                id="ordering-soon-heading"
-                className="font-display text-xl font-medium tracking-tight text-espresso"
-              >
-                Ordering coming soon
-              </h2>
-            </div>
+            <h2
+              id="kitchen-access-heading"
+              className="font-display text-xl font-medium tracking-tight text-espresso"
+            >
+              Kitchen Display
+            </h2>
             <p className="mt-2 text-sm leading-6 text-text-muted">
-              Live orders, kitchen display, and billing are not available yet. Today, guests can
-              scan your table QR codes to explore your published menu.
+              Guest orders go directly to your Kitchen Display. Add or manage scoped Kitchen
+              Manager accounts in Staff.
             </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Link
+                href="/dashboard/orders"
+                className="inline-flex min-h-9 items-center gap-1 rounded-full bg-paprika px-4 text-xs font-semibold text-white transition hover:bg-paprika-dark"
+              >
+                Open Live orders
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+              </Link>
+              <Link
+                href="/dashboard/staff"
+                className="inline-flex min-h-9 items-center rounded-full border border-border bg-surface px-4 text-xs font-semibold text-espresso transition hover:bg-oat"
+              >
+                Manage Staff
+              </Link>
+            </div>
           </section>
         </div>
       </div>
+
+      {/* Live Current Orders synced with Kitchen Display */}
+      <CurrentOrdersPanel restaurantId={activeRestaurant.id} />
 
       {/* Create Menu modal (Modern Gastronomy, zero Carbon) */}
       {menuModalOpen && (

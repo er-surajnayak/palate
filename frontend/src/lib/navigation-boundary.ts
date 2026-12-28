@@ -32,6 +32,8 @@ const NON_CARBON_DASHBOARD_ROUTES = [
   '/dashboard/import',
   '/dashboard/review',
   '/dashboard/revisions',
+  '/dashboard/orders',
+  '/dashboard/staff',
 ];
 
 // Redesigned routes outside the dashboard.
@@ -45,6 +47,7 @@ export function isNonCarbonRoute(pathname: string | null | undefined): boolean {
   if (!pathname) return false;
   const path = stripQueryAndHash(pathname);
   if (path === '/dashboard' || path === '/dashboard/') return true;
+  if (path === '/chef' || path.startsWith('/chef/')) return true;
   if (NON_CARBON_PUBLIC_ROUTES.includes(path)) return true;
   return NON_CARBON_DASHBOARD_ROUTES.some(
     (route) => path === route || path.startsWith(`${route}/`),

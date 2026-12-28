@@ -3,7 +3,7 @@
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useParams, useSearchParams } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   Mic,
@@ -16,7 +16,13 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { apiFetch, type PublicTableResolutionResponse } from '@/lib/api-client';
+import {
+  ApiError,
+  apiFetch,
+  type OwnerOrderResponse,
+  type PublicOrderCreatePayload,
+  type PublicTableResolutionResponse,
+} from '@/lib/api-client';
 import {
   calculateUnitPriceMinor,
   formatMinorUnits,
@@ -177,6 +183,7 @@ function PublicMenuContent({
   tableNumber: string | null;
   tableCode: string | null;
 }) {
+  const queryClient = useQueryClient();
   const menuCacheKey = `palate:menu-cache:${slug}:${requestedMenuId ?? 'default'}`;
 
   const [viewMode, setViewMode] = useState<'menu' | 'ask'>('menu');
@@ -220,12 +227,16 @@ function PublicMenuContent({
   });
 
   const resolvedTable = tableResolutionQuery.data;
+  const cleanTableParam = tableNumber?.trim() || null;
+  const formattedTableParam = cleanTableParam
+    ? /^table\b/i.test(cleanTableParam)
+      ? cleanTableParam
+      : `Table ${cleanTableParam}`
+    : null;
   const effectiveTableLabel =
     resolvedTable?.status === 'active'
-      ? resolvedTable.table_name ?? (tableNumber ? `Table ${tableNumber}` : null)
-      : tableNumber
-        ? `Table ${tableNumber}`
-        : null;
+      ? resolvedTable.table_name ?? formattedTableParam
+      : formattedTableParam;
   const tableNotice =
     tableCode && resolvedTable && resolvedTable.status !== 'active'
       ? resolvedTable.status === 'invalid'
@@ -244,6 +255,68 @@ function PublicMenuContent({
   const [pendingAskPrompt, setPendingAskPrompt] = useState<string | null>(null);
   const [chatNotice, setChatNotice] = useState<string | null>(null);
   const [rawShortlist, setRawShortlist] = useState<ShortlistEntry[] | null>(null);
+
+  const orderTokenKey = `palate:order-session:${slug}`;
+  const [orderSessionToken, setOrderSessionToken] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      return sessionStorage.getItem(orderTokenKey);
+    } catch {
+      return null;
+    }
+  });
+
+  const saveOrderSessionToken = (token: string | null) => {
+    setOrderSessionToken(token);
+    if (typeof window === 'undefined') return;
+    try {
+      if (token) {
+        sessionStorage.setItem(orderTokenKey, token);
+      } else {
+        sessionStorage.removeItem(orderTokenKey);
+      }
+    } catch {
+      // ignore storage quota errors
+    }
+  };
+
+  const verifiedTableCode =
+    tableCode && resolvedTable?.status === 'active' ? tableCode : undefined;
+
+  const activeOrderQuery = useQuery<OwnerOrderResponse | null>({
+    queryKey: ['public-active-order', slug, orderSessionToken ?? 'none'],
+    enabled: Boolean(slug && orderSessionToken),
+    refetchInterval: (q) => (q.state.data?.is_active ? 5000 : false),
+    retry: false,
+    queryFn: async ({ signal }) => {
+      if (!orderSessionToken) return null;
+      const params = new URLSearchParams();
+      if (verifiedTableCode) {
+        params.set('table_code', verifiedTableCode);
+      } else if (effectiveTableLabel) {
+        params.set('table_number', effectiveTableLabel);
+      }
+      const qs = params.toString();
+      try {
+        return await apiFetch<OwnerOrderResponse | null>(
+          `/api/v1/public/restaurants/${slug}/orders/active${qs ? `?${qs}` : ''}`,
+          {
+            skipAuth: true,
+            signal,
+            headers: { 'X-Palate-Order-Session': orderSessionToken },
+          }
+        );
+      } catch (err) {
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          saveOrderSessionToken(null);
+          return null;
+        }
+        throw err;
+      }
+    },
+  });
+
+  const activeOrder = activeOrderQuery.data?.is_active ? activeOrderQuery.data : null;
 
   // Register Serwist service worker in production
   useEffect(() => {
@@ -623,7 +696,21 @@ function PublicMenuContent({
               </p>
             </div>
 
-            <span className="shrink-0 rounded-full bg-[var(--palate-surface-muted)] px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-[var(--palate-ink)]">palate.</span>
+            <div className="flex shrink-0 items-center gap-2">
+              {(shortlistCount > 0 || activeOrder) && (
+                <button
+                  type="button"
+                  onClick={() => setShortlistOpen(true)}
+                  className="hidden items-center gap-1.5 rounded-full bg-[var(--palate-ink)] px-3.5 py-1.5 text-xs font-semibold text-[var(--palate-bg)] transition hover:opacity-90 md:inline-flex"
+                >
+                  <ShoppingBag className="h-3.5 w-3.5 text-[#F2A93B]" aria-hidden />
+                  {shortlistCount > 0
+                    ? `Order · ${shortlistCount}`
+                    : `Active · ${activeOrder!.order_number}`}
+                </button>
+              )}
+              <span className="shrink-0 rounded-full bg-[var(--palate-surface-muted)] px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-[var(--palate-ink)]">palate.</span>
+            </div>
           </div>
 
           {/* Inactive / Archived / Invalid Table QR Notice */}
@@ -902,13 +989,13 @@ function PublicMenuContent({
       {isTablet && <aside className="hidden md:block md:pt-4"><div className="sticky top-28 overflow-hidden rounded-3xl border border-[var(--palate-border)] bg-white"><AskPalateView context={{ restaurantSlug: slug, restaurantName: activeMenu.restaurant.name, menuId: activeMenu.menu_id, currency: activeMenu.currency, tableNumber: effectiveTableLabel }} isOnline={isOnline} addedItemKeys={addedItemKeys} pendingPrompt={pendingAskPrompt} onConsumePendingPrompt={() => setPendingAskPrompt(null)} onBackToMenu={() => setViewMode('menu')} onOpenDish={handleOpenDishFromChat} onAddRecommendation={handleAddRecommendationToShortlist} onAddMeal={handleAddMealToShortlist} onMenuRevisionChanged={() => void menuQuery.refetch()} shortlistCount={shortlistCount} shortlistTotalDisplay={formatMinorUnits(shortlistTotalMinor, activeMenu.currency)} onOpenShortlist={() => setShortlistOpen(true)} /></div></aside>}
       </div>
 
-      {viewMode === 'menu' && <div className={`fixed inset-x-4 z-40 md:hidden ${shortlistCount > 0 ? 'bottom-20' : 'bottom-5'}`}>
+      {viewMode === 'menu' && <div className={`fixed inset-x-4 z-40 md:hidden ${shortlistCount > 0 || activeOrder ? 'bottom-20' : 'bottom-5'}`}>
         <button type="button" onClick={() => setViewMode('ask')} className="flex w-full items-center justify-between rounded-2xl bg-[var(--palate-ink)] px-5 py-4 text-sm font-bold text-white shadow-xl">
           <span className="flex min-w-0 items-center gap-2 whitespace-nowrap"><Sparkles className="h-4 w-4 text-[#F2A93B]" /> Ask Palate <span className="truncate font-normal text-white/70">· Ask: something spicy and veg under ₹300</span></span><Mic className="h-4 w-4 text-[#F2A93B]" />
         </button>
       </div>}
-      {/* Floating Shortlist Bar (Menu view only; Ask Palate shows shortlist pill in top bar) */}
-      {shortlistCount > 0 && viewMode === 'menu' && (
+      {/* Floating Shortlist / Active Order Bar (Menu view only; Ask Palate shows shortlist pill in top bar) */}
+      {(shortlistCount > 0 || activeOrder) && viewMode === 'menu' && (
         <div className="safe-pb fixed inset-x-0 bottom-0 z-40 px-4 pointer-events-none md:hidden">
           <div className="mx-auto max-w-2xl">
             <button
@@ -918,10 +1005,14 @@ function PublicMenuContent({
             >
               <span className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
                 <ShoppingBag className="h-4 w-4 text-[var(--palate-accent)]" />
-                Shortlist · {shortlistCount} {shortlistCount === 1 ? 'item' : 'items'}
+                {shortlistCount > 0
+                  ? `Shortlist · ${shortlistCount} ${shortlistCount === 1 ? 'item' : 'items'}`
+                  : `Active Order · ${activeOrder!.order_number}`}
               </span>
               <span className="text-xs sm:text-sm font-bold">
-                {formatMinorUnits(shortlistTotalMinor, activeMenu.currency)} →
+                {shortlistCount > 0
+                  ? `${formatMinorUnits(shortlistTotalMinor, activeMenu.currency)} →`
+                  : `${formatMinorUnits(activeOrder!.total_minor, activeOrder!.currency)} →`}
               </span>
             </button>
           </div>
@@ -942,10 +1033,91 @@ function PublicMenuContent({
         notices={shortlistNotices}
         currency={activeMenu.currency}
         tableNumber={effectiveTableLabel}
+        tableLocked={Boolean(verifiedTableCode)}
+        activeOrder={activeOrder}
         onUpdateQuantity={handleUpdateQuantity}
         onRemove={(key) => saveShortlist(shortlist.filter((x) => x.key !== key))}
         onClear={() => saveShortlist([])}
         onAskAboutShortlist={handleAskAboutShortlist}
+        onPlaceOrder={async ({ tableNumber: chosenTable, customerNotes, itemSpecs }) => {
+          const payload: PublicOrderCreatePayload = {
+            table_number: chosenTable,
+            menu_id: activeMenu.menu_id,
+            table_code: verifiedTableCode,
+            customer_notes: customerNotes || undefined,
+            client_request_id:
+              typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+                ? crypto.randomUUID()
+                : `ord-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+            items: shortlist.map((entry) => ({
+              item_id: entry.itemId,
+              quantity: entry.quantity,
+              variant_id: entry.variantId,
+              addon_ids: entry.addonIds,
+              combo_selections: entry.comboSelections,
+              specifications: itemSpecs[entry.key]?.trim() || undefined,
+            })),
+          };
+          const orderHeaders: Record<string, string> = {};
+          if (orderSessionToken) {
+            orderHeaders['X-Palate-Order-Session'] = orderSessionToken;
+          }
+          let issuedToken: string | null = null;
+          const created = await apiFetch<OwnerOrderResponse>(
+            `/api/v1/public/restaurants/${slug}/orders`,
+            {
+              method: 'POST',
+              skipAuth: true,
+              headers: orderHeaders,
+              body: JSON.stringify(payload),
+              onResponse: (resp) => {
+                const tok = resp.headers.get('X-Palate-Order-Session');
+                if (tok) issuedToken = tok;
+              },
+            }
+          );
+          const nextToken = issuedToken ?? orderSessionToken;
+          if (issuedToken) {
+            saveOrderSessionToken(issuedToken);
+          }
+          if (nextToken) {
+            queryClient.setQueryData(['public-active-order', slug, nextToken], created);
+          }
+          saveShortlist([]);
+          return {
+            orderNumber: created.order_number,
+            tableNumber: created.table_number,
+            totalMinor: created.total_minor,
+            currency: created.currency,
+          };
+        }}
+        onCloseOrder={async (orderToClose) => {
+          if (!orderSessionToken) {
+            throw new Error('Missing order session token.');
+          }
+          try {
+            await apiFetch<OwnerOrderResponse>(
+              `/api/v1/public/restaurants/${slug}/orders/${orderToClose.id}/close`,
+              {
+                method: 'POST',
+                skipAuth: true,
+                headers: { 'X-Palate-Order-Session': orderSessionToken },
+                body: JSON.stringify({
+                  table_number: orderToClose.table_number,
+                  table_code: verifiedTableCode,
+                }),
+              }
+            );
+            queryClient.setQueryData(['public-active-order', slug, orderSessionToken], null);
+            saveOrderSessionToken(null);
+          } catch (err) {
+            if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+              queryClient.setQueryData(['public-active-order', slug, orderSessionToken], null);
+              saveOrderSessionToken(null);
+            }
+            throw err;
+          }
+        }}
       />
     </div>
   );

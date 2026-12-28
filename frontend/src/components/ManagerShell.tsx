@@ -5,7 +5,6 @@ import { BoundaryLink as Link } from '@/components/BoundaryLink';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   BarChart3,
-  ChefHat,
   ChevronsUpDown,
   CreditCard,
   LayoutDashboard,
@@ -48,7 +47,9 @@ const ACTIVE_NAV_ITEMS: NavItem[] = [
     icon: QrCode,
     matchPrefixes: ['/dashboard/tables', '/dashboard/qr'],
   },
+  { label: 'Live orders', href: '/dashboard/orders', icon: Receipt },
   { label: 'Analytics', href: '/dashboard/analytics', icon: BarChart3 },
+  { label: 'Staff', href: '/dashboard/staff', icon: Users },
   { label: 'Settings', href: '/dashboard/settings', icon: Settings },
 ];
 
@@ -56,9 +57,6 @@ const SOON_NAV_ITEMS: Array<{
   label: string;
   icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
 }> = [
-  { label: 'Live orders', icon: Receipt },
-  { label: 'Kitchen', icon: ChefHat },
-  { label: 'Staff', icon: Users },
   { label: 'Billing', icon: CreditCard },
 ];
 
@@ -210,7 +208,7 @@ function SidebarContent({
 export function ManagerShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { ready, user, restaurants, activeRestaurant, logout } = useAuth();
+  const { ready, user, isChef, restaurants, activeRestaurant, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -219,10 +217,14 @@ export function ManagerShell({ children }: { children: React.ReactNode }) {
       router.replace('/login');
       return;
     }
+    if (isChef) {
+      router.replace('/chef');
+      return;
+    }
     if (restaurants.length === 0 || !activeRestaurant) {
       router.replace('/dashboard/restaurants');
     }
-  }, [ready, user, restaurants.length, activeRestaurant, router]);
+  }, [ready, user, isChef, restaurants.length, activeRestaurant, router]);
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
