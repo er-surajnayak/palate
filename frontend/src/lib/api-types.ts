@@ -1374,6 +1374,520 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chef/restaurants/{restaurant_id}/orders/{order_id}/kot.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Chef Kot Pdf */
+        get: operations["download_chef_kot_pdf_api_v1_chef_restaurants__restaurant_id__orders__order_id__kot_pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/orders/{order_id}/kot.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Manager Kot Pdf */
+        get: operations["download_manager_kot_pdf_api_v1_restaurants__restaurant_id__orders__order_id__kot_pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/billing-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Billing Config */
+        get: operations["read_billing_config_api_v1_restaurants__restaurant_id__billing_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Save Billing Config */
+        patch: operations["save_billing_config_api_v1_restaurants__restaurant_id__billing_config_patch"];
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/orders/{order_id}/bill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Order Bill */
+        post: operations["create_order_bill_api_v1_restaurants__restaurant_id__orders__order_id__bill_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/bills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Restaurant Bills */
+        get: operations["list_restaurant_bills_api_v1_restaurants__restaurant_id__bills_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/bills/{bill_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Bill Detail */
+        get: operations["read_bill_detail_api_v1_restaurants__restaurant_id__bills__bill_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/bills/{bill_id}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Bill Payment */
+        post: operations["create_bill_payment_api_v1_restaurants__restaurant_id__bills__bill_id__payments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/bills/{bill_id}/refunds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Bill Refund */
+        post: operations["create_bill_refund_api_v1_restaurants__restaurant_id__bills__bill_id__refunds_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/bills/{bill_id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Void Restaurant Bill */
+        post: operations["void_restaurant_bill_api_v1_restaurants__restaurant_id__bills__bill_id__void_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/bills/{bill_id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh Restaurant Draft Bill */
+        post: operations["refresh_restaurant_draft_bill_api_v1_restaurants__restaurant_id__bills__bill_id__refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/bills/{bill_id}/finalize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finalize Restaurant Bill */
+        post: operations["finalize_restaurant_bill_api_v1_restaurants__restaurant_id__bills__bill_id__finalize_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/bills/{bill_id}/split": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Configure Bill Split */
+        post: operations["configure_bill_split_api_v1_restaurants__restaurant_id__bills__bill_id__split_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/bills/{bill_id}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Bill Receipt Json */
+        get: operations["read_bill_receipt_json_api_v1_restaurants__restaurant_id__bills__bill_id__receipt_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/bills/{bill_id}/receipt.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Bill Receipt Pdf */
+        get: operations["download_bill_receipt_pdf_api_v1_restaurants__restaurant_id__bills__bill_id__receipt_pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/restaurants/{slug}/orders/{order_id}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Public Order Receipt */
+        get: operations["read_public_order_receipt_api_v1_public_restaurants__slug__orders__order_id__receipt_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/restaurants/{slug}/orders/{order_id}/receipt.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Public Order Receipt Pdf */
+        get: operations["download_public_order_receipt_pdf_api_v1_public_restaurants__slug__orders__order_id__receipt_pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/analytics/revenue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Revenue Analytics */
+        get: operations["read_revenue_analytics_api_v1_restaurants__restaurant_id__analytics_revenue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/analytics/dishes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Dish Analytics */
+        get: operations["read_dish_analytics_api_v1_restaurants__restaurant_id__analytics_dishes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/analytics/tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Table Analytics */
+        get: operations["read_table_analytics_api_v1_restaurants__restaurant_id__analytics_tables_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Portfolio Analytics */
+        get: operations["read_portfolio_analytics_api_v1_analytics_portfolio_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/analytics/ask-palate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Ask Palate Analytics */
+        get: operations["read_ask_palate_analytics_api_v1_restaurants__restaurant_id__analytics_ask_palate_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/analytics/dish-costs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Dish Costs */
+        get: operations["read_dish_costs_api_v1_restaurants__restaurant_id__analytics_dish_costs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/analytics/dish-costs/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save Dish Cost */
+        put: operations["save_dish_cost_api_v1_restaurants__restaurant_id__analytics_dish_costs__item_id__put"];
+        post?: never;
+        /** Remove Dish Cost */
+        delete: operations["remove_dish_cost_api_v1_restaurants__restaurant_id__analytics_dish_costs__item_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/analytics/menu-engineering": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Menu Engineering */
+        get: operations["read_menu_engineering_api_v1_restaurants__restaurant_id__analytics_menu_engineering_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/analytics/forecast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Demand Forecast */
+        get: operations["read_demand_forecast_api_v1_restaurants__restaurant_id__analytics_forecast_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/analytics/ai-insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Ai Business Insights */
+        post: operations["create_ai_business_insights_api_v1_restaurants__restaurant_id__analytics_ai_insights_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/analytics/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Analytics Report */
+        get: operations["export_analytics_report_api_v1_restaurants__restaurant_id__analytics_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/analytics/scheduled-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Scheduled Reports */
+        get: operations["get_scheduled_reports_api_v1_restaurants__restaurant_id__analytics_scheduled_reports_get"];
+        put?: never;
+        /** Add Scheduled Report */
+        post: operations["add_scheduled_report_api_v1_restaurants__restaurant_id__analytics_scheduled_reports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/analytics/scheduled-reports/{config_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Scheduled Report */
+        delete: operations["remove_scheduled_report_api_v1_restaurants__restaurant_id__analytics_scheduled_reports__config_id__delete"];
+        options?: never;
+        head?: never;
+        /** Edit Scheduled Report */
+        patch: operations["edit_scheduled_report_api_v1_restaurants__restaurant_id__analytics_scheduled_reports__config_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/analytics/scheduled-reports/{config_id}/run-now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trigger Scheduled Report */
+        post: operations["trigger_scheduled_report_api_v1_restaurants__restaurant_id__analytics_scheduled_reports__config_id__run_now_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/restaurants/{slug}/conversations": {
         parameters: {
             query?: never;
@@ -1437,6 +1951,23 @@ export interface paths {
         put?: never;
         /** Stream Conversation Message By Header */
         post: operations["stream_conversation_message_by_header_api_v1_public_restaurants__slug__conversations_messages_stream_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/restaurants/{slug}/conversations/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record Conversation Interaction Event */
+        post: operations["record_conversation_interaction_event_api_v1_public_restaurants__slug__conversations_events_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1598,6 +2129,18 @@ export interface components {
             /** @default unknown */
             availability: components["schemas"]["AvailabilityStatus"];
         };
+        /** AiInsightsRequest */
+        AiInsightsRequest: {
+            /**
+             * Days
+             * @default 30
+             */
+            days: number;
+            /** Date From */
+            date_from?: string | null;
+            /** Date To */
+            date_to?: string | null;
+        };
         /**
          * AllergenInfo
          * @description Explicitly separates unknown allergens from restaurant-declared allergens.
@@ -1692,6 +2235,285 @@ export interface components {
             /** Item Id */
             item_id: string;
             availability: components["schemas"]["AvailabilityStatus"];
+        };
+        /** BillCreateRequest */
+        BillCreateRequest: {
+            /**
+             * Discount Minor
+             * @default 0
+             */
+            discount_minor: number;
+            /**
+             * Discount Type
+             * @default flat
+             * @enum {string}
+             */
+            discount_type: "flat" | "percent";
+            /**
+             * Discount Bps
+             * @default 0
+             */
+            discount_bps: number;
+            /** Discount Reason */
+            discount_reason?: string | null;
+            /** Customer Name */
+            customer_name?: string | null;
+            /**
+             * As Draft
+             * @default false
+             */
+            as_draft: boolean;
+        };
+        /** BillDetailResponse */
+        BillDetailResponse: {
+            /** Id */
+            id: string;
+            /** Restaurant Id */
+            restaurant_id: string;
+            /** Order Id */
+            order_id: string;
+            /** Order Number */
+            order_number: string;
+            /** Table Number */
+            table_number: string;
+            /** Bill Number */
+            bill_number: string;
+            /** Status */
+            status: string;
+            /** Currency */
+            currency: string;
+            /** Subtotal Minor */
+            subtotal_minor: number;
+            /**
+             * Discount Type
+             * @default flat
+             */
+            discount_type: string;
+            /**
+             * Discount Bps
+             * @default 0
+             */
+            discount_bps: number;
+            /** Discount Minor */
+            discount_minor: number;
+            /** Discount Reason */
+            discount_reason?: string | null;
+            /** Service Charge Minor */
+            service_charge_minor: number;
+            /**
+             * Round Off Minor
+             * @default 0
+             */
+            round_off_minor: number;
+            /** Tax Breakdown */
+            tax_breakdown?: components["schemas"]["TaxBreakdownItem"][];
+            /** Tax Total Minor */
+            tax_total_minor: number;
+            /** Grand Total Minor */
+            grand_total_minor: number;
+            /** Paid Minor */
+            paid_minor: number;
+            /** Refunded Minor */
+            refunded_minor: number;
+            /** Outstanding Minor */
+            outstanding_minor: number;
+            /** Customer Name */
+            customer_name?: string | null;
+            /** Split Config */
+            split_config?: {
+                [key: string]: unknown;
+            } | null;
+            /** Receipt Snapshot */
+            receipt_snapshot: {
+                [key: string]: unknown;
+            };
+            /** Version */
+            version: number;
+            /** Created By */
+            created_by?: string | null;
+            /** Finalized At */
+            finalized_at?: string | null;
+            /** Finalized By */
+            finalized_by?: string | null;
+            /** Voided At */
+            voided_at?: string | null;
+            /** Voided By */
+            voided_by?: string | null;
+            /** Void Reason */
+            void_reason?: string | null;
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string;
+            /** Payments */
+            payments?: components["schemas"]["PaymentRecordResponse"][];
+            /** Refunds */
+            refunds?: components["schemas"]["RefundRecordResponse"][];
+        };
+        /** BillRefreshRequest */
+        BillRefreshRequest: {
+            /** Discount Minor */
+            discount_minor?: number | null;
+            /** Discount Type */
+            discount_type?: ("flat" | "percent") | null;
+            /** Discount Bps */
+            discount_bps?: number | null;
+            /** Discount Reason */
+            discount_reason?: string | null;
+            /** Customer Name */
+            customer_name?: string | null;
+        };
+        /** BillSplitGroupInput */
+        BillSplitGroupInput: {
+            /** Label */
+            label: string;
+            /** Item Indices */
+            item_indices: number[];
+        };
+        /** BillSplitRequest */
+        BillSplitRequest: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "equal" | "by_item";
+            /** Num Ways */
+            num_ways?: number | null;
+            /** Groups */
+            groups?: components["schemas"]["BillSplitGroupInput"][] | null;
+        };
+        /** BillVoidRequest */
+        BillVoidRequest: {
+            /** Reason */
+            reason?: string | null;
+        };
+        /** BillingConfigResponse */
+        BillingConfigResponse: {
+            /** Restaurant Id */
+            restaurant_id: string;
+            /** Legal Name */
+            legal_name?: string | null;
+            /** Gstin */
+            gstin?: string | null;
+            /** State */
+            state?: string | null;
+            /** Pin Code */
+            pin_code?: string | null;
+            /** Tagline */
+            tagline?: string | null;
+            /**
+             * Show Gstin
+             * @default true
+             */
+            show_gstin: boolean;
+            /**
+             * Tax Inclusive
+             * @default false
+             */
+            tax_inclusive: boolean;
+            /** Tax Components */
+            tax_components?: components["schemas"]["TaxComponentInput"][];
+            /**
+             * Service Charge Bps
+             * @default 0
+             */
+            service_charge_bps: number;
+            /**
+             * Rounding Mode
+             * @default none
+             */
+            rounding_mode: string;
+            /**
+             * Invoice Prefix
+             * @default INV
+             */
+            invoice_prefix: string;
+            /** Receipt Header */
+            receipt_header?: string | null;
+            /** Receipt Footer */
+            receipt_footer?: string | null;
+            /** Receipt Terms */
+            receipt_terms?: string | null;
+            /** Receipt Return Message */
+            receipt_return_message?: string | null;
+            /** Kot Header */
+            kot_header?: string | null;
+            /**
+             * Show Receipt Qr
+             * @default false
+             */
+            show_receipt_qr: boolean;
+            /**
+             * Paper Width Mm
+             * @default 80
+             */
+            paper_width_mm: number;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** BillingConfigUpdateRequest */
+        BillingConfigUpdateRequest: {
+            /** Legal Name */
+            legal_name?: string | null;
+            /** Gstin */
+            gstin?: string | null;
+            /** State */
+            state?: string | null;
+            /** Pin Code */
+            pin_code?: string | null;
+            /** Tagline */
+            tagline?: string | null;
+            /** Show Gstin */
+            show_gstin?: boolean | null;
+            /** Tax Inclusive */
+            tax_inclusive?: boolean | null;
+            /** Tax Components */
+            tax_components?: components["schemas"]["TaxComponentInput"][] | null;
+            /** Service Charge Bps */
+            service_charge_bps?: number | null;
+            /** Rounding Mode */
+            rounding_mode?: ("none" | "nearest_rupee" | "floor_rupee" | "ceil_rupee") | null;
+            /** Invoice Prefix */
+            invoice_prefix?: string | null;
+            /** Receipt Header */
+            receipt_header?: string | null;
+            /** Receipt Footer */
+            receipt_footer?: string | null;
+            /** Receipt Terms */
+            receipt_terms?: string | null;
+            /** Receipt Return Message */
+            receipt_return_message?: string | null;
+            /** Kot Header */
+            kot_header?: string | null;
+            /** Show Receipt Qr */
+            show_receipt_qr?: boolean | null;
+            /** Paper Width Mm */
+            paper_width_mm?: (58 | 80 | 210) | null;
+        };
+        /** BillingDashboardResponse */
+        BillingDashboardResponse: {
+            summary: components["schemas"]["BillingSummaryResponse"];
+            /** Bills */
+            bills: components["schemas"]["BillDetailResponse"][];
+        };
+        /** BillingSummaryResponse */
+        BillingSummaryResponse: {
+            /** Total Bills */
+            total_bills: number;
+            /** Paid Bills */
+            paid_bills: number;
+            /** Partially Paid Bills */
+            partially_paid_bills: number;
+            /** Unpaid Bills */
+            unpaid_bills: number;
+            /** Refunded Bills */
+            refunded_bills: number;
+            /** Total Collections Minor */
+            total_collections_minor: number;
+            /** Collections By Method */
+            collections_by_method: {
+                [key: string]: number;
+            };
         };
         /** Body_create_ingestion_job_api_v1_restaurants__restaurant_id__menus__menu_id__ingestion_jobs_post */
         Body_create_ingestion_job_api_v1_restaurants__restaurant_id__menus__menu_id__ingestion_jobs_post: {
@@ -2024,6 +2846,16 @@ export interface components {
             /** Option Ids */
             option_ids?: string[];
         };
+        /** ConversationInteractionEventRequest */
+        ConversationInteractionEventRequest: {
+            /**
+             * Event Type
+             * @enum {string}
+             */
+            event_type: "recommendation_click" | "shortlist_add";
+            /** Item Id */
+            item_id: string;
+        };
         /** ConversationSessionResponse */
         ConversationSessionResponse: {
             /** Session Token */
@@ -2203,6 +3035,15 @@ export interface components {
             title: string;
             /** Items */
             items?: components["schemas"]["RecommendationCard"][];
+        };
+        /** DishCostUpsertRequest */
+        DishCostUpsertRequest: {
+            /** Item Name */
+            item_name: string;
+            /** Ingredient Cost Minor */
+            ingredient_cost_minor: number;
+            /** Notes */
+            notes?: string | null;
         };
         /**
          * DuplicateCandidate
@@ -2877,6 +3718,72 @@ export interface components {
             currency: string;
             /** Total Minor */
             total_minor: number;
+            /** Bill Id */
+            bill_id?: string | null;
+            /** Bill Number */
+            bill_number?: string | null;
+            /** Bill Status */
+            bill_status?: string | null;
+            /** Bill Grand Total Minor */
+            bill_grand_total_minor?: number | null;
+            /**
+             * Bill Paid Minor
+             * @default 0
+             */
+            bill_paid_minor: number;
+        };
+        /** PaymentRecordCreateRequest */
+        PaymentRecordCreateRequest: {
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "cash" | "upi_offline" | "card_pos" | "other";
+            /** Amount Minor */
+            amount_minor: number;
+            /** Reference Code */
+            reference_code?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Client Request Id */
+            client_request_id?: string | null;
+        };
+        /** PaymentRecordResponse */
+        PaymentRecordResponse: {
+            /** Id */
+            id: string;
+            /** Restaurant Id */
+            restaurant_id: string;
+            /** Bill Id */
+            bill_id: string;
+            /** Method */
+            method: string;
+            /** Status */
+            status: string;
+            /** Amount Minor */
+            amount_minor: number;
+            /**
+             * Refunded Amount Minor
+             * @default 0
+             */
+            refunded_amount_minor: number;
+            /**
+             * Refundable Minor
+             * @default 0
+             */
+            refundable_minor: number;
+            /** Reference Code */
+            reference_code?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Recorded By */
+            recorded_by?: string | null;
+            /** Recorded By Email */
+            recorded_by_email?: string | null;
+            /** Recorded At */
+            recorded_at: string;
+            /** Updated At */
+            updated_at: string;
         };
         /**
          * PriceVariant
@@ -3149,6 +4056,230 @@ export interface components {
             /** Base Url */
             base_url?: string | null;
         };
+        /** ReceiptDocument */
+        ReceiptDocument: {
+            /** Bill Id */
+            bill_id: string;
+            /** Bill Number */
+            bill_number: string;
+            /** Order Id */
+            order_id: string;
+            /** Order Number */
+            order_number: string;
+            /** Bill Status */
+            bill_status: string;
+            /** Bill Status Label */
+            bill_status_label: string;
+            /** Table Number */
+            table_number: string;
+            /** Customer Name */
+            customer_name?: string | null;
+            /** Cashier Email */
+            cashier_email?: string | null;
+            /** Branch Label */
+            branch_label?: string | null;
+            /**
+             * Currency
+             * @default INR
+             */
+            currency: string;
+            /**
+             * Timezone
+             * @default Asia/Kolkata
+             */
+            timezone: string;
+            /** Display Date */
+            display_date: string;
+            /** Display Time */
+            display_time: string;
+            /** Finalized At */
+            finalized_at?: string | null;
+            /**
+             * Is Draft
+             * @default false
+             */
+            is_draft: boolean;
+            /**
+             * Tax Inclusive
+             * @default false
+             */
+            tax_inclusive: boolean;
+            restaurant: components["schemas"]["ReceiptRestaurantInfo"];
+            /** Items */
+            items?: components["schemas"]["ReceiptLineItem"][];
+            /**
+             * Subtotal Minor
+             * @default 0
+             */
+            subtotal_minor: number;
+            /**
+             * Discount Type
+             * @default flat
+             */
+            discount_type: string;
+            /**
+             * Discount Bps
+             * @default 0
+             */
+            discount_bps: number;
+            /**
+             * Discount Minor
+             * @default 0
+             */
+            discount_minor: number;
+            /** Discount Reason */
+            discount_reason?: string | null;
+            /**
+             * Service Charge Minor
+             * @default 0
+             */
+            service_charge_minor: number;
+            /** Tax Breakdown */
+            tax_breakdown?: components["schemas"]["ReceiptTaxLine"][];
+            /**
+             * Tax Total Minor
+             * @default 0
+             */
+            tax_total_minor: number;
+            /**
+             * Round Off Minor
+             * @default 0
+             */
+            round_off_minor: number;
+            /**
+             * Grand Total Minor
+             * @default 0
+             */
+            grand_total_minor: number;
+            /**
+             * Has Payment Records
+             * @default false
+             */
+            has_payment_records: boolean;
+            /**
+             * Paid Minor
+             * @default 0
+             */
+            paid_minor: number;
+            /**
+             * Refunded Minor
+             * @default 0
+             */
+            refunded_minor: number;
+            /**
+             * Outstanding Minor
+             * @default 0
+             */
+            outstanding_minor: number;
+            /** Payments */
+            payments?: components["schemas"]["ReceiptPaymentLine"][];
+            /** Split Mode */
+            split_mode?: string | null;
+            /** Split Shares */
+            split_shares?: components["schemas"]["ReceiptSplitShare"][];
+            /** Receipt Qr Url */
+            receipt_qr_url?: string | null;
+        };
+        /** ReceiptLineItem */
+        ReceiptLineItem: {
+            /** Item Name */
+            item_name: string;
+            /** Quantity */
+            quantity: number;
+            /** Unit Price Minor */
+            unit_price_minor: number;
+            /** Line Total Minor */
+            line_total_minor: number;
+            /** Variant Label */
+            variant_label?: string | null;
+            /** Addon Labels */
+            addon_labels?: string[];
+            /** Combo Labels */
+            combo_labels?: string[];
+            /** Specifications */
+            specifications?: string | null;
+        };
+        /** ReceiptPaymentLine */
+        ReceiptPaymentLine: {
+            /** Method */
+            method: string;
+            /** Method Label */
+            method_label: string;
+            /** Amount Minor */
+            amount_minor: number;
+            /** Reference Code */
+            reference_code?: string | null;
+            /**
+             * Status
+             * @default recorded
+             */
+            status: string;
+            /** Recorded At */
+            recorded_at: string;
+        };
+        /** ReceiptRestaurantInfo */
+        ReceiptRestaurantInfo: {
+            /** Name */
+            name: string;
+            /** Legal Name */
+            legal_name: string;
+            /** Slug */
+            slug?: string | null;
+            /** Address */
+            address?: string | null;
+            /** City */
+            city?: string | null;
+            /** State */
+            state?: string | null;
+            /** Pin Code */
+            pin_code?: string | null;
+            /** Country */
+            country?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Website */
+            website?: string | null;
+            /** Gstin */
+            gstin?: string | null;
+            /** Tagline */
+            tagline?: string | null;
+            /** Receipt Header */
+            receipt_header?: string | null;
+            /**
+             * Receipt Footer
+             * @default Thank you for dining with us!
+             */
+            receipt_footer: string | null;
+            /** Receipt Terms */
+            receipt_terms?: string | null;
+            /** Receipt Return Message */
+            receipt_return_message?: string | null;
+            /**
+             * Has Logo
+             * @default false
+             */
+            has_logo: boolean;
+            /** Logo Url */
+            logo_url?: string | null;
+        };
+        /** ReceiptSplitShare */
+        ReceiptSplitShare: {
+            /** Label */
+            label: string;
+            /** Amount Minor */
+            amount_minor: number;
+            /** Item Names */
+            item_names?: string[];
+        };
+        /** ReceiptTaxLine */
+        ReceiptTaxLine: {
+            /** Name */
+            name: string;
+            /** Bps */
+            bps: number;
+            /** Amount Minor */
+            amount_minor: number;
+        };
         /** RecommendationCard */
         RecommendationCard: {
             /** Item Id */
@@ -3205,6 +4336,43 @@ export interface components {
         RefreshRequest: {
             /** Refresh Token */
             refresh_token: string;
+        };
+        /** RefundCreateRequest */
+        RefundCreateRequest: {
+            /**
+             * Payment Record Id
+             * Format: uuid
+             */
+            payment_record_id: string;
+            /** Amount Minor */
+            amount_minor: number;
+            /** Reason */
+            reason: string;
+            /** Method */
+            method?: ("cash" | "upi_offline" | "card_pos" | "other") | null;
+            /** Client Request Id */
+            client_request_id?: string | null;
+        };
+        /** RefundRecordResponse */
+        RefundRecordResponse: {
+            /** Id */
+            id: string;
+            /** Restaurant Id */
+            restaurant_id: string;
+            /** Bill Id */
+            bill_id: string;
+            /** Payment Record Id */
+            payment_record_id: string;
+            /** Method */
+            method: string;
+            /** Amount Minor */
+            amount_minor: number;
+            /** Reason */
+            reason: string;
+            /** Actor Email */
+            actor_email: string;
+            /** Created At */
+            created_at: string;
         };
         /** RenameItemOp */
         RenameItemOp: {
@@ -3541,6 +4709,50 @@ export interface components {
              */
             publish: boolean;
         };
+        /** ScheduledReportCreateRequest */
+        ScheduledReportCreateRequest: {
+            /** Name */
+            name: string;
+            /**
+             * Report Category
+             * @enum {string}
+             */
+            report_category: "revenue" | "items" | "tables" | "bills";
+            /**
+             * Export Format
+             * @enum {string}
+             */
+            export_format: "csv" | "xlsx" | "pdf";
+            /**
+             * Cadence
+             * @enum {string}
+             */
+            cadence: "daily" | "weekly" | "monthly";
+            /**
+             * Window Days
+             * @default 7
+             */
+            window_days: number;
+            /** Recipient Label */
+            recipient_label?: string | null;
+        };
+        /** ScheduledReportUpdateRequest */
+        ScheduledReportUpdateRequest: {
+            /** Name */
+            name?: string | null;
+            /** Report Category */
+            report_category?: ("revenue" | "items" | "tables" | "bills") | null;
+            /** Export Format */
+            export_format?: ("csv" | "xlsx" | "pdf") | null;
+            /** Cadence */
+            cadence?: ("daily" | "weekly" | "monthly") | null;
+            /** Window Days */
+            window_days?: number | null;
+            /** Recipient Label */
+            recipient_label?: string | null;
+            /** Is Active */
+            is_active?: boolean | null;
+        };
         /** ScopedAvailabilityPublishRequest */
         ScopedAvailabilityPublishRequest: {
             /** Updates */
@@ -3845,6 +5057,25 @@ export interface components {
             capacity?: number | null;
             /** Status */
             status?: ("active" | "inactive") | null;
+        };
+        /** TaxBreakdownItem */
+        TaxBreakdownItem: {
+            /** Name */
+            name: string;
+            /** Bps */
+            bps: number;
+            /** Amount Minor */
+            amount_minor: number;
+        };
+        /** TaxComponentInput */
+        TaxComponentInput: {
+            /** Name */
+            name: string;
+            /**
+             * Bps
+             * @description Basis points (e.g. 250 = 2.5%)
+             */
+            bps: number;
         };
         /**
          * TaxStatus
@@ -6470,6 +7701,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Palate-Order-Session"?: string | null;
+                "X-Palate-Session-Token"?: string | null;
             };
             path: {
                 slug: string;
@@ -6829,6 +8061,1177 @@ export interface operations {
             };
         };
     };
+    download_chef_kot_pdf_api_v1_chef_restaurants__restaurant_id__orders__order_id__kot_pdf_get: {
+        parameters: {
+            query?: {
+                paper?: "80mm" | "58mm";
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_manager_kot_pdf_api_v1_restaurants__restaurant_id__orders__order_id__kot_pdf_get: {
+        parameters: {
+            query?: {
+                paper?: "80mm" | "58mm";
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_billing_config_api_v1_restaurants__restaurant_id__billing_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingConfigResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_billing_config_api_v1_restaurants__restaurant_id__billing_config_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillingConfigUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingConfigResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_order_bill_api_v1_restaurants__restaurant_id__orders__order_id__bill_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_restaurant_bills_api_v1_restaurants__restaurant_id__bills_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                method?: ("cash" | "upi_offline" | "card_pos" | "other") | null;
+                date_from?: string | null;
+                date_to?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingDashboardResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_bill_detail_api_v1_restaurants__restaurant_id__bills__bill_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                bill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_bill_payment_api_v1_restaurants__restaurant_id__bills__bill_id__payments_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                restaurant_id: string;
+                bill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentRecordCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_bill_refund_api_v1_restaurants__restaurant_id__bills__bill_id__refunds_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                restaurant_id: string;
+                bill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    void_restaurant_bill_api_v1_restaurants__restaurant_id__bills__bill_id__void_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                bill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillVoidRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_restaurant_draft_bill_api_v1_restaurants__restaurant_id__bills__bill_id__refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                bill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillRefreshRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finalize_restaurant_bill_api_v1_restaurants__restaurant_id__bills__bill_id__finalize_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                bill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    configure_bill_split_api_v1_restaurants__restaurant_id__bills__bill_id__split_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                bill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillSplitRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_bill_receipt_json_api_v1_restaurants__restaurant_id__bills__bill_id__receipt_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                bill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptDocument"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_bill_receipt_pdf_api_v1_restaurants__restaurant_id__bills__bill_id__receipt_pdf_get: {
+        parameters: {
+            query?: {
+                paper?: "a4" | "80mm" | "58mm";
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+                bill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_public_order_receipt_api_v1_public_restaurants__slug__orders__order_id__receipt_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Palate-Order-Session"?: string | null;
+            };
+            path: {
+                slug: string;
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptDocument"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_public_order_receipt_pdf_api_v1_public_restaurants__slug__orders__order_id__receipt_pdf_get: {
+        parameters: {
+            query?: {
+                paper?: "a4" | "80mm" | "58mm";
+            };
+            header?: {
+                "X-Palate-Order-Session"?: string | null;
+            };
+            path: {
+                slug: string;
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_revenue_analytics_api_v1_restaurants__restaurant_id__analytics_revenue_get: {
+        parameters: {
+            query?: {
+                days?: number;
+                date_from?: string | null;
+                date_to?: string | null;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_dish_analytics_api_v1_restaurants__restaurant_id__analytics_dishes_get: {
+        parameters: {
+            query?: {
+                days?: number;
+                date_from?: string | null;
+                date_to?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_table_analytics_api_v1_restaurants__restaurant_id__analytics_tables_get: {
+        parameters: {
+            query?: {
+                days?: number;
+                date_from?: string | null;
+                date_to?: string | null;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_portfolio_analytics_api_v1_analytics_portfolio_get: {
+        parameters: {
+            query?: {
+                days?: number;
+                date_from?: string | null;
+                date_to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_ask_palate_analytics_api_v1_restaurants__restaurant_id__analytics_ask_palate_get: {
+        parameters: {
+            query?: {
+                days?: number;
+                date_from?: string | null;
+                date_to?: string | null;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_dish_costs_api_v1_restaurants__restaurant_id__analytics_dish_costs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_dish_cost_api_v1_restaurants__restaurant_id__analytics_dish_costs__item_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DishCostUpsertRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_dish_cost_api_v1_restaurants__restaurant_id__analytics_dish_costs__item_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_menu_engineering_api_v1_restaurants__restaurant_id__analytics_menu_engineering_get: {
+        parameters: {
+            query?: {
+                days?: number;
+                date_from?: string | null;
+                date_to?: string | null;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_demand_forecast_api_v1_restaurants__restaurant_id__analytics_forecast_get: {
+        parameters: {
+            query?: {
+                horizon_days?: number;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_ai_business_insights_api_v1_restaurants__restaurant_id__analytics_ai_insights_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiInsightsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_analytics_report_api_v1_restaurants__restaurant_id__analytics_export_get: {
+        parameters: {
+            query?: {
+                category?: "revenue" | "items" | "tables" | "bills";
+                format?: "csv" | "xlsx" | "pdf";
+                days?: number;
+                date_from?: string | null;
+                date_to?: string | null;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_scheduled_reports_api_v1_restaurants__restaurant_id__analytics_scheduled_reports_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_scheduled_report_api_v1_restaurants__restaurant_id__analytics_scheduled_reports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduledReportCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_scheduled_report_api_v1_restaurants__restaurant_id__analytics_scheduled_reports__config_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                config_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_scheduled_report_api_v1_restaurants__restaurant_id__analytics_scheduled_reports__config_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                config_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduledReportUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trigger_scheduled_report_api_v1_restaurants__restaurant_id__analytics_scheduled_reports__config_id__run_now_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                config_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_conversation_session_api_v1_public_restaurants__slug__conversations_post: {
         parameters: {
             query?: never;
@@ -6988,6 +9391,43 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_conversation_interaction_event_api_v1_public_restaurants__slug__conversations_events_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-palate-session-token"?: string | null;
+            };
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationInteractionEventRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };

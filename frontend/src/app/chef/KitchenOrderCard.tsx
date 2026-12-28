@@ -10,6 +10,7 @@ import {
   Loader2,
   Lock,
   MessageSquareText,
+  Printer,
   X,
   XCircle,
 } from 'lucide-react';
@@ -88,6 +89,7 @@ export interface KitchenOrderCardProps {
   onItemPreparing: (order: ChefOrderResponse, item: ChefOrderItemResponse) => void;
   onItemComplete: (order: ChefOrderResponse, item: ChefOrderItemResponse) => void;
   onRequestItemReject: (order: ChefOrderResponse, item: ChefOrderItemResponse) => void;
+  onPrintKot?: (order: ChefOrderResponse) => void;
 }
 
 export function KitchenOrderCard({
@@ -102,6 +104,7 @@ export function KitchenOrderCard({
   onItemPreparing,
   onItemComplete,
   onRequestItemReject,
+  onPrintKot,
 }: KitchenOrderCardProps) {
   const meta = getStatusMeta(order.status);
   const StatusIcon = meta.Icon;
@@ -294,6 +297,17 @@ export function KitchenOrderCard({
             </button>
           </div>
           <div className="palate-kds-actions-secondary">
+            {onPrintKot && (
+              <button
+                type="button"
+                className="palate-kds-btn"
+                aria-label={`Print KOT for ${order.order_number}`}
+                onClick={() => onPrintKot(order)}
+              >
+                <Printer size={15} strokeWidth={2.2} aria-hidden />
+                <span>KOT</span>
+              </button>
+            )}
             <button
               type="button"
               className="palate-kds-btn palate-kds-btn--reject"

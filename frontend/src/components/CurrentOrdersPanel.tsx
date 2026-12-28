@@ -1,15 +1,35 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Clock, Flame, Lock, WifiOff, XCircle } from 'lucide-react';
+import {
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  FileText,
+  Flame,
+  Lock,
+  Printer,
+  Receipt,
+  WifiOff,
+  XCircle,
+} from 'lucide-react';
 import {
   ApiError,
   apiFetch,
   streamAuthenticatedEvents,
+  type BillDetailResponse,
   type OwnerOrderResponse,
 } from '@/lib/api-client';
+import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { formatMinorUnits } from '@/lib/customer/pricing';
+import { billStatusMeta } from '@/components/billing/billing-utils';
+import { BillDetailsModal } from '@/components/billing/BillDetailsModal';
+import { GenerateBillModal } from '@/components/billing/GenerateBillModal';
+import { ReceiptModal } from '@/components/billing/ReceiptModal';
+import { RecordPaymentModal } from '@/components/billing/RecordPaymentModal';
+import { SplitBillModal } from '@/components/billing/SplitBillModal';
+import { KotPrintModal } from '@/components/kitchen/KotPrintModal';
 
 function mergeOwnerOrder(
   prev: OwnerOrderResponse[],
@@ -25,7 +45,16 @@ function mergeOwnerOrder(
     return prev;
   }
   const next = [...prev];
-  next[idx] = incoming;
+  // Preserve locally refreshed bill fields if incoming SSE frame omitted them
+  const existing = prev[idx];
+  next[idx] = {
+    ...incoming,
+    bill_id: incoming.bill_id ?? existing.bill_id,
+    bill_number: incoming.bill_number ?? existing.bill_number,
+    bill_status: incoming.bill_status ?? existing.bill_status,
+    bill_grand_total_minor: incoming.bill_grand_total_minor ?? existing.bill_grand_total_minor,
+    bill_paid_minor: incoming.bill_paid_minor ?? existing.bill_paid_minor,
+  };
   return next;
 }
 
@@ -90,10 +119,19 @@ function itemStatusLabel(status: string): string {
 
 export function CurrentOrdersPanel({ restaurantId }: { restaurantId?: string }) {
   const { notify } = useToast();
+  const { canManageMenus } = useAuth();
   const [orders, setOrders] = useState<OwnerOrderResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [connected, setConnected] = useState(false);
   const [closingOrderId, setClosingOrderId] = useState<string | null>(null);
+  const [billingBusyOrderId, setBillingBusyOrderId] = useState<string | null>(null);
+
+  const [paymentModalBill, setPaymentModalBill] = useState<BillDetailResponse | null>(null);
+  const [detailsModalBill, setDetailsModalBill] = useState<BillDetailResponse | null>(null);
+  const [receiptModalBill, setReceiptModalBill] = useState<BillDetailResponse | null>(null);
+  const [generateOrderTarget, setGenerateOrderTarget] = useState<OwnerOrderResponse | null>(null);
+  const [splitModalBill, setSplitModalBill] = useState<BillDetailResponse | null>(null);
+  const [kotOrder, setKotOrder] = useState<OwnerOrderResponse | null>(null);
 
   const fetchSnapshot = useCallback(async (restId: string) => {
     const data = await apiFetch<OwnerOrderResponse[]>(`/api/v1/restaurants/${restId}/orders`);
@@ -166,6 +204,29 @@ export function CurrentOrdersPanel({ restaurantId }: { restaurantId?: string }) 
     };
   }, [restaurantId, fetchSnapshot]);
 
+  const applyBillUpdate = (updated: BillDetailResponse) => {
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === updated.order_id
+          ? {
+              ...o,
+              bill_id: updated.id,
+              bill_number: updated.bill_number,
+              bill_status: updated.status,
+              bill_grand_total_minor: updated.grand_total_minor,
+              bill_paid_minor: updated.paid_minor,
+            }
+          : o
+      )
+    );
+    if (detailsModalBill?.id === updated.id) {
+      setDetailsModalBill(updated);
+    }
+    if (receiptModalBill?.id === updated.id) {
+      setReceiptModalBill(updated);
+    }
+  };
+
   const handleCloseOrder = async (order: OwnerOrderResponse) => {
     if (!restaurantId) return;
     setClosingOrderId(order.id);
@@ -185,6 +246,57 @@ export function CurrentOrdersPanel({ restaurantId }: { restaurantId?: string }) 
     } finally {
       setClosingOrderId(null);
     }
+  };
+
+  const ensureBill = async (order: OwnerOrderResponse): Promise<BillDetailResponse | null> => {
+    if (!restaurantId) return null;
+    setBillingBusyOrderId(order.id);
+    try {
+      let bill: BillDetailResponse;
+      if (order.bill_id) {
+        bill = await apiFetch<BillDetailResponse>(
+          `/api/v1/restaurants/${restaurantId}/bills/${order.bill_id}`
+        );
+      } else {
+        bill = await apiFetch<BillDetailResponse>(
+          `/api/v1/restaurants/${restaurantId}/orders/${order.id}/bill`,
+          { method: 'POST', body: JSON.stringify({}) }
+        );
+        notify('success', `Bill ${bill.bill_number} generated`);
+      }
+      applyBillUpdate(bill);
+      return bill;
+    } catch (err) {
+      notify(
+        'error',
+        order.bill_id ? 'Could not load bill' : 'Could not generate bill',
+        err instanceof ApiError ? err.message : 'Please try again.'
+      );
+      return null;
+    } finally {
+      setBillingBusyOrderId(null);
+    }
+  };
+
+  const handleOpenGenerateBill = async (order: OwnerOrderResponse) => {
+    const bill = await ensureBill(order);
+    if (bill) setDetailsModalBill(bill);
+  };
+
+  const handleOpenRecordPayment = async (order: OwnerOrderResponse) => {
+    const bill = await ensureBill(order);
+    if (bill) {
+      if (bill.outstanding_minor > 0 && (bill.status === 'finalized' || bill.status === 'partially_paid')) {
+        setPaymentModalBill(bill);
+      } else {
+        setDetailsModalBill(bill);
+      }
+    }
+  };
+
+  const handleOpenReceipt = async (order: OwnerOrderResponse) => {
+    const bill = await ensureBill(order);
+    if (bill) setReceiptModalBill(bill);
   };
 
   if (!restaurantId) return null;
@@ -234,13 +346,13 @@ export function CurrentOrdersPanel({ restaurantId }: { restaurantId?: string }) 
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+          <table className="w-full min-w-[760px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-border text-xs font-semibold uppercase tracking-wide text-text-muted">
                 <th className="py-2.5 pr-4">Order</th>
                 <th className="py-2.5 pr-4">Table</th>
                 <th className="py-2.5 pr-4">Items</th>
-                <th className="py-2.5 pr-4">Total</th>
+                <th className="py-2.5 pr-4">Total &amp; Bill</th>
                 <th className="py-2.5 pr-4">Kitchen Status</th>
                 <th className="py-2.5 text-right">Actions</th>
               </tr>
@@ -254,8 +366,20 @@ export function CurrentOrdersPanel({ restaurantId }: { restaurantId?: string }) 
                   !order.closed_at &&
                   order.status !== 'closed' &&
                   order.status !== 'rejected';
+                const canBill = canManageMenus && order.status !== 'rejected';
+                const bMeta = order.bill_status ? billStatusMeta(order.bill_status) : null;
+                const isBusyBilling = billingBusyOrderId === order.id;
+                const canRecordPay =
+                  canBill &&
+                  Boolean(order.bill_id) &&
+                  (order.bill_status === 'finalized' || order.bill_status === 'partially_paid');
+
                 return (
-                  <tr key={order.id} data-testid={`owner-order-${order.order_number}`} className="align-top">
+                  <tr
+                    key={order.id}
+                    data-testid={`owner-order-${order.order_number}`}
+                    className="align-top"
+                  >
                     <td className="py-3 pr-4 whitespace-nowrap">
                       <div className="font-bold text-espresso">{order.order_number}</div>
                       <div className="text-xs text-text-muted">
@@ -293,8 +417,31 @@ export function CurrentOrdersPanel({ restaurantId }: { restaurantId?: string }) 
                         )}
                       </div>
                     </td>
-                    <td className="py-3 pr-4 font-semibold text-espresso whitespace-nowrap tabular-nums">
-                      {formatMinorUnits(order.total_minor, order.currency)}
+                    <td className="py-3 pr-4 whitespace-nowrap">
+                      <div className="font-semibold text-espresso tabular-nums">
+                        {formatMinorUnits(
+                          order.bill_grand_total_minor ?? order.total_minor,
+                          order.currency
+                        )}
+                      </div>
+                      {order.bill_number && bMeta && (
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] font-medium text-text-muted">
+                            {order.bill_number}
+                          </span>
+                          <span
+                            data-testid={`order-bill-status-${order.order_number}`}
+                            className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${bMeta.className}`}
+                          >
+                            {bMeta.label}
+                          </span>
+                        </div>
+                      )}
+                      {order.bill_id && (order.bill_paid_minor ?? 0) > 0 && order.bill_status === 'partially_paid' && (
+                        <div className="mt-0.5 text-[11px] text-herb tabular-nums">
+                          Paid {formatMinorUnits(order.bill_paid_minor ?? 0, order.currency)}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 pr-4 whitespace-nowrap">
                       <span
@@ -317,17 +464,83 @@ export function CurrentOrdersPanel({ restaurantId }: { restaurantId?: string }) 
                         </div>
                       )}
                     </td>
-                    <td className="py-3 text-right whitespace-nowrap">
-                      {isOpen && (
-                        <button
-                          type="button"
-                          disabled={closingOrderId === order.id}
-                          onClick={() => void handleCloseOrder(order)}
-                          className="inline-flex min-h-9 items-center rounded-full border border-border bg-porcelain px-3.5 text-xs font-semibold text-espresso transition hover:border-espresso hover:bg-oat disabled:opacity-60"
-                        >
-                          {closingOrderId === order.id ? 'Closing…' : 'Close Order'}
-                        </button>
-                      )}
+                    <td className="py-3 text-right">
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        {canBill && !order.bill_id && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={isBusyBilling}
+                              onClick={() => void handleOpenGenerateBill(order)}
+                              className="inline-flex min-h-8 items-center gap-1 rounded-full bg-paprika px-3 text-xs font-semibold text-white transition hover:bg-paprika-dark disabled:opacity-60"
+                            >
+                              <Receipt className="h-3.5 w-3.5" aria-hidden />
+                              Generate Bill
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusyBilling}
+                              onClick={() => setGenerateOrderTarget(order)}
+                              className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border bg-porcelain px-2.5 text-xs font-semibold text-espresso transition hover:bg-oat disabled:opacity-60"
+                            >
+                              Options
+                            </button>
+                          </>
+                        )}
+                        {canManageMenus && (
+                          <button
+                            type="button"
+                            onClick={() => setKotOrder(order)}
+                            className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border bg-porcelain px-2.5 text-xs font-semibold text-espresso transition hover:bg-oat"
+                          >
+                            <Printer className="h-3.5 w-3.5 text-text-muted" aria-hidden />
+                            KOT
+                          </button>
+                        )}
+                        {canRecordPay && (
+                          <button
+                            type="button"
+                            disabled={isBusyBilling}
+                            onClick={() => void handleOpenRecordPayment(order)}
+                            className="inline-flex min-h-8 items-center gap-1 rounded-full bg-paprika px-3 text-xs font-semibold text-white transition hover:bg-paprika-dark disabled:opacity-60"
+                          >
+                            <CreditCard className="h-3.5 w-3.5" aria-hidden />
+                            Record Payment
+                          </button>
+                        )}
+                        {canBill && order.bill_id && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={isBusyBilling}
+                              onClick={() => void handleOpenGenerateBill(order)}
+                              className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border bg-porcelain px-3 text-xs font-semibold text-espresso transition hover:bg-oat disabled:opacity-60"
+                            >
+                              <FileText className="h-3.5 w-3.5 text-text-muted" aria-hidden />
+                              Payment Details
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusyBilling}
+                              onClick={() => void handleOpenReceipt(order)}
+                              className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border bg-porcelain px-3 text-xs font-semibold text-espresso transition hover:bg-oat disabled:opacity-60"
+                            >
+                              <Printer className="h-3.5 w-3.5 text-text-muted" aria-hidden />
+                              Receipt
+                            </button>
+                          </>
+                        )}
+                        {isOpen && (
+                          <button
+                            type="button"
+                            disabled={closingOrderId === order.id}
+                            onClick={() => void handleCloseOrder(order)}
+                            className="inline-flex min-h-8 items-center rounded-full border border-border bg-porcelain px-3 text-xs font-semibold text-espresso transition hover:border-espresso hover:bg-oat disabled:opacity-60"
+                          >
+                            {closingOrderId === order.id ? 'Closing…' : 'Close Order'}
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -336,6 +549,67 @@ export function CurrentOrdersPanel({ restaurantId }: { restaurantId?: string }) 
           </table>
         </div>
       )}
+
+      <RecordPaymentModal
+        restaurantId={restaurantId}
+        bill={paymentModalBill}
+        onClose={() => setPaymentModalBill(null)}
+        onRecorded={(updated) => {
+          applyBillUpdate(updated);
+          setDetailsModalBill(updated);
+        }}
+      />
+
+      <BillDetailsModal
+        restaurantId={restaurantId}
+        bill={detailsModalBill}
+        canRefund={canManageMenus}
+        onClose={() => setDetailsModalBill(null)}
+        onBillUpdated={applyBillUpdate}
+        onOpenRecordPayment={(bill) => {
+          setDetailsModalBill(null);
+          setPaymentModalBill(bill);
+        }}
+        onOpenReceipt={(bill) => {
+          setDetailsModalBill(null);
+          setReceiptModalBill(bill);
+        }}
+      />
+
+      <ReceiptModal
+        bill={receiptModalBill}
+        restaurantId={restaurantId}
+        onClose={() => setReceiptModalBill(null)}
+      />
+
+      <GenerateBillModal
+        order={generateOrderTarget}
+        restaurantId={restaurantId}
+        onClose={() => setGenerateOrderTarget(null)}
+        onGenerated={(bill) => {
+          setGenerateOrderTarget(null);
+          applyBillUpdate(bill);
+          notify('success', `${bill.status === 'draft' ? 'Draft bill' : 'Bill'} ${bill.bill_number} created`);
+          setDetailsModalBill(bill);
+        }}
+      />
+
+      <SplitBillModal
+        bill={splitModalBill}
+        restaurantId={restaurantId}
+        onClose={() => setSplitModalBill(null)}
+        onUpdated={(updated) => {
+          setSplitModalBill(null);
+          applyBillUpdate(updated);
+          notify('success', 'Split bill summary saved');
+        }}
+      />
+
+      <KotPrintModal
+        order={kotOrder}
+        pdfPath={kotOrder ? `/api/v1/restaurants/${restaurantId}/orders/${kotOrder.id}/kot.pdf` : ''}
+        onClose={() => setKotOrder(null)}
+      />
     </section>
   );
 }

@@ -1152,6 +1152,80 @@ No commit, push or cloud deployment was made.
   - Visually inspected all 10 screenshots in `frontend/test-results/pr-c-screenshots/` (`kds-390/768/1440`, `km-login-390/1440`, `manager-staff-390/1440`, `guest-order-390`, `guest-active-order-390`, `owner-orders-1440`).
 - **Status:** PR opened on `feat/orders-kitchen-manager`; **do not merge — verification, gate approval, and merge are external.**
 
+## 2026-12-28 — Offline Payment Recording (Cash, UPI, Card) + Billing & Receipts (branch `feat/billing-offline-payments`)
+- Branched cleanly off `origin/main` (`d188f7a`, PR #21 merged). Added gateway-agnostic offline billing & payment recording with exact integer minor units (`paise`) and basis points (`100 bps = 1%`), zero floats, and zero `@carbon/*` imports.
+- **Migration & models:** `alembic/versions/0010_billing_and_payments.py` + `RestaurantBillingConfig`, `Bill`, `PaymentRecord`, `RefundRecord` in `backend/app/db/models.py` with composite tenant-safe FKs `(restaurant_id, bill_id)` and `(restaurant_id, payment_record_id)`, CHECK constraints (`amount_minor > 0`), partial unique active-bill and idempotency indexes, and RLS enabled on all 4 tables. **Hosted migrations were NOT run.**
+- **Backend API:** `backend/app/services/billing/` + `backend/app/api/routers/billing.py` registered in `backend/app/api/main.py`: `GET/PATCH /billing-config` (`OWNER` write), `POST /orders/{order_id}/bill`, `GET /bills`, `GET /bills/{bill_id}`, `POST /bills/{bill_id}/payments` (idempotent, split tender, `pg_advisory_xact_lock` + `FOR UPDATE`), `POST /bills/{bill_id}/refunds`, `POST /bills/{bill_id}/void`. Strictly blocks `CHEF` (Kitchen Manager) and `STAFF` with `403`. Enriched `OwnerOrderResponse` (never `ChefOrderResponse`) with optional bill summary fields; regenerated `frontend/openapi.json` and `frontend/src/lib/api-types.ts`.
+- **Frontend (zero `@carbon`, Modern Gastronomy):** Built `frontend/src/components/billing/{billing-utils.ts,RecordPaymentModal.tsx,BillDetailsModal.tsx,ReceiptModal.tsx}` and `/dashboard/billing` (`Bills & Transactions` + `Billing Settings`); integrated `Generate Bill` / `Record Payment` / `Payment Details` / `Receipt` into `CurrentOrdersPanel.tsx`; moved `Billing` to active nav in `ManagerShell.tsx` and registered in `navigation-boundary.ts` + `sw.ts` (`NetworkOnly`).
+- **Verification:** `pytest` non-DB (**51 passed, 6 deselected**), zero `@carbon` imports, `staging-gateway.test.mjs` (**2/2**), `tsc --noEmit` (pass), `eslint` (0 errors/warnings), `next build` (**26/26 routes**), Playwright (`billing-payments-ui.spec.ts` **1/1** + regression `d6-analytics-settings`, `d8-guest-design`, `orders-kitchen-manager-ui` **10/10**). All 7 screenshots inspected in `frontend/test-results/billing-screenshots/`. Full report in `PAYMENT_RECORDING_IMPLEMENTATION_REPORT.md`.
+- **Status:** Verified locally; awaiting user approval before committing, pushing, opening PR, or coordinating hosted migration `0010`.
+
+
+## 2026-12-28 — Combined V1 Completion: POS Receipts, Thermal KOT Printing, Analytics, Ask Palate Telemetry & BI (`feat/billing-offline-payments`)
+
+- **Payment hold preserved:** Existing offline payment recording (`0010_billing_and_payments`, `PaymentRecord`, `RefundRecord`, `RecordPaymentModal`, `BillDetailsModal`, `PAYMENT_RECORDING_IMPLEMENTATION_REPORT.md`) left intact and on hold; no Cashfree or online payment gateway code added.
+- **Database migrations added (linear chain, single head):**
+  - `alembic/versions/0011_billing_receipts_and_splits.py` (`down_revision = "0010_billing_and_payments"`): receipt/KOT template columns, rounding/paper CHECKs, discount type/bps, round-off, customer name, split config.
+  - `alembic/versions/0012_analytics_ai_telemetry_and_bi.py` (`down_revision = "0011_billing_receipts_and_splits"`): `ai_interaction_events`, `dish_cost_profiles`, `scheduled_report_configs`, `scheduled_report_runs` (RLS enabled on all 4), plus order/order_item analytics indexes.
+  - Hosted Supabase migrations NOT run (coordinated externally via `make cloud-migrate`).
+- **Backend services & APIs added:**
+  - `backend/app/services/receipts/` (`receipt_schema.py`, `receipt_service.py`, `receipt_renderer.py`, `receipt_pdf.py`) — deterministic PyMuPDF `A4/80mm/58mm` POS receipts & price-free `80mm/58mm` KOTs (zero AI calls).
+  - `backend/app/services/billing/service.py` & `routers/billing.py` — draft/refresh/finalize, flat/% discounts, integer round-off, equal & by-item splits, manager & guest (`X-Palate-Order-Session`) receipt JSON/PDF endpoints.
+  - `backend/app/services/analytics/` & `routers/analytics.py` — Revenue, Dishes, Tables, Portfolio, Ask Palate telemetry (reusing shared `resolve_intelligence_provider()`), Menu Engineering + dish costing, 14d-gated deterministic forecasting, grounded AI insights (`6/hr` rate limit, cached, deterministic fallback), CSV/XLSX/PDF exports, Scheduled Reports archive.
+  - `backend/app/api/routers/orders.py` — price-free chef/manager `kot.pdf` endpoints, active guest order bill summary, and verified `X-Palate-Session-Token` conversion tracking.
+  - Regenerated `frontend/openapi.json` & `frontend/src/lib/api-types.ts` (`117` paths, zero warnings).
+- **Frontend (Modern Gastronomy, zero `@carbon`):**
+  - Added `src/styles/print.css`, `GenerateBillModal.tsx`, `SplitBillModal.tsx`, `KotPrintModal.tsx`, upgraded `ReceiptModal.tsx`, added `Receipt & KOT Templates` tab on `/dashboard/billing`, wired KOT print on `/chef` and `CurrentOrdersPanel`, added guest `Receipt PDF` download in `ShortlistSheet` and click/shortlist telemetry in `AskPalateView`.
+  - Upgraded `/dashboard/analytics` with 7 tabs (`Engagement`, `Revenue & Orders`, `Dishes`, `Tables`, `Portfolio`, `Ask Palate AI`, `Reports & BI`) and `Custom` date range picker.
+- **Verification:** `alembic heads` → `0012`; pytest non-DB `67 passed, 8 deselected (Postgres integration), 0 failed`; Carbon audit `0` hits; `tsc --noEmit` `0` errors; `npm run lint` `0` errors/warnings; `npm run build` passed (`26/26` routes); Playwright `14/14` passed; 9 screenshots visually inspected. Local Postgres (`127.0.0.1:5432`) offline — Postgres integration tests (`test_phase4b_conversations.py`, `test_postgres_integration_*`) await CI Postgres 17.
+- **Reports created:** `BILLING_AND_RECEIPTS_IMPLEMENTATION_REPORT.md`, `THERMAL_PRINTING_IMPLEMENTATION_REPORT.md`, `REVENUE_ANALYTICS_IMPLEMENTATION_REPORT.md`, `ASK_PALATE_ANALYTICS_IMPLEMENTATION_REPORT.md`, `BUSINESS_INTELLIGENCE_IMPLEMENTATION_REPORT.md`, `FINAL_FEATURE_COMPLETION_REPORT.md`.
+
+## 2026-12-28 — V1 Full Functional Acceptance Audit & PostgreSQL/Supabase Handoff (`feat/billing-offline-payments`)
+
+- **Verdict:** **PASS WITH LIMITATIONS** (local Postgres/Docker offline, hosted Supabase migrations not executed, live Gemini key returned HTTP 400 with clean deterministic fallback, no physical thermal printer attached). Payments & Cashfree remain strictly **ON HOLD** (`0010_billing_and_payments.py` and `PAYMENT_RECORDING_IMPLEMENTATION_REPORT.md` preserved untouched).
+- **Bugs discovered & fixed (7 total):**
+  1. `revenue_service.py`: fixed `session.scalars(select(Bill.grand_total_minor, Bill.status)...)` tuple-unpack `TypeError` crash.
+  2. `orders.py` (`download_chef_kot_pdf`): fixed `_user, scoped_rest_id = chef_ctx` tuple-unpack crash on `RestaurantAccessContext`.
+  3. Portfolio Analytics (`portfolio_service.py`, `routers/analytics.py`, `PortfolioTab.tsx`, `analytics/page.tsx`): added missing `date_from`/`date_to` filtering and regenerated `frontend/openapi.json` (`117` paths) & `frontend/src/lib/api-types.ts`.
+  4. `ai_insights.py`: replaced float `gross_billed / 100` formatting with integer `_format_minor_plain` and canonically grounded LLM `metric_value` strings to SQL `facts[metric_key]`.
+  5. `orders/service.py`: normalized offset-naive `customer_session_expires_at` to UTC in `_validate_order_session` before comparing with aware `now`.
+  6. `frontend/src/styles/print.css`: fixed modal containing-block clipping in `@media print` by resetting `[role="dialog"]` ancestors (`position: static`, stripping `backdrop-filter`/`filter`/`transform`/`overflow`) and pinning `[data-print-surface="true"]` to `position: fixed; left: 0; top: 0`.
+  7. `frontend/src/app/dashboard/layout.tsx`: updated `ChefRouteGuard` to render the explicit `data-testid="chef-access-denied"` alert card before redirecting `isChef` users to `/chef` (replacing blank `null` flash).
+- **Test data, automated suites & artifacts:**
+  - Created `scripts/seed_v1_acceptance_data.py` (refuses `supabase.co`/`supabase.com` URLs) and `tests/test_v1_functional_acceptance.py` (10 end-to-end phase tests on isolated SQLite-in-memory harness).
+  - Pytest non-DB: **`77 passed, 8 deselected (Postgres integration), 2 warnings, 0 failed`**. Blocked Postgres CI tests: 8 `test_postgres_integration_*` + 9 `test_phase4b_conversations.py`.
+  - Frontend static & build: `tsc --noEmit` (`0`), `npm run lint` (`0`), `next build --webpack` (**`26/26` routes**), Carbon audit (`0` hits), `alembic heads` → **`0012_analytics_ai_telemetry_and_bi (head)`**.
+  - Playwright (mocked real shapes): `13/13` passed (`billing-payments-ui`, `d6-analytics-settings`, `receipts-and-kot-ui`, `v1-acceptance-evidence`), final `v1-acceptance-evidence.spec.ts` stabilized pass `2/2` (`7.6s`).
+  - Live Gemini probe (`gemini-2.5-flash` via existing `.env` key, zero secrets printed): HTTP 400 (`ClientError`) in `322.39 ms` → cleanly fell back to `deterministic_fallback` (`322.83 ms`, 4 SQL observations, 2 recommendations).
+  - Evidence captured under `frontend/test-results/v1-acceptance-evidence/`: **26 PNG screenshots (`01`–`26`)** and **8 generated artifacts** (`receipt-{a4,80mm,58mm}.pdf`, `kot-{80mm,58mm}.pdf`, `report-revenue.{csv,xlsx,pdf}`).
+  - Measured latencies: receipt HTML `0.13 ms`, receipt PDFs `63.37–67.46 ms`, KOT PDFs `16.15–17.55 ms`, analytics APIs `19.33–64.85 ms`, exports `20.13–162.10 ms`.
+- **Deliverables added:** `PALATE_V1_ACCEPTANCE_AUDIT.md`, `POSTGRES_SUPABASE_MIGRATION_HANDOFF.md`, `scripts/seed_v1_acceptance_data.py`, `tests/test_v1_functional_acceptance.py`, `frontend/tests/v1-acceptance-evidence.spec.ts`.
+- **Status:** Local working tree ready for database integration handoff and combined PR review. No commit, push, PR, or hosted Supabase execution performed.
+
+## 2026-12-28 — PR-Readiness Audit Fixes & Local PostgreSQL 17 Gate Check (`feat/billing-offline-payments`)
+
+- **Verdict:** **NO-GO for PR from this turn** — no commit, push, PR, or hosted Supabase (`make cloud-migrate`) execution performed because local/ephemeral PostgreSQL 17 could not be started in this Windows checkout (`psql`/`pg_isready`/Postgres services missing; Docker Desktop timed out after 90s with `DOCKER_FAILED_TO_START`; follow-up shell check failed with Windows paging-file exhaustion).
+- **Code-level PR-readiness fixes applied (13 files, zero `page.tsx` touched, zero new `@carbon`, Payments/Cashfree strictly ON HOLD):**
+  1. `tests/test_receipts_and_kot.py`: fixed guaranteed CI crash `dev_auth.mint_token` → `dev_auth.issue_token(...)["access_token"]` and asserted `GET /billing-config` (`paper_width_mm == 80`).
+  2. `backend/app/services/intelligence/service.py`: wrapped Ask Palate `record_ai_event` inserts in `with self.db.begin_nested():` (preventing PostgreSQL `InFailedSqlTransaction`) and fixed broken `DiningPreferences` extraction (`diners[*].dietary_types`, `taste_preferences`).
+  3. `backend/app/api/routers/orders.py`: guarded `order_conversion` telemetry with `event_type is not None` (no dupes on idempotent retry) and wrapped lookup + insert in `with session.begin_nested():`.
+  4. `backend/app/services/analytics/scheduled_reports.py`: wrapped export execution + updates in `with session.begin_nested():` so DB failures cleanly persist `status = "failed"`.
+  5. `backend/app/api/routers/analytics.py`: added `_resolve_window_or_400` across all 7 analytics routes + `ValueError` → HTTP 400 on `read_portfolio_analytics`.
+  6. `backend/app/services/analytics/portfolio_service.py`: resolved date window before empty check and returned `date_from`/`date_to` for empty portfolios.
+  7. `backend/app/services/analytics/ai_telemetry.py`: added `_FORMATTED_NUM_RE` to redact formatted phones/cards in `scrub_query_for_telemetry`.
+  8. `backend/app/services/analytics/exports.py`: tightened `sanitize_csv_cell` against leading `\n` and leading whitespace before formula triggers.
+  9. `backend/app/services/analytics/bi_service.py`: enforced `len(item_id) <= 128` in `upsert_dish_cost` (HTTP 400 instead of PG `DataError` 500).
+  10. `backend/app/db/models.py`: synced Migration `0012` indexes (`ix_orders_rest_created`, `ix_order_items_rest_created`, `ix_order_items_rest_item`).
+  11. `backend/app/services/analytics/dishes_service.py` & `forecasting.py`: added defense-in-depth `Order.restaurant_id == restaurant_id` filters.
+  12. `tests/test_analytics_and_bi.py`: added unit assertions for formatted phone scrubbing and leading whitespace/newline formula injection.
+- **Verification run:**
+  - `pytest` non-DB (post-fix): **`77 passed, 8 deselected (Postgres integration), 2 warnings in 20.66s`**.
+  - Live OpenAPI vs `frontend/openapi.json`: exact match (`117` paths).
+  - Pre-edit static checks (no frontend files modified in this audit): `tsc --noEmit` (0 errors), `eslint` (0 errors/warnings), `staging-gateway.test.mjs` (2/2 pass), zero `@carbon` in diff/new files.
+  - Screenshot inspection (`01`–`26`): `04`–`06` receipts and `09`–`10` KOTs crisp (KOTs strictly price-free); minor visual polish items noted (`01`/`02` slight tab clip on `"Receipt & KOT T..."`, `16` transition state on `Portfolio` pill, `17`/`18` identical scroll capture, `24` sticky-header `fullPage` artifact).
+  - Blocked: PostgreSQL 17 `alembic upgrade/downgrade 0009↔0012`, RLS DB query, 8 `test_postgres_integration_*` tests, and 9 `test_phase4b_conversations.py` tests.
+- **Notes:** Unsaved `page.tsx` save-conflict tab preserved untouched (`chef/page.tsx`, `dashboard/analytics/page.tsx`, `m/[slug]/page.tsx`, untracked `dashboard/billing/page.tsx` untouched). `POSTGRES_SUPABASE_MIGRATION_HANDOFF.md` updated with FK/index/CHECK clarifications.
+
 ## 2026-12-29 — Menu import fix (PR #23, live)
 
 - **Merged:** PR #23 squash-merged to `main` `57d64ea`, CI green, deployed

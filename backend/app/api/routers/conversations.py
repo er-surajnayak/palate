@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 import json
-from typing import Iterator
+from typing import Iterator, Literal
 import uuid
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request, Response, status
@@ -21,10 +21,8 @@ from backend.app.services.intelligence.embedding_sync import (
     run_embedding_sync_background,
 )
 from backend.app.services.intelligence.provider import (
-    GeminiIntelligenceProvider,
-    GroqIntelligenceProvider,
     IntelligenceProvider,
-    ProviderUnavailableError,
+    resolve_intelligence_provider,
 )
 from backend.app.services.intelligence.schemas import ConversationalTurnResponse, DiningPreferences
 from backend.app.services.intelligence.service import (
@@ -72,30 +70,7 @@ def _apply_no_store_headers(response: Response) -> None:
 
 
 def _get_provider(request: Request) -> IntelligenceProvider | None:
-    injected = getattr(request.app.state, "intelligence_provider", None)
-    if injected is not None:
-        return injected
-    cfg = request.app.state.settings
-    try:
-        if cfg.gemini_api_key:
-            provider: IntelligenceProvider = GeminiIntelligenceProvider(
-                api_key=cfg.gemini_api_key,
-                model_name=cfg.gemini_model,
-                cache_dir=cfg.palate_cache_dir / "intelligence",
-                max_retries=min(cfg.palate_max_retries, 3),
-            )
-        else:
-            provider = GroqIntelligenceProvider(
-                api_key=cfg.groq_api_key,
-                model_name=cfg.groq_model_name,
-                max_retries=min(cfg.palate_max_retries, 3),
-                gemini_api_key=cfg.gemini_api_key,
-            )
-        request.app.state.intelligence_provider = provider
-        return provider
-    except ProviderUnavailableError:
-        # Published facts remain available without a Gemini credential.
-        return None
+    return resolve_intelligence_provider(request)
 
 
 def _enforce_chat_rate_limit(request: Request, session_token: str | None = None) -> None:
@@ -270,6 +245,44 @@ def reset_or_end_conversation_by_header(
         end=end,
         session=session,
     )
+
+
+class ConversationInteractionEventRequest(BaseModel):
+    event_type: Literal["recommendation_click", "shortlist_add"]
+    item_id: str = Field(..., min_length=1, max_length=128)
+
+
+@router.post("/{slug}/conversations/events", status_code=status.HTTP_202_ACCEPTED)
+def record_conversation_interaction_event(
+    slug: str,
+    body: ConversationInteractionEventRequest,
+    request: Request,
+    response: Response,
+    x_palate_session_token: str | None = Header(default=None),
+    session: Session = Depends(get_db_session, scope="function"),
+):
+    _enforce_chat_rate_limit(request, x_palate_session_token)
+    _apply_no_store_headers(response)
+    token = _require_header_token(x_palate_session_token)
+    svc = ConversationalIntelligenceService(session)
+    try:
+        conv = svc.get_session(slug=slug, session_token=token)
+    except SessionNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except SessionExpiredError as exc:
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail=str(exc)) from exc
+
+    from backend.app.services.analytics.ai_telemetry import record_ai_event
+
+    record_ai_event(
+        session,
+        restaurant_id=conv.restaurant_id,
+        menu_id=conv.menu_id,
+        session_id=conv.id,
+        event_type=body.event_type,
+        accepted_item_id=body.item_id,
+    )
+    return {"status": "recorded"}
 
 
 @router.get("/{slug}/conversations/{session_token}", response_model=ConversationSessionResponse)

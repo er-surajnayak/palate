@@ -18,8 +18,10 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from backend.app.api.rate_limit import SlidingWindowRateLimiter
 from backend.app.api.routers import (
+    analytics,
     audio,
     auth,
+    billing,
     changesets,
     conversations,
     ingestion,
@@ -95,6 +97,9 @@ def create_app(
     )
     app.state.chat_rate_limiter = SlidingWindowRateLimiter(
         max_requests=cfg.palate_rate_limit_chat_per_min, window_seconds=60
+    )
+    app.state.insights_rate_limiter = SlidingWindowRateLimiter(
+        max_requests=6, window_seconds=3600
     )
     app.state.order_broker = OrderEventBroker()
     app.state.intelligence_provider = intelligence_provider
@@ -321,6 +326,8 @@ def create_app(
     app.include_router(changesets.router, prefix=api_v1_prefix)
     app.include_router(public.router, prefix=api_v1_prefix)
     app.include_router(orders.router, prefix=api_v1_prefix)
+    app.include_router(billing.router, prefix=api_v1_prefix)
+    app.include_router(analytics.router, prefix=api_v1_prefix)
     app.include_router(conversations.router, prefix=api_v1_prefix)
 
     return app

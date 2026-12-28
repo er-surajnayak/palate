@@ -25,6 +25,7 @@ import {
   type DiningPreferences,
   type RecommendationCardData,
 } from '@/lib/customer/ask-palate-api';
+import { API_BASE_URL } from '@/lib/api-client';
 import type { AskPalateContext } from '@/lib/customer/ask-palate-contracts';
 import {
   ActivePreferencesBar,
@@ -99,6 +100,42 @@ export function AskPalateView({
 }) {
   const inputId = useId();
   const [sessionToken, setSessionToken] = useState<string | null>(null);
+  const trackEvent = useCallback(
+    (eventType: 'recommendation_click' | 'shortlist_add', itemId: string) => {
+      if (!sessionToken || !isOnline) return;
+      try {
+        void fetch(
+          `${API_BASE_URL}/api/v1/public/restaurants/${encodeURIComponent(context.restaurantSlug)}/conversations/events`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Palate-Session-Token': sessionToken,
+            },
+            body: JSON.stringify({ event_type: eventType, item_id: itemId }),
+            keepalive: true,
+          }
+        ).catch(() => {});
+      } catch {
+        // Never disrupt guest UX on telemetry failures
+      }
+    },
+    [sessionToken, isOnline, context.restaurantSlug]
+  );
+  const handleTrackedOpenDish = useCallback(
+    (itemId: string) => {
+      trackEvent('recommendation_click', itemId);
+      onOpenDish(itemId);
+    },
+    [trackEvent, onOpenDish]
+  );
+  const handleTrackedAddRecommendation = useCallback(
+    (card: RecommendationCardData) => {
+      trackEvent('shortlist_add', card.item_id);
+      onAddRecommendation(card);
+    },
+    [trackEvent, onAddRecommendation]
+  );
   const [preferences, setPreferences] = useState<DiningPreferences | null>(null);
   const [messages, setMessages] = useState<ChatTurnItem[]>([]);
   const [input, setInput] = useState('');
@@ -530,15 +567,15 @@ export function AskPalateView({
                       <MealCombinationCardView
                         meal={turn.meal_combination}
                         onAddMeal={onAddMeal}
-                        onOpenDish={onOpenDish}
+                        onOpenDish={handleTrackedOpenDish}
                       />
                     )}
 
                     {turn.comparison && (
                       <DishComparisonCardView
                         comparison={turn.comparison}
-                        onOpenDish={onOpenDish}
-                        onAddRecommendation={onAddRecommendation}
+                        onOpenDish={handleTrackedOpenDish}
+                        onAddRecommendation={handleTrackedAddRecommendation}
                       />
                     )}
 
@@ -553,8 +590,8 @@ export function AskPalateView({
                                 key={`${key}:${idx}`}
                                 card={card}
                                 added={addedItemKeys.has(key)}
-                                onOpenDish={onOpenDish}
-                                onAddRecommendation={onAddRecommendation}
+                                onOpenDish={handleTrackedOpenDish}
+                                onAddRecommendation={handleTrackedAddRecommendation}
                               />
                             );
                           })}

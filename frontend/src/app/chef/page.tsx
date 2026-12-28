@@ -25,6 +25,7 @@ import {
 } from '@/lib/api-client';
 import { KitchenOrderCard } from './KitchenOrderCard';
 import { RejectOrderModal } from './RejectOrderModal';
+import { KotPrintModal } from '@/components/kitchen/KotPrintModal';
 import './kitchen.css';
 
 type KitchenTab = 'active' | 'completed' | 'rejected';
@@ -68,6 +69,7 @@ export default function ChefDashboardPage() {
   const [rejectTarget, setRejectTarget] = useState<ChefOrderResponse | null>(null);
   const [rejectItemTarget, setRejectItemTarget] = useState<ChefOrderItemResponse | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [kotOrder, setKotOrder] = useState<ChefOrderResponse | null>(null);
   const [toasts, setToasts] = useState<KitchenToast[]>([]);
   const [nowMs, setNowMs] = useState<number>(0);
   const toastTimersRef = useRef<number[]>([]);
@@ -628,6 +630,7 @@ export default function ChefDashboardPage() {
                         setRejectItemTarget(item);
                         setRejectReason('');
                       }}
+                      onPrintKot={(target) => setKotOrder(target)}
                     />
                   ))}
                 </div>
@@ -659,6 +662,13 @@ export default function ChefDashboardPage() {
             void handleAction(rejectTarget, 'reject', rejectReason);
           }
         }}
+      />
+
+      <KotPrintModal
+        order={kotOrder}
+        restaurantName={chefRestaurants.find((r) => r.id === activeRestId)?.name}
+        pdfPath={kotOrder ? `/api/v1/chef/restaurants/${activeRestId}/orders/${kotOrder.id}/kot.pdf` : ''}
+        onClose={() => setKotOrder(null)}
       />
 
       {toasts.length > 0 && (

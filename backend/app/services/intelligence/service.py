@@ -627,4 +627,48 @@ class ConversationalIntelligenceService:
         conv.published_revision_number = latest_rev.revision_number
         self.db.flush()
 
+        # Append-only privacy-conscious telemetry (never breaks customer conversation on error)
+        try:
+            from backend.app.services.analytics.ai_telemetry import record_ai_event
+
+            model_name = getattr(self.provider, "model_name", None) if self.provider else None
+            pref_diet = sorted({
+                str(dt)
+                for diner in (getattr(updated_prefs, "diners", None) or [])
+                for dt in (getattr(diner, "dietary_types", None) or [])
+                if dt and str(dt) != "none"
+            })
+            pref_taste = [str(t) for t in (getattr(updated_prefs, "taste_preferences", None) or []) if t]
+            with self.db.begin_nested():
+                record_ai_event(
+                    self.db,
+                    restaurant_id=restaurant.id,
+                    menu_id=latest_menu.id,
+                    session_id=conv.id,
+                    event_type="conversation_turn",
+                    intent_category=intent.action,
+                    query_text=message_text,
+                    recommended_item_ids=[c.item_id for c in cards],
+                    dietary_preferences=pref_diet,
+                    taste_preferences=pref_taste,
+                    model_name=model_name,
+                    prompt_tokens=response_obj.telemetry.input_tokens,
+                    completion_tokens=response_obj.telemetry.output_tokens,
+                    embedding_calls=response_obj.telemetry.embedding_calls,
+                    latency_ms=response_obj.telemetry.latency_ms,
+                )
+                if not cards and final_status in {"clarification", "refusal"}:
+                    record_ai_event(
+                        self.db,
+                        restaurant_id=restaurant.id,
+                        menu_id=latest_menu.id,
+                        session_id=conv.id,
+                        event_type="unfulfilled_request",
+                        intent_category=intent.action,
+                        query_text=message_text,
+                        unfulfilled_reason=draft.clarification_question or final_status,
+                    )
+        except Exception:
+            logging.getLogger(__name__).warning("Failed to record Ask Palate telemetry event", exc_info=True)
+
         return response_obj

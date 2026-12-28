@@ -160,7 +160,10 @@ def _validate_order_session(
         raise OrderAuthError("Invalid or expired order session.")
 
     now = _utcnow()
-    if order.customer_session_expires_at is None or order.customer_session_expires_at <= now:
+    exp = order.customer_session_expires_at
+    if exp is not None and exp.tzinfo is None:
+        exp = exp.replace(tzinfo=timezone.utc)
+    if exp is None or exp <= now:
         raise OrderAuthError("Order session has expired.")
 
     if expected_order_id is not None and order.id != expected_order_id:

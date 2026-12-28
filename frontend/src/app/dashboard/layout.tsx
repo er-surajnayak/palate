@@ -24,7 +24,22 @@ function ChefRouteGuard({ children }: { children: React.ReactNode }) {
   }, [ready, user, isChef, router]);
 
   if (ready && user && isChef) {
-    return null;
+    return (
+      <div
+        role="alert"
+        data-testid="chef-access-denied"
+        className="flex min-h-screen items-center justify-center bg-porcelain p-6 font-sans text-espresso"
+      >
+        <div className="max-w-md rounded-3xl border border-paprika/30 bg-surface p-8 text-center shadow-sm">
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-paprika">Access restricted</p>
+          <h1 className="mt-2 font-display text-2xl font-medium text-espresso">Kitchen Manager account</h1>
+          <p className="mt-2 text-sm text-text-muted">
+            Kitchen Manager accounts cannot access billing, receipts management, or analytics.
+            Redirecting to your Kitchen Display…
+          </p>
+        </div>
+      </div>
+    );
   }
   return <>{children}</>;
 }

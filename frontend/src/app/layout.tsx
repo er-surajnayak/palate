@@ -4,6 +4,7 @@ import { Fraunces, Manrope } from 'next/font/google';
 import { QueryProvider } from '@/components/QueryProvider';
 import { CarbonLeakGuard } from '@/components/CarbonLeakGuard';
 import '@/styles/tokens.css';
+import '@/styles/print.css';
 
 const fraunces = Fraunces({ subsets: ['latin'], variable: '--font-fraunces' });
 const manrope = Manrope({ subsets: ['latin'], variable: '--font-manrope' });
