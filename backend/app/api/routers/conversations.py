@@ -22,6 +22,7 @@ from backend.app.services.intelligence.embedding_sync import (
 )
 from backend.app.services.intelligence.provider import (
     IntelligenceProvider,
+    ProviderUnavailableError,
     resolve_intelligence_provider,
 )
 from backend.app.services.intelligence.schemas import ConversationalTurnResponse, DiningPreferences

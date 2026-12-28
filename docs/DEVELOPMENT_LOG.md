@@ -1226,6 +1226,7 @@ No commit, push or cloud deployment was made.
   - Blocked: PostgreSQL 17 `alembic upgrade/downgrade 0009↔0012`, RLS DB query, 8 `test_postgres_integration_*` tests, and 9 `test_phase4b_conversations.py` tests.
 - **Notes:** Unsaved `page.tsx` save-conflict tab preserved untouched (`chef/page.tsx`, `dashboard/analytics/page.tsx`, `m/[slug]/page.tsx`, untracked `dashboard/billing/page.tsx` untouched). `POSTGRES_SUPABASE_MIGRATION_HANDOFF.md` updated with FK/index/CHECK clarifications.
 - **CI Fix (PR #22, run `52350687993`):** PostgreSQL 17 `alembic upgrade head` caught `StringDataRightTruncation` because `0012_analytics_ai_telemetry_and_bi` (34 chars) exceeded Alembic's `alembic_version.version_num VARCHAR(32)`. Shortened `revision` in `alembic/versions/0012_analytics_ai_telemetry_and_bi.py` to `0012_analytics_ai_bi` (20 chars) and updated `POSTGRES_SUPABASE_MIGRATION_HANDOFF.md`.
+- **CI Fix (PR #22, run `52351103929`):** Migrations passed on PostgreSQL 17 and `178/183` tests passed (including all 8 `test_postgres_integration_*` tests). The 5 failures (`test_phase4b_conversations.py`, `test_phase5d_runtime.py`) were a missing `ProviderUnavailableError` import in `backend/app/api/routers/conversations.py` after the `resolve_intelligence_provider` refactor. Restored the import.
 
 ## 2026-12-29 — Menu import fix (PR #23, live)
 
