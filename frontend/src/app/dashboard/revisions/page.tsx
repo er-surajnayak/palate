@@ -22,6 +22,25 @@ interface EmbeddingStatusResponse {
   stale_items?: number;
 }
 
+type SnapshotLike = {
+  categories?: Array<{
+    items?: Array<{ is_archived?: boolean }>;
+    subcategories?: Array<{ items?: Array<{ is_archived?: boolean }> }>;
+  }>;
+} | null;
+
+function countActiveItems(snap?: SnapshotLike): number {
+  if (!snap?.categories) return 0;
+  let total = 0;
+  for (const cat of snap.categories) {
+    total += (cat.items ?? []).filter((i) => !i.is_archived).length;
+    for (const sub of cat.subcategories ?? []) {
+      total += (sub.items ?? []).filter((i) => !i.is_archived).length;
+    }
+  }
+  return total;
+}
+
 function RevisionsContent() {
   const queryClient = useQueryClient();
   const { activeRestaurant, activeMenu, refreshWorkspaces } = useAuth();
@@ -40,6 +59,16 @@ function RevisionsContent() {
     queryFn: ({ signal }) =>
       apiFetch<RevisionSummaryResponse[]>(
         `/api/v1/restaurants/${restId}/menus/${menuId}/revisions`,
+        { signal }
+      ),
+  });
+
+  const draftQuery = useQuery({
+    queryKey: ['menu-draft', restId, menuId],
+    enabled: Boolean(restId && menuId && activeMenu?.current_draft_revision_id),
+    queryFn: ({ signal }) =>
+      apiFetch<RevisionDetailResponse>(
+        `/api/v1/restaurants/${restId}/menus/${menuId}/draft`,
         { signal }
       ),
   });
@@ -64,6 +93,9 @@ function RevisionsContent() {
       ),
   });
 
+  const draftItemCount = countActiveItems(draftQuery.data?.snapshot as SnapshotLike);
+  const pubItemCount = countActiveItems(publishedQuery.data?.snapshot as SnapshotLike);
+
   const handleSyncEmbeddings = async () => {
     if (!restId || !menuId) return;
     setSyncingEmbeddings(true);
@@ -80,8 +112,18 @@ function RevisionsContent() {
     }
   };
 
+  const invalidateMenuQueries = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['menu-revisions', restId, menuId] }),
+      queryClient.invalidateQueries({ queryKey: ['menu-draft', restId, menuId] }),
+      queryClient.invalidateQueries({ queryKey: ['menu-published', restId, menuId] }),
+      queryClient.invalidateQueries({ queryKey: ['embedding-status', restId, menuId] }),
+    ]);
+  };
+
   const revisions = revisionsQuery.data ?? [];
-  const latestDraft = revisions.find((r) => r.id === activeMenu?.current_draft_revision_id) ?? revisions[0];
+  const latestDraft =
+    revisions.find((r) => r.id === activeMenu?.current_draft_revision_id) ?? revisions[0];
 
   const handlePublish = async () => {
     if (!restId || !menuId || !latestDraft) return;
@@ -108,7 +150,7 @@ function RevisionsContent() {
       );
       setConfirmOpen(false);
       await refreshWorkspaces();
-      queryClient.invalidateQueries({ queryKey: ['menu-revisions', restId, menuId] });
+      await invalidateMenuQueries();
       notify('success', 'Menu published', 'Guests now see the latest version.');
     } catch (err) {
       notify('error', 'Publish failed', err instanceof ApiError ? err.message : undefined);
@@ -126,8 +168,7 @@ function RevisionsContent() {
         body: JSON.stringify({ target_revision_id: revisionId }),
       });
       await refreshWorkspaces();
-      queryClient.invalidateQueries({ queryKey: ['menu-revisions', restId, menuId] });
-      queryClient.invalidateQueries({ queryKey: ['menu-draft', restId, menuId] });
+      await invalidateMenuQueries();
       notify('success', 'Menu rolled back');
     } catch (err) {
       notify('error', 'Rollback failed', err instanceof ApiError ? err.message : undefined);
@@ -164,43 +205,70 @@ function RevisionsContent() {
         <MenuSubNav active="revisions" />
       </header>
 
-      {/* Published AI Search Index / Embedding Sync status */}
-      {activeMenu?.current_published_revision_id && (
-        <section
-          aria-label="Published version and AI search index"
-          className="flex flex-col gap-3 rounded-2xl border border-border bg-surface px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div className="space-y-0.5">
-            <p className="text-sm font-semibold text-espresso">
-              {publishedQuery.data
-                ? `Live: Revision ${publishedQuery.data.revision_number}`
-                : 'Live menu active'}
-            </p>
-            <p className="text-xs text-text-muted">
-              {embeddingQuery.data
-                ? `AI search index: ${embeddingQuery.data.valid_items ?? 0}/${embeddingQuery.data.total_items ?? 0} synced${
-                    (embeddingQuery.data.missing_items ?? 0) + (embeddingQuery.data.stale_items ?? 0) > 0
-                      ? ` · ${(embeddingQuery.data.missing_items ?? 0) + (embeddingQuery.data.stale_items ?? 0)} pending`
-                      : ''
-                  }`
-                : embeddingQuery.isError
-                  ? 'Could not load AI search index status.'
-                  : 'Checking AI search index…'}
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={syncingEmbeddings}
-            onClick={handleSyncEmbeddings}
-            className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-full border border-espresso/25 bg-porcelain px-4 text-xs font-semibold text-espresso hover:bg-oat disabled:opacity-50"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${syncingEmbeddings ? 'animate-spin' : ''}`}
-              aria-hidden
-            />
-            {syncingEmbeddings ? 'Syncing…' : 'Sync search index'}
-          </button>
-        </section>
+      {/* Draft & Published summary strip */}
+      {(draftQuery.data || activeMenu?.current_published_revision_id) && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {draftQuery.data && (
+            <section
+              aria-label="Current draft summary"
+              className="rounded-2xl border border-border bg-surface px-5 py-4"
+            >
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-text-muted">
+                Current draft
+              </p>
+              <p className="mt-1 text-sm font-semibold text-espresso">
+                Draft: Revision {draftQuery.data.revision_number} · {draftItemCount}{' '}
+                {draftItemCount === 1 ? 'item' : 'items'}
+              </p>
+              <p className="mt-0.5 text-xs text-text-muted capitalize">
+                Status: {draftQuery.data.review_status}
+              </p>
+            </section>
+          )}
+
+          {activeMenu?.current_published_revision_id && (
+            <section
+              aria-label="Published version and AI search index"
+              className="flex flex-col gap-3 rounded-2xl border border-border bg-surface px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="space-y-0.5">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-herb">
+                  Live menu
+                </p>
+                <p className="text-sm font-semibold text-espresso">
+                  {publishedQuery.data
+                    ? `Live: Revision ${publishedQuery.data.revision_number} · ${pubItemCount} ${
+                        pubItemCount === 1 ? 'item' : 'items'
+                      }`
+                    : 'Live menu active'}
+                </p>
+                <p className="text-xs text-text-muted">
+                  {embeddingQuery.data
+                    ? `AI search index: ${embeddingQuery.data.valid_items ?? 0}/${embeddingQuery.data.total_items ?? 0} synced${
+                        (embeddingQuery.data.missing_items ?? 0) + (embeddingQuery.data.stale_items ?? 0) > 0
+                          ? ` · ${(embeddingQuery.data.missing_items ?? 0) + (embeddingQuery.data.stale_items ?? 0)} pending`
+                          : ''
+                      }`
+                    : embeddingQuery.isError
+                      ? 'Could not load AI search index status.'
+                      : 'Checking AI search index…'}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={syncingEmbeddings}
+                onClick={() => void handleSyncEmbeddings()}
+                className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-full border border-espresso/25 bg-porcelain px-4 text-xs font-semibold text-espresso hover:bg-oat disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${syncingEmbeddings ? 'animate-spin' : ''}`}
+                  aria-hidden
+                />
+                {syncingEmbeddings ? 'Syncing…' : 'Sync search index'}
+              </button>
+            </section>
+          )}
+        </div>
       )}
 
       {revisions.length === 0 ? (
@@ -247,7 +315,7 @@ function RevisionsContent() {
                   <button
                     type="button"
                     disabled={rollingBackId === rev.id}
-                    onClick={() => handleRollback(rev.id)}
+                    onClick={() => void handleRollback(rev.id)}
                     className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-porcelain px-4 text-xs font-semibold text-espresso hover:bg-oat disabled:opacity-50"
                   >
                     <RotateCcw className="h-3.5 w-3.5 text-text-muted" aria-hidden />
@@ -270,8 +338,11 @@ function RevisionsContent() {
           <div className="w-full max-w-sm rounded-3xl border border-border bg-surface p-6 shadow-xl">
             <h2 className="font-display text-2xl font-medium text-espresso">Publish menu?</h2>
             <p className="mt-2 text-sm text-text-muted">
-              Revision {latestDraft?.revision_number} will become live immediately on all guest QR
-              menus.
+              Revision {latestDraft?.revision_number}
+              {draftQuery.data
+                ? ` (${draftItemCount} ${draftItemCount === 1 ? 'item' : 'items'})`
+                : ''}{' '}
+              will become live immediately on all guest QR menus.
             </p>
             <div className="mt-6 flex items-center justify-end gap-2">
               <button
@@ -284,7 +355,7 @@ function RevisionsContent() {
               <button
                 type="button"
                 disabled={publishing}
-                onClick={handlePublish}
+                onClick={() => void handlePublish()}
                 className="inline-flex min-h-10 items-center rounded-full bg-herb px-5 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-50"
               >
                 {publishing ? 'Publishing…' : 'Confirm & Publish'}

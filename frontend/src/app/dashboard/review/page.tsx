@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Check, CheckCheck, X } from 'lucide-react';
+import { AlertTriangle, Check, CheckCheck, Info, X } from 'lucide-react';
 import { ManagerShell } from '@/components/ManagerShell';
 import { MenuSubNav } from '@/components/menu/MenuSubNav';
 import { useAuth } from '@/context/AuthContext';
@@ -16,11 +16,12 @@ import {
 
 function ReviewContent() {
   const queryClient = useQueryClient();
-  const { activeRestaurant, activeMenu } = useAuth();
+  const { activeRestaurant, activeMenu, refreshWorkspaces } = useAuth();
   const { notify } = useToast();
   const restId = activeRestaurant?.id;
   const menuId = activeMenu?.id;
   const [applying, setApplying] = useState(false);
+  const [confirmApplyOpen, setConfirmApplyOpen] = useState(false);
 
   const changeSetsQuery = useQuery({
     queryKey: ['change-sets', restId, menuId],
@@ -43,15 +44,48 @@ function ReviewContent() {
     [activeCs]
   );
 
-  const refreshAll = () => {
-    queryClient.invalidateQueries({ queryKey: ['change-sets', restId, menuId] });
-    queryClient.invalidateQueries({ queryKey: ['menu-draft', restId, menuId] });
+  const approvedCount = useMemo(
+    () => changes.filter((c) => c.approval_status === 'approved').length,
+    [changes]
+  );
+  const pendingCount = useMemo(
+    () => changes.filter((c) => c.approval_status === 'pending').length,
+    [changes]
+  );
+  const rejectedCount = useMemo(
+    () => changes.filter((c) => c.approval_status === 'rejected').length,
+    [changes]
+  );
+  const approvedRemovals = useMemo(
+    () =>
+      changes.filter(
+        (c) => c.approval_status === 'approved' && c.change_type === 'removal_candidate'
+      ),
+    [changes]
+  );
+  const unresolvedConflicts = useMemo(
+    () =>
+      changes.filter(
+        (c) =>
+          (c.change_type === 'conflict' || c.change_type === 'ambiguous_match') &&
+          !c.resolution_action
+      ),
+    [changes]
+  );
+
+  const refreshAll = async () => {
+    await refreshWorkspaces();
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['change-sets', restId, menuId] }),
+      queryClient.invalidateQueries({ queryKey: ['menu-draft', restId, menuId] }),
+      queryClient.invalidateQueries({ queryKey: ['menu-revisions', restId, menuId] }),
+    ]);
   };
 
   const handleAction = async (path: string, message: string) => {
     try {
       await apiFetch(path, { method: 'POST' });
-      refreshAll();
+      await refreshAll();
       notify('success', message);
     } catch (err) {
       notify('error', 'Action failed', err instanceof ApiError ? err.message : undefined);
@@ -66,7 +100,8 @@ function ReviewContent() {
         `/api/v1/restaurants/${restId}/menus/${menuId}/change-sets/${activeCs.id}/apply`,
         { method: 'POST' }
       );
-      refreshAll();
+      setConfirmApplyOpen(false);
+      await refreshAll();
       notify('success', 'Approved changes applied to draft');
     } catch (err) {
       notify('error', 'Apply failed', err instanceof ApiError ? err.message : undefined);
@@ -76,6 +111,8 @@ function ReviewContent() {
   };
 
   if (!activeRestaurant) return null;
+
+  const canApply = unresolvedConflicts.length === 0 && approvedCount > 0 && !applying;
 
   return (
     <div className="space-y-6">
@@ -94,9 +131,9 @@ function ReviewContent() {
               <button
                 type="button"
                 onClick={() =>
-                  handleAction(
+                  void handleAction(
                     `/api/v1/restaurants/${restId}/menus/${menuId}/change-sets/${activeCs.id}/approve-all`,
-                    'All changes approved'
+                    'All valid changes approved'
                   )
                 }
                 className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-espresso/25 bg-surface px-4 text-xs font-semibold text-espresso hover:bg-oat"
@@ -106,17 +143,50 @@ function ReviewContent() {
               </button>
               <button
                 type="button"
-                disabled={applying}
-                onClick={handleApply}
+                disabled={!canApply}
+                onClick={() => setConfirmApplyOpen(true)}
                 className="inline-flex min-h-10 items-center rounded-full bg-herb px-5 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-50"
               >
-                {applying ? 'Applying…' : `Add ${changes.length} to draft`}
+                {applying ? 'Applying…' : `Add ${approvedCount} approved to draft`}
               </button>
             </div>
           )}
         </div>
         <MenuSubNav active="review" pendingCount={changes.length} />
       </header>
+
+      {activeCs && changes.length > 0 && unresolvedConflicts.length > 0 && (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-2xl border border-paprika/40 bg-paprika/5 px-4 py-3 text-xs text-paprika"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <div>
+            <p className="font-semibold">
+              Resolve {unresolvedConflicts.length}{' '}
+              {unresolvedConflicts.length === 1 ? 'conflict' : 'conflicts'} before applying
+            </p>
+            <p className="mt-0.5 text-paprika/90">
+              Choose &ldquo;Use existing&rdquo; or &ldquo;Create distinct&rdquo; on flagged items below.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {activeCs && changes.length > 0 && unresolvedConflicts.length === 0 && approvedCount === 0 && pendingCount > 0 && (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-2xl border border-border bg-oat/55 px-4 py-3 text-xs text-espresso"
+        >
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-text-muted" aria-hidden />
+          <div>
+            <p className="font-semibold">No changes approved yet</p>
+            <p className="mt-0.5 text-text-muted">
+              Click &ldquo;Approve all&rdquo; or accept individual items below before applying to draft.
+            </p>
+          </div>
+        </div>
+      )}
 
       {!activeCs || changes.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-border bg-surface px-6 py-14 text-center">
@@ -139,10 +209,9 @@ function ReviewContent() {
             const hasPriceChange = (chg.field_changes ?? []).some((fc) =>
               String(fc.field_path ?? '').includes('price')
             );
-            const needsCheck =
-              chg.change_type === 'ambiguous_match' ||
-              chg.change_type === 'conflict' ||
-              hasPriceChange;
+            const isConflict =
+              chg.change_type === 'ambiguous_match' || chg.change_type === 'conflict';
+            const needsCheck = (isConflict && !chg.resolution_action) || hasPriceChange;
             const displayName =
               chg.proposed_item?.original_name ?? chg.item_id ?? chg.change_id;
 
@@ -161,7 +230,7 @@ function ReviewContent() {
                     <span
                       className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                         needsCheck
-                          ? 'bg-marigold/25 text-espresso'
+                          ? 'border border-paprika/30 bg-paprika/10 text-paprika'
                           : 'bg-herb/15 text-herb'
                       }`}
                     >
@@ -170,9 +239,22 @@ function ReviewContent() {
                           <AlertTriangle className="h-3 w-3" aria-hidden />
                           {hasPriceChange ? 'Check price' : 'Possible duplicate'}
                         </>
+                      ) : chg.resolution_action ? (
+                        `Resolved: ${chg.resolution_action.replace(/_/g, ' ')}`
                       ) : (
                         'High confidence'
                       )}
+                    </span>
+                    <span
+                      className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${
+                        approved
+                          ? 'bg-herb/15 text-herb'
+                          : rejected
+                            ? 'bg-paprika/15 text-paprika'
+                            : 'bg-oat text-espresso'
+                      }`}
+                    >
+                      {chg.approval_status}
                     </span>
                   </div>
                   <p className="text-xs text-text-muted">
@@ -182,7 +264,7 @@ function ReviewContent() {
                 </div>
 
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  {(chg.change_type === 'ambiguous_match' || chg.change_type === 'conflict') && (
+                  {isConflict && (
                     <>
                       {(chg.candidate_item_ids ?? []).length > 0 && (
                         <button
@@ -194,16 +276,20 @@ function ReviewContent() {
                                 method: 'POST',
                                 body: JSON.stringify({
                                   action: 'select_existing',
-                                  existing_item_id: chg.candidate_item_ids?.[0],
+                                  selected_existing_item_id: chg.candidate_item_ids?.[0],
                                 }),
                               }
                             )
-                              .then(() => {
-                                refreshAll();
+                              .then(async () => {
+                                await refreshAll();
                                 notify('success', 'Linked to existing item');
                               })
                               .catch((err) =>
-                                notify('error', 'Resolve failed', err instanceof ApiError ? err.message : undefined)
+                                notify(
+                                  'error',
+                                  'Resolve failed',
+                                  err instanceof ApiError ? err.message : undefined
+                                )
                               )
                           }
                           className="inline-flex min-h-8 items-center rounded-full border border-espresso/25 bg-surface px-3 text-xs font-semibold text-espresso hover:bg-oat"
@@ -221,12 +307,16 @@ function ReviewContent() {
                               body: JSON.stringify({ action: 'create_distinct' }),
                             }
                           )
-                            .then(() => {
-                              refreshAll();
+                            .then(async () => {
+                              await refreshAll();
                               notify('success', 'Marked as distinct dish');
                             })
                             .catch((err) =>
-                              notify('error', 'Resolve failed', err instanceof ApiError ? err.message : undefined)
+                              notify(
+                                'error',
+                                'Resolve failed',
+                                err instanceof ApiError ? err.message : undefined
+                              )
                             )
                         }
                         className="inline-flex min-h-8 items-center rounded-full border border-border bg-porcelain px-3 text-xs font-semibold text-espresso hover:bg-oat"
@@ -238,7 +328,7 @@ function ReviewContent() {
                   <button
                     type="button"
                     onClick={() =>
-                      handleAction(
+                      void handleAction(
                         `/api/v1/restaurants/${restId}/menus/${menuId}/change-sets/${activeCs.id}/changes/${chg.change_id}/approve`,
                         'Change approved'
                       )
@@ -255,7 +345,7 @@ function ReviewContent() {
                   <button
                     type="button"
                     onClick={() =>
-                      handleAction(
+                      void handleAction(
                         `/api/v1/restaurants/${restId}/menus/${menuId}/change-sets/${activeCs.id}/changes/${chg.change_id}/reject`,
                         'Change rejected'
                       )
@@ -273,6 +363,51 @@ function ReviewContent() {
               </article>
             );
           })}
+        </div>
+      )}
+
+      {confirmApplyOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm apply changes"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-espresso/45 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-sm rounded-3xl border border-border bg-surface p-6 shadow-xl">
+            <h2 className="font-display text-2xl font-medium text-espresso">
+              Apply changes to draft?
+            </h2>
+            <p className="mt-2 text-sm text-text-muted">
+              {approvedRemovals.length > 0 && (
+                <span className="font-semibold text-paprika">
+                  Warning: {approvedRemovals.length}{' '}
+                  {approvedRemovals.length === 1 ? 'item' : 'items'} will be removed from the draft menu.{' '}
+                </span>
+              )}
+              Apply {approvedCount} approved {approvedCount === 1 ? 'change' : 'changes'} to draft? (
+              {pendingCount} pending will be skipped, {rejectedCount} rejected.)
+            </p>
+            <p className="mt-2 text-xs text-text-muted">
+              This creates a new draft revision without altering your live published menu until you publish.
+            </p>
+            <div className="mt-6 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmApplyOpen(false)}
+                className="inline-flex min-h-10 items-center rounded-full px-4 text-sm font-semibold text-text-muted hover:bg-oat"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={applying}
+                onClick={() => void handleApply()}
+                className="inline-flex min-h-10 items-center rounded-full bg-herb px-5 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-50"
+              >
+                {applying ? 'Applying…' : `Apply ${approvedCount}`}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
