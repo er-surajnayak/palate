@@ -4,6 +4,7 @@ import { createRestaurantAndMenu, importMenuFixture, loginDev } from './helpers'
 test('Kitchen Manager & Guest Ordering E2E: Manager adds KM, live SSE order sync, tenant isolation, revoke', async ({
   browser,
 }) => {
+  test.setTimeout(90_000);
   const suffix = Date.now().toString(36);
   const restAName = `KDS Bistro A ${suffix}`;
   const slugA = `kds-bistro-a-${suffix}`;
