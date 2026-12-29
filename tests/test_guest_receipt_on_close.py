@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 import hashlib
 import os
 from types import SimpleNamespace
@@ -270,8 +271,9 @@ def _pg_env():
     from backend.app.auth.dev_auth import DevAuthManager
     from backend.app.auth.password_auth import ChefAuthManager, CompositeTokenVerifier, provision_chef_account
     from backend.app.core.config import Settings
-    from backend.app.db.models import MenuRevision, RestaurantMembership, UserProfile
+    from backend.app.db.models import RestaurantMembership, UserProfile
     from backend.app.schemas.menu import (
+        AvailabilityStatus,
         DietaryType,
         MenuCategory,
         MenuItem,
@@ -335,27 +337,35 @@ def _pg_env():
                                 item_id="d_biryani",
                                 original_name="Hyderabadi Dum Biryani",
                                 normalised_name="hyderabadi dum biryani",
-                                category_id="mains",
                                 dietary_type=DietaryType.NON_VEG,
-                                base_price=400.0,
-                                sources=[src],
+                                availability=AvailabilityStatus.AVAILABLE,
+                                base_price=Decimal("400"),
+                                source=src,
                             )
                         ],
                     )
                 ],
             )
-            rev = MenuRevision(
-                menu_id=menu.id,
+            draft_rev = svc.persist_draft_revision(
                 restaurant_id=rest.id,
-                revision_number=1,
-                status="draft",
-                snapshot=snap.model_dump(mode="json"),
-                created_by=owner_email,
+                menu_id=menu.id,
+                menu_snapshot=snap,
+                change_reason="Seed guest receipt test menu",
+                actor=owner_email,
             )
-            s.add(rev)
-            s.flush()
-            svc.approve_revision(menu_id=menu.id, revision_id=rev.id, actor=owner_email)
-            svc.publish_revision(menu_id=menu.id, revision_id=rev.id, actor=owner_email)
+            approved_rev = svc.review_and_approve_revision(
+                restaurant_id=rest.id,
+                menu_id=menu.id,
+                revision_id=draft_rev.id,
+                reviewer=owner_email,
+                allow_unresolved_ambiguities=True,
+            )
+            svc.publish_revision(
+                restaurant_id=rest.id,
+                menu_id=menu.id,
+                revision_id=approved_rev.id,
+                actor=owner_email,
+            )
             km = provision_chef_account(
                 s,
                 email=f"km-{suffix}@example.test",
@@ -365,7 +375,7 @@ def _pg_env():
             )
             s.commit()
             owner_hdr = {"Authorization": f"Bearer {dev_mgr.issue_token(user_id=owner_id, email=owner_email)['access_token']}"}
-            chef_hdr = {"Authorization": f"Bearer {chef_mgr.issue_token(user_id=km.id, email=km.email)['access_token']}"}
+            chef_hdr = {"Authorization": f"Bearer {chef_mgr.issue_token(user_id=km.id, email=km.email, full_name=km.full_name)['access_token']}"}
             return rest, menu, owner_hdr, chef_hdr
 
     return engine, client, seed
