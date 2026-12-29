@@ -1313,3 +1313,16 @@ No commit, push or cloud deployment was made.
   Playwright `frontend/tests/reset-password.spec.ts` 3 passed (mocked
   GoTrue, real shapes); tsc/lint/build pass. Screenshots in workspace
   palate-design/reset-password-screenshots.
+- CI fix (run 52513884550): Playwright step failed because the
+  backend-and-frontend job built the frontend without
+  NEXT_PUBLIC_SUPABASE_URL/ANON_KEY, so `getSupabaseClient()` returned
+  null and `/reset-password` fell into the expired-link state (recovery +
+  signup-confirmation specs failed; expired spec passed). The GitHub
+  integration cannot push `.github/workflows/ci.yml` changes (403), so
+  the fix is code-side instead: `getSupabaseClient()` falls back to a
+  synthetic local Supabase URL (`http://127.0.0.1:54321`, dummy anon
+  key) only when env is missing AND the hostname is localhost/127.0.0.1
+  — never on a production hostname. Specs intercept `**/auth/v1/**`,
+  no real project is reached. Re-verified locally with a CI-equivalent
+  build without Supabase env: reset-password 3 passed, tsc/lint pass.
+  Full suite needs CI Postgres/backend (unavailable in cloud clone).
