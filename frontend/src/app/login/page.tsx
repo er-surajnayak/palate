@@ -303,9 +303,9 @@ function LoginPageInner() {
   };
 
   return (
-    <main className="grid min-h-screen bg-porcelain font-sans text-espresso lg:grid-cols-2">
+    <main className="grid min-h-screen bg-porcelain font-sans text-espresso lg:h-screen lg:grid-cols-2 lg:overflow-hidden">
       {/* Brand panel — hidden on mobile, per Figma 03c/02b */}
-      <section className="relative hidden overflow-hidden lg:block" aria-hidden>
+      <section className="relative hidden overflow-hidden lg:sticky lg:top-0 lg:block lg:h-screen" aria-hidden>
         <Image
           src="/images/interior1.jpg"
           alt=""
@@ -331,7 +331,7 @@ function LoginPageInner() {
         </div>
       </section>
 
-      <section className="flex items-center justify-center px-5 py-10 sm:px-8">
+      <section className="flex justify-center px-5 py-10 sm:px-8 lg:h-screen lg:overflow-y-auto lg:py-14">
         <div className="w-full max-w-md md:max-w-lg">
           <Link href="/" className="inline-block leading-none">
             <span className="font-display text-4xl font-semibold">palate.</span>
@@ -340,8 +340,8 @@ function LoginPageInner() {
             </span>
           </Link>
 
-          <h1 className="mt-10 font-display text-4xl font-semibold">{headings[tab].title}</h1>
-          <p className="mt-2 leading-7 text-text-muted">{headings[tab].sub}</p>
+          <h1 className="mt-10 min-h-20 font-display text-4xl font-semibold leading-10 sm:min-h-10">{headings[tab].title}</h1>
+          <p className="mt-2 min-h-14 leading-7 text-text-muted sm:min-h-7">{headings[tab].sub}</p>
           <p className="mt-1 text-xs font-semibold uppercase tracking-[0.18em] text-text-muted/80">
             Palate Restaurant Portal
           </p>
@@ -525,11 +525,15 @@ function LoginPageInner() {
                     .
                   </span>
                 </label>
-                {!agreedToTerms && (
-                  <p id="reg-terms-hint" className="mt-2 pl-7 text-xs text-text-muted">
-                    Please agree to continue — this covers email and Google sign-up.
-                  </p>
-                )}
+                <p
+                  id="reg-terms-hint"
+                  aria-hidden={agreedToTerms}
+                  className={`mt-2 min-h-8 pl-7 text-xs leading-4 text-text-muted ${
+                    agreedToTerms ? 'invisible' : ''
+                  }`}
+                >
+                  Please agree to continue — this covers email and Google sign-up.
+                </p>
               </div>
               <SubmitButton disabled={isDev || !agreedToTerms} loading={submitting}>
                 {submitting ? 'Creating account…' : 'Create account'}
