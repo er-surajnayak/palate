@@ -204,7 +204,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // the URL hash. Consume them here so both /login and legacy /dashboard
       // returns complete sign-in, then clean the hash from the URL.
       let oauthToken: string | null = null;
-      if (typeof window !== 'undefined' && window.location.hash.length > 1) {
+      if (
+        typeof window !== 'undefined' &&
+        window.location.pathname !== '/reset-password' &&
+        window.location.hash.length > 1
+      ) {
         const hash = new URLSearchParams(window.location.hash.slice(1));
         const hashError = hash.get('error_description') || hash.get('error');
         const hashAccess = hash.get('access_token');
@@ -339,7 +343,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       {
         method: 'POST',
         skipAuth: true,
-        body: JSON.stringify({ email, password, full_name: fullName }),
+        body: JSON.stringify({
+          email,
+          password,
+          full_name: fullName,
+          redirect_to: `${window.location.origin}/login`,
+        }),
       }
     );
     // When email confirmation is disabled Supabase returns a session right
@@ -359,7 +368,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await apiFetch('/api/v1/auth/recover', {
       method: 'POST',
       skipAuth: true,
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({
+        email,
+        redirect_to: `${window.location.origin}/reset-password`,
+      }),
     });
   };
 

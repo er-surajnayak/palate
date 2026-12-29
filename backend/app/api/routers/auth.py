@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from urllib.parse import urlparse
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -37,11 +39,38 @@ def _get_auth_client(request: Request) -> AuthProviderClient:
     return client
 
 
+
+_ALLOWED_REDIRECT_PATHS = {"/reset-password", "/login"}
+
+
+def _validated_redirect(request: Request, redirect_to: str | None) -> str | None:
+    """Only honour redirects to our own allowlisted origins + auth paths.
+
+    Origin allowlist = PALATE_CORS_ORIGINS (the deployed frontend origins).
+    Anything else returns None so Supabase falls back to its Site URL —
+    never an open redirect, and recovery mail still sends.
+    """
+    if not redirect_to:
+        return None
+    parsed = urlparse(redirect_to)
+    if parsed.scheme not in {"https", "http"} or parsed.path not in _ALLOWED_REDIRECT_PATHS:
+        return None
+    if parsed.query or parsed.fragment:
+        return None
+    settings = getattr(request.app.state, "settings", None)
+    origins = {
+        o.strip().rstrip("/")
+        for o in (getattr(settings, "palate_cors_origins", "") or "").split(",")
+        if o.strip()
+    }
+    origin = f"{parsed.scheme}://{parsed.netloc}"
+    return redirect_to if origin in origins else None
+
 @router.post("/signup", status_code=status.HTTP_201_CREATED)
 def sign_up(body: SignUpRequest, request: Request):
     client = _get_auth_client(request)
     try:
-        return client.sign_up(body.email, body.password, body.full_name)
+        return client.sign_up(body.email, body.password, body.full_name, _validated_redirect(request, body.redirect_to))
     except AuthClientError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
@@ -68,7 +97,7 @@ def refresh(body: RefreshRequest, request: Request):
 def recover_password(body: RecoverPasswordRequest, request: Request):
     client = _get_auth_client(request)
     try:
-        return client.recover_password(body.email)
+        return client.recover_password(body.email, _validated_redirect(request, body.redirect_to))
     except AuthClientError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
