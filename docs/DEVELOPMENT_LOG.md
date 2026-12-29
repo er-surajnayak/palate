@@ -1290,9 +1290,46 @@ No commit, push or cloud deployment was made.
 - Verified: tsc, lint, build pass; login-layout + import-ux-terms specs
   4 passed. Screenshots in workspace palate-design/login-layout-screenshots.
 
+## 2026-12-29 — Reset-password landing page
+
+- New `/reset-password` (Modern Gastronomy, login shell, zero Carbon,
+  registered in navigation-boundary): parses Supabase email-link hash
+  (`type=recovery` → setSession → new+confirm password, min 8 matching
+  signup → `auth.updateUser` → sign out → `/login?tab=signin`),
+  `type=signup` → email-confirmed state, `?code=` PKCE exchange, and
+  expired/invalid link state linking to `/login?tab=recover`.
+  AuthProvider no longer consumes the hash on this route.
+- Backend: optional `redirect_to` on signup/recover requests, forwarded
+  to GoTrue only when origin is in `PALATE_CORS_ORIGINS` and path is
+  `/reset-password` or `/login` (otherwise omitted, Supabase Site URL
+  fallback — no open redirect). Frontend sends
+  `{origin}/reset-password` for recovery, `{origin}/login` for signup.
+  OpenAPI + api-types regenerated (117 paths).
+- Supabase dashboard config still needed: Authentication → URL
+  Configuration allowlist `https://palate-staging.nayaklabs-ai.workers.dev/reset-password`
+  and `.../login` (+ localhost equivalents for local dev); ensure
+  `PALATE_CORS_ORIGINS` on Render includes the staging origin.
+- Tests: backend `tests/test_auth_recover_redirect.py` 4 passed;
+  Playwright `frontend/tests/reset-password.spec.ts` 3 passed (mocked
+  GoTrue, real shapes); tsc/lint/build pass. Screenshots in workspace
+  palate-design/reset-password-screenshots.
+- CI fix (run 52513884550): Playwright step failed because the
+  backend-and-frontend job built the frontend without
+  NEXT_PUBLIC_SUPABASE_URL/ANON_KEY, so `getSupabaseClient()` returned
+  null and `/reset-password` fell into the expired-link state (recovery +
+  signup-confirmation specs failed; expired spec passed). The GitHub
+  integration cannot push `.github/workflows/ci.yml` changes (403), so
+  the fix is code-side instead: `getSupabaseClient()` falls back to a
+  synthetic local Supabase URL (`http://127.0.0.1:54321`, dummy anon
+  key) only when env is missing AND the hostname is localhost/127.0.0.1
+  — never on a production hostname. Specs intercept `**/auth/v1/**`,
+  no real project is reached. Re-verified locally with a CI-equivalent
+  build without Supabase env: reset-password 3 passed, tsc/lint pass.
+  Full suite needs CI Postgres/backend (unavailable in cloud clone).
+
 ## 2026-12-29 — Guest receipt on order close & Generate Bill (feat/guest-receipt-on-close)
 
-- **Branch & isolation:** Isolated worktree `feat/guest-receipt-on-close` off `origin/main` (`fe22eb2`). No Alembic or hosted DB migrations; primary checkout (`review/page.tsx`, `SLICE_A_SUBSCRIPTION_ENTITLEMENTS_DESIGN.md`) preserved untouched.
+- **Branch & isolation:** Isolated worktree `feat/guest-receipt-on-close` off `origin/main` (`fe22eb2`, merged `0a27aa5`). No Alembic or hosted DB migrations; primary checkout (`review/page.tsx`, `SLICE_A_SUBSCRIPTION_ENTITLEMENTS_DESIGN.md`) preserved untouched.
 - **Backend changes:**
   - `backend/app/services/orders/service.py`: added `allow_closed: bool = False` to `_validate_order_session` so active-order lookups and close mutations keep rejecting closed orders with `401`, while read-only receipt and stream routes accept valid, non-expired, non-rejected session tokens bound to the matching `order_id` (`403` on mismatch). `close_order()` retains `customer_session_token_hash` and expiry for normally closed orders (still wipes them on `rejected`).
   - `backend/app/services/billing/service.py` & `__init__.py`: added and exported `ensure_finalized_bill_for_order()` (auto-generates a finalized bill from `RestaurantBillingConfig` on close if none exists, finalizes a `draft` bill if present, leaves existing finalized/paid/refunded bills untouched, returns `None` for rejected/empty orders).

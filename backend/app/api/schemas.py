@@ -44,6 +44,7 @@ class SignUpRequest(BaseModel):
     email: str
     password: str = Field(..., min_length=8)
     full_name: str | None = None
+    redirect_to: str | None = None
 
 
 class LoginRequest(BaseModel):
@@ -57,6 +58,7 @@ class RefreshRequest(BaseModel):
 
 class RecoverPasswordRequest(BaseModel):
     email: str
+    redirect_to: str | None = None
 
 
 class UserProfileResponse(BaseModel):

@@ -14,10 +14,10 @@ class AuthClientError(RuntimeError):
 
 
 class AuthProviderClient(Protocol):
-    def sign_up(self, email: str, password: str, full_name: str | None = None) -> dict[str, Any]: ...
+    def sign_up(self, email: str, password: str, full_name: str | None = None, redirect_to: str | None = None) -> dict[str, Any]: ...
     def sign_in_with_password(self, email: str, password: str) -> dict[str, Any]: ...
     def refresh_session(self, refresh_token: str) -> dict[str, Any]: ...
-    def recover_password(self, email: str) -> dict[str, Any]: ...
+    def recover_password(self, email: str, redirect_to: str | None = None) -> dict[str, Any]: ...
     def get_google_oauth_url(self, redirect_to: str) -> str: ...
     def google_provider_enabled(self) -> bool: ...
 
@@ -51,11 +51,16 @@ class SupabaseAuthClient:
             raise AuthClientError(f"Auth provider error ({resp.status_code}): {resp.text}")
         return resp.json() if resp.text else {}
 
-    def sign_up(self, email: str, password: str, full_name: str | None = None) -> dict[str, Any]:
+    def sign_up(
+        self, email: str, password: str, full_name: str | None = None, redirect_to: str | None = None
+    ) -> dict[str, Any]:
         body: dict[str, Any] = {"email": email, "password": password}
         if full_name:
             body["data"] = {"full_name": full_name}
-        return self._post("/signup", body)
+        path = "/signup"
+        if redirect_to:
+            path += "?" + urlencode({"redirect_to": redirect_to})
+        return self._post(path, body)
 
     def sign_in_with_password(self, email: str, password: str) -> dict[str, Any]:
         return self._post("/token?grant_type=password", {"email": email, "password": password})
@@ -63,8 +68,11 @@ class SupabaseAuthClient:
     def refresh_session(self, refresh_token: str) -> dict[str, Any]:
         return self._post("/token?grant_type=refresh_token", {"refresh_token": refresh_token})
 
-    def recover_password(self, email: str) -> dict[str, Any]:
-        return self._post("/recover", {"email": email})
+    def recover_password(self, email: str, redirect_to: str | None = None) -> dict[str, Any]:
+        path = "/recover"
+        if redirect_to:
+            path += "?" + urlencode({"redirect_to": redirect_to})
+        return self._post(path, {"email": email})
 
     def get_google_oauth_url(self, redirect_to: str) -> str:
         qs = urlencode({"provider": "google", "redirect_to": redirect_to})

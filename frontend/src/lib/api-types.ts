@@ -4348,6 +4348,8 @@ export interface components {
         RecoverPasswordRequest: {
             /** Email */
             email: string;
+            /** Redirect To */
+            redirect_to?: string | null;
         };
         /** RefreshRequest */
         RefreshRequest: {
@@ -4790,6 +4792,8 @@ export interface components {
             password: string;
             /** Full Name */
             full_name?: string | null;
+            /** Redirect To */
+            redirect_to?: string | null;
         };
         /**
          * SourceReference

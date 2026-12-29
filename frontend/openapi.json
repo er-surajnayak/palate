@@ -14947,6 +14947,17 @@
           "email": {
             "type": "string",
             "title": "Email"
+          },
+          "redirect_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redirect To"
           }
         },
         "type": "object",
@@ -16264,6 +16275,17 @@
               }
             ],
             "title": "Full Name"
+          },
+          "redirect_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redirect To"
           }
         },
         "type": "object",
