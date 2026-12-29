@@ -584,3 +584,260 @@ def test_postgres_guest_close_draft_finalize_payment_and_rejected_order():
         ).status_code == 401
     finally:
         engine.dispose()
+
+
+def test_void_bill_publishes_order_updated_clearing_bill_fields():
+    from backend.app.api.routers.billing import _commit_and_publish_bill_order_event
+
+    now = datetime.now(timezone.utc)
+    rest_id = uuid.uuid4()
+    order_id = uuid.uuid4()
+    order = SimpleNamespace(
+        id=order_id,
+        restaurant_id=rest_id,
+        order_number="ORD-0077",
+        table_number="Table 6",
+        status="closed",
+        customer_notes=None,
+        rejection_reason=None,
+        version=2,
+        created_at=now,
+        updated_at=now,
+        preparing_at=None,
+        completed_at=None,
+        rejected_at=None,
+        closed_at=now,
+        closed_by="owner@example.test",
+        currency="INR",
+        total_minor=40000,
+        items=[],
+    )
+    voided_bill = SimpleNamespace(
+        id=uuid.uuid4(),
+        bill_number="INV-0077",
+        status="void",
+        grand_total_minor=40000,
+        paid_minor=0,
+    )
+    committed = False
+    published: list[tuple[uuid.UUID, dict]] = []
+
+    class FakeBroker:
+        def publish(self, r_id, event):
+            published.append((r_id, event))
+
+    class FakeSession:
+        def scalar(self, _stmt):
+            return order
+
+        def commit(self):
+            nonlocal committed
+            committed = True
+
+    req = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(order_broker=FakeBroker())))
+    _commit_and_publish_bill_order_event(
+        req,
+        FakeSession(),
+        restaurant_id=rest_id,
+        order_id=order_id,
+        bill=voided_bill,
+    )
+    assert committed is True
+    assert len(published) == 1
+    pub_rest_id, event = published[0]
+    assert pub_rest_id == rest_id
+    assert event["event"] == "order_updated"
+    ord_payload = event["order"]
+    assert ord_payload["id"] == str(order_id)
+    assert "bill_id" in ord_payload and ord_payload["bill_id"] is None
+    assert "bill_number" in ord_payload and ord_payload["bill_number"] is None
+    assert "bill_status" in ord_payload and ord_payload["bill_status"] is None
+    assert "bill_grand_total_minor" in ord_payload and ord_payload["bill_grand_total_minor"] is None
+    assert "bill_paid_minor" in ord_payload and ord_payload["bill_paid_minor"] == 0
+
+    stripped = _strip_owner_fields(ord_payload)
+    for forbidden in (
+        "currency",
+        "total_minor",
+        "bill_id",
+        "bill_number",
+        "bill_status",
+        "bill_grand_total_minor",
+        "bill_paid_minor",
+    ):
+        assert forbidden not in stripped
+
+
+def test_owner_reclose_does_not_regenerate_bill_when_did_close_is_false(monkeypatch):
+    from backend.app.api.routers import orders as orders_router
+
+    now = datetime.now(timezone.utc)
+    rest_id = uuid.uuid4()
+    order_id = uuid.uuid4()
+    already_closed = SimpleNamespace(
+        id=order_id,
+        restaurant_id=rest_id,
+        order_number="ORD-0088",
+        table_number="Table 8",
+        status="closed",
+        customer_notes=None,
+        rejection_reason=None,
+        version=3,
+        created_at=now,
+        updated_at=now,
+        preparing_at=None,
+        completed_at=None,
+        rejected_at=None,
+        closed_at=now,
+        closed_by="owner@example.test",
+        currency="INR",
+        total_minor=40000,
+        items=[],
+    )
+    ensure_called = False
+    published: list[tuple[uuid.UUID, dict]] = []
+
+    class FakeBroker:
+        def publish(self, r_id, event):
+            published.append((r_id, event))
+
+    class FakeSession:
+        def scalars(self, _stmt):
+            return SimpleNamespace(all=lambda: [])
+
+        def commit(self):
+            return None
+
+    def fake_close_order(*_args, **_kwargs):
+        return already_closed, False
+
+    def fake_ensure(*_args, **_kwargs):
+        nonlocal ensure_called
+        ensure_called = True
+        return None
+
+    monkeypatch.setattr(orders_router, "close_order", fake_close_order)
+    monkeypatch.setattr(orders_router, "ensure_finalized_bill_for_order", fake_ensure)
+
+    req = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(order_broker=FakeBroker())))
+    access = SimpleNamespace(restaurant_id=rest_id, user=SimpleNamespace(email="owner@example.test"))
+    result = orders_router.close_owner_order(
+        restaurant_id=rest_id,
+        order_id=order_id,
+        request=req,
+        access=access,
+        session=FakeSession(),
+    )
+    assert ensure_called is False
+    assert published == []
+    assert result["status"] == "closed"
+    assert result.get("bill_id") is None
+
+
+def test_postgres_void_bill_sse_and_owner_reclose_does_not_regenerate_bill():
+    import asyncio
+
+    engine, client, seed = _pg_env()
+    try:
+        rest, menu, owner_hdr, _ = seed()
+
+        r_place = client.post(
+            f"/api/v1/public/restaurants/{rest.slug}/orders",
+            json={
+                "table_number": "Table 9",
+                "menu_id": str(menu.id),
+                "client_request_id": f"void-{uuid.uuid4().hex}",
+                "items": [{"item_id": "d_biryani", "quantity": 1}],
+            },
+        )
+        assert r_place.status_code == 201
+        order_id = r_place.json()["id"]
+        guest_tok = r_place.headers["X-Palate-Order-Session"]
+        guest_hdr = {"X-Palate-Order-Session": guest_tok}
+
+        # Owner closes order -> bill_1 auto-generated
+        r_close1 = client.post(
+            f"/api/v1/restaurants/{rest.id}/orders/{order_id}/close",
+            headers=owner_hdr,
+        )
+        assert r_close1.status_code == 200
+        bill_1 = r_close1.json()["bill_id"]
+        assert bill_1 is not None
+        assert r_close1.json()["bill_status"] == "finalized"
+
+        # Subscribe to broker after initial close
+        async def _run_void_scenario():
+            q = client.app.state.order_broker.subscribe(rest.id)
+            try:
+                # 1. Void bill_1 -> SSE order_updated clears bill fields; guest receipt 404
+                r_void = client.post(
+                    f"/api/v1/restaurants/{rest.id}/bills/{bill_1}/void",
+                    headers=owner_hdr,
+                    json={"reason": "Incorrect order line"},
+                )
+                assert r_void.status_code == 200
+                assert r_void.json()["status"] == "void"
+
+                void_evt = q.get_nowait()
+                assert void_evt["event"] == "order_updated"
+                void_ord = void_evt["order"]
+                assert void_ord["id"] == order_id
+                assert void_ord["bill_id"] is None
+                assert void_ord["bill_number"] is None
+                assert void_ord["bill_status"] is None
+                assert void_ord["bill_grand_total_minor"] is None
+                assert void_ord["bill_paid_minor"] == 0
+
+                assert client.get(
+                    f"/api/v1/public/restaurants/{rest.slug}/orders/{order_id}/receipt",
+                    headers=guest_hdr,
+                ).status_code == 404
+
+                # 2. Owner re-closes order after void -> MUST NOT regenerate finalized bill or emit SSE
+                r_close2 = client.post(
+                    f"/api/v1/restaurants/{rest.id}/orders/{order_id}/close",
+                    headers=owner_hdr,
+                )
+                assert r_close2.status_code == 200
+                assert r_close2.json()["bill_id"] is None
+                assert r_close2.json()["bill_status"] is None
+                assert q.empty() is True
+                assert client.get(
+                    f"/api/v1/public/restaurants/{rest.slug}/orders/{order_id}/receipt",
+                    headers=guest_hdr,
+                ).status_code == 404
+                bills_after_reclose = client.get(
+                    f"/api/v1/restaurants/{rest.id}/bills",
+                    headers=owner_hdr,
+                ).json()["bills"]
+                assert len(bills_after_reclose) == 1
+                assert bills_after_reclose[0]["status"] == "void"
+
+                # 3. Explicit Generate Bill creates bill_2, emits SSE, and guest receipt returns 200
+                r_gen = client.post(
+                    f"/api/v1/restaurants/{rest.id}/orders/{order_id}/bill",
+                    headers=owner_hdr,
+                    json={},
+                )
+                assert r_gen.status_code == 201
+                bill_2 = r_gen.json()["id"]
+                assert bill_2 != bill_1
+                assert r_gen.json()["status"] == "finalized"
+
+                gen_evt = q.get_nowait()
+                assert gen_evt["event"] == "order_updated"
+                assert gen_evt["order"]["bill_id"] == bill_2
+                assert gen_evt["order"]["bill_status"] == "finalized"
+
+                r_rcpt = client.get(
+                    f"/api/v1/public/restaurants/{rest.slug}/orders/{order_id}/receipt",
+                    headers=guest_hdr,
+                )
+                assert r_rcpt.status_code == 200
+                assert r_rcpt.json()["bill_id"] == bill_2
+            finally:
+                client.app.state.order_broker.unsubscribe(rest.id, q)
+
+        asyncio.run(_run_void_scenario())
+    finally:
+        engine.dispose()

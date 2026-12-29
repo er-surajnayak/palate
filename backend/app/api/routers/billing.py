@@ -270,6 +270,12 @@ def _commit_and_publish_bill_order_event(
             payload["bill_status"] = bill.status
             payload["bill_grand_total_minor"] = bill.grand_total_minor
             payload["bill_paid_minor"] = bill.paid_minor
+        else:
+            payload["bill_id"] = None
+            payload["bill_number"] = None
+            payload["bill_status"] = None
+            payload["bill_grand_total_minor"] = None
+            payload["bill_paid_minor"] = 0
     session.commit()
     broker = getattr(request.app.state, "order_broker", None)
     if broker is not None and payload is not None:
@@ -551,6 +557,7 @@ def void_restaurant_bill(
     restaurant_id: uuid.UUID,
     bill_id: uuid.UUID,
     body: BillVoidRequest,
+    request: Request,
     access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
     session: Session = Depends(get_db_session),
 ):
@@ -566,7 +573,15 @@ def void_restaurant_bill(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except BillingConflictError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    return serialize_bill_detail(bill)
+    serialized = serialize_bill_detail(bill)
+    _commit_and_publish_bill_order_event(
+        request,
+        session,
+        restaurant_id=access.restaurant_id,
+        order_id=bill.order_id,
+        bill=bill,
+    )
+    return serialized
 
 
 def _load_logo_bytes_safe(request: Request, session: Session, restaurant_id: uuid.UUID) -> bytes | None:

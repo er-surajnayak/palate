@@ -439,9 +439,8 @@ def close_public_order(
     except OrderValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
-    ensured_bill = None
-    if order.status == "closed":
-        ensured_bill = ensure_finalized_bill_for_order(
+    if did_close and order.status == "closed":
+        ensure_finalized_bill_for_order(
             session,
             restaurant_id=restaurant.id,
             order_id=order.id,
@@ -451,7 +450,7 @@ def close_public_order(
         session, restaurant.id, [serialize_owner_order(order)]
     )[0]
     session.commit()
-    if did_close or ensured_bill is not None:
+    if did_close:
         _get_broker(request).publish(
             restaurant.id,
             {"event": "order_updated", "order": owner_payload},
@@ -741,9 +740,8 @@ def close_owner_order(
     except OrderValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
-    ensured_bill = None
-    if order.status == "closed":
-        ensured_bill = ensure_finalized_bill_for_order(
+    if did_close and order.status == "closed":
+        ensure_finalized_bill_for_order(
             session,
             restaurant_id=access.restaurant_id,
             order_id=order.id,
@@ -753,7 +751,7 @@ def close_owner_order(
         session, access.restaurant_id, [serialize_owner_order(order)]
     )[0]
     session.commit()
-    if did_close or ensured_bill is not None:
+    if did_close:
         _get_broker(request).publish(
             access.restaurant_id,
             {"event": "order_updated", "order": owner_payload},
