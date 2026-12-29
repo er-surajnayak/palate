@@ -116,7 +116,7 @@ function GoogleMark() {
   );
 }
 
-function GoogleButton({ onClick, loading }: { onClick: () => void; loading?: boolean }) {
+function GoogleButton({ onClick, loading, disabled }: { onClick: () => void; loading?: boolean; disabled?: boolean }) {
   return (
     <>
       <div className="flex items-center gap-3" aria-hidden>
@@ -127,7 +127,7 @@ function GoogleButton({ onClick, loading }: { onClick: () => void; loading?: boo
       <button
         type="button"
         onClick={onClick}
-        disabled={loading}
+        disabled={loading || disabled}
         className="inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-full border border-espresso/30 bg-surface px-6 py-3 text-sm font-semibold transition hover:bg-oat focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-espresso disabled:cursor-not-allowed disabled:opacity-50"
       >
         <GoogleMark />
@@ -162,6 +162,7 @@ function LoginPageInner() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
 
   const loginForm = useForm<z.infer<typeof loginSchema>>({
     resolver: zodResolver(loginSchema),
@@ -499,10 +500,41 @@ function LoginPageInner() {
                 error={registerForm.formState.errors.password?.message}
                 registration={registerForm.register('password')}
               />
-              <SubmitButton disabled={isDev} loading={submitting}>
+              <div>
+                <label
+                  htmlFor="reg-terms"
+                  className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-espresso"
+                >
+                  <input
+                    id="reg-terms"
+                    type="checkbox"
+                    checked={agreedToTerms}
+                    onChange={(e) => setAgreedToTerms(e.target.checked)}
+                    aria-describedby="reg-terms-hint"
+                    className="mt-1 h-4 w-4 shrink-0 accent-paprika"
+                  />
+                  <span>
+                    I agree to the Terms and{' '}
+                    <Link
+                      href="/privacy"
+                      target="_blank"
+                      className="font-semibold text-paprika hover:text-paprika-dark"
+                    >
+                      Privacy Policy
+                    </Link>
+                    .
+                  </span>
+                </label>
+                {!agreedToTerms && (
+                  <p id="reg-terms-hint" className="mt-2 pl-7 text-xs text-text-muted">
+                    Please agree to continue — this covers email and Google sign-up.
+                  </p>
+                )}
+              </div>
+              <SubmitButton disabled={isDev || !agreedToTerms} loading={submitting}>
                 {submitting ? 'Creating account…' : 'Create account'}
               </SubmitButton>
-              <GoogleButton onClick={handleGoogleOAuth} loading={googleLoading} />
+              <GoogleButton onClick={handleGoogleOAuth} loading={googleLoading} disabled={!agreedToTerms} />
               <p className="pt-2 text-center text-sm text-text-muted">
                 Already have an account?{' '}
                 <button

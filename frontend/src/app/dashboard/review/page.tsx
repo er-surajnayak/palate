@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Check, CheckCheck, Info, X } from 'lucide-react';
@@ -12,6 +12,7 @@ import {
   apiFetch,
   ApiError,
   type ChangeSetRecordResponse,
+  type RevisionDetailResponse,
 } from '@/lib/api-client';
 
 function ReviewContent() {
@@ -23,8 +24,19 @@ function ReviewContent() {
   const [applying, setApplying] = useState(false);
   const [confirmApplyOpen, setConfirmApplyOpen] = useState(false);
 
+  // Same stale-workspace guard as the menu page: an import completed
+  // elsewhere may not be reflected in activeMenu yet.
+  const refreshedOnMountRef = useRef(false);
+  useEffect(() => {
+    if (!refreshedOnMountRef.current && restId && menuId && !activeMenu?.current_draft_revision_id) {
+      refreshedOnMountRef.current = true;
+      refreshWorkspaces().catch(() => {});
+    }
+  }, [restId, menuId, activeMenu?.current_draft_revision_id, refreshWorkspaces]);
+
   const changeSetsQuery = useQuery({
     queryKey: ['change-sets', restId, menuId],
+    refetchOnMount: 'always',
     enabled: Boolean(restId && menuId),
     queryFn: ({ signal }) =>
       apiFetch<ChangeSetRecordResponse[]>(
@@ -32,6 +44,33 @@ function ReviewContent() {
         { signal }
       ),
   });
+
+  // create_new imports write straight into a draft revision with no
+  // change-set, so the empty state needs the draft to explain itself.
+  const draftQuery = useQuery({
+    queryKey: ['menu-draft', restId, menuId],
+    refetchOnMount: 'always',
+    enabled: Boolean(restId && menuId && activeMenu?.current_draft_revision_id),
+    queryFn: ({ signal }) =>
+      apiFetch<RevisionDetailResponse>(`/api/v1/restaurants/${restId}/menus/${menuId}/draft`, {
+        signal,
+      }),
+  });
+
+  const draftItemCount = useMemo(() => {
+    let count = 0;
+    for (const cat of draftQuery.data?.snapshot?.categories ?? []) {
+      count += (cat.items ?? []).filter((i) => !i.is_archived).length;
+      for (const sub of cat.subcategories ?? []) {
+        count += (sub.items ?? []).filter((i) => !i.is_archived).length;
+      }
+    }
+    return count;
+  }, [draftQuery.data]);
+
+  const hasUnpublishedDraft =
+    Boolean(activeMenu?.current_draft_revision_id) &&
+    activeMenu?.current_draft_revision_id !== activeMenu?.current_published_revision_id;
 
   const pendingChangeSets = useMemo(
     () => (changeSetsQuery.data ?? []).filter((cs) => !cs.applied),
@@ -189,18 +228,44 @@ function ReviewContent() {
       )}
 
       {!activeCs || changes.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-border bg-surface px-6 py-14 text-center">
-          <p className="font-display text-2xl text-espresso">Nothing waiting for review</p>
-          <p className="mt-1.5 text-sm text-text-muted">
-            Import a menu or use voice dictation to generate draft change sets.
-          </p>
-          <Link
-            href="/dashboard/menu"
-            className="mt-5 inline-flex min-h-10 items-center rounded-full bg-paprika px-5 text-xs font-semibold text-white"
-          >
-            Back to menu
-          </Link>
-        </div>
+        hasUnpublishedDraft && draftItemCount > 0 ? (
+          <div className="rounded-3xl border border-dashed border-border bg-surface px-6 py-14 text-center">
+            <p className="font-display text-2xl text-espresso">Your imported menu is in draft</p>
+            <p className="mx-auto mt-1.5 max-w-md text-sm text-text-muted">
+              This import went straight into your draft menu ({draftItemCount}{' '}
+              {draftItemCount === 1 ? 'dish' : 'dishes'}), so there are no change sets to approve
+              here. Review the dishes in your menu, then publish when ready — guests don&rsquo;t
+              see the draft until you do.
+            </p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+              <Link
+                href="/dashboard/menu"
+                className="inline-flex min-h-10 items-center rounded-full bg-paprika px-5 text-xs font-semibold text-white"
+              >
+                Review draft menu
+              </Link>
+              <Link
+                href="/dashboard/revisions"
+                className="inline-flex min-h-10 items-center rounded-full border border-espresso/25 bg-surface px-5 text-xs font-semibold text-espresso hover:bg-oat"
+              >
+                Publish
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-3xl border border-dashed border-border bg-surface px-6 py-14 text-center">
+            <p className="font-display text-2xl text-espresso">Nothing waiting for review</p>
+            <p className="mt-1.5 text-sm text-text-muted">
+              Import a menu or use voice dictation to generate draft change sets.
+            </p>
+            <Link
+              href="/dashboard/menu"
+              className="mt-5 inline-flex min-h-10 items-center rounded-full bg-paprika px-5 text-xs font-semibold text-white"
+            >
+              Back to menu
+            </Link>
+          </div>
+        )
       ) : (
         <div className="space-y-3">
           {changes.map((chg) => {

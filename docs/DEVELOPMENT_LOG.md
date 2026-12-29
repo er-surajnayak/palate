@@ -1173,3 +1173,29 @@ No commit, push or cloud deployment was made.
   reload `All (4)`; `/dashboard/review` shows nothing waiting for
   `create_new` CSV imports (writes straight to draft, no change-set).
 - **Docs:** `AGENTS.md` ownership updated to the actual team/gates.
+
+## 2026-12-29 — Import UX polish + sign-up terms checkbox (feat/import-ux-terms)
+
+- **Menu All (0) after import:** root cause was stale client cache — global
+  15s `staleTime`, import completion only refreshed workspaces without
+  invalidating the `menu-draft` query, and the menu page's draft query stays
+  disabled while `activeMenu.current_draft_revision_id` is stale. Fixes:
+  import completion now invalidates `menu-draft`/`change-sets`/
+  `menu-revisions`; menu + review pages `refetchOnMount: 'always'` those
+  queries and refresh workspaces once on mount when no draft revision id is
+  known. Completed `create_new` jobs now link to the draft menu
+  ("View imported draft") instead of change review.
+- **Review empty state:** `create_new` imports write straight to a draft
+  revision with no change-set; review page now loads the draft and, when an
+  unpublished draft with dishes exists, shows "Your imported menu is in
+  draft" with dish count + Review draft menu / Publish links instead of a
+  bare "Nothing waiting for review".
+- **Sign-up terms:** Register tab requires "I agree to the Terms and
+  Privacy Policy" checkbox (Privacy linked to `/privacy`; no `/terms` route
+  exists yet, no legal text invented). Gates both Create account and
+  Continue with Google in register mode; sign-in unaffected.
+- **Tests:** new `frontend/tests/import-ux-terms.spec.ts` (2 passed, real
+  `MenuResponse`/`RevisionDetailResponse` shapes, screenshots in
+  `test-results/import-ux-terms/`); regression `menu-import-upload` +
+  `menu-review-publish-consistency` 4 passed; `tsc --noEmit`, `lint`,
+  `build` all pass. Zero Carbon, no backend/migration changes.
