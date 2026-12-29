@@ -1199,3 +1199,17 @@ No commit, push or cloud deployment was made.
   `test-results/import-ux-terms/`); regression `menu-import-upload` +
   `menu-review-publish-consistency` 4 passed; `tsc --noEmit`, `lint`,
   `build` all pass. Zero Carbon, no backend/migration changes.
+
+## 2026-12-29 — Login layout stability
+
+- Fixed `/login` resizing on tab switch: right column was vertically
+  re-centering per tab (register tallest, recover shortest) and the left
+  image panel height followed content. Now `lg:h-screen` shell, sticky
+  full-height image panel, right column top-aligned and independently
+  scrollable (`lg:overflow-y-auto`), reserved heading/sub heights, terms
+  hint space reserved so checking the box doesn't shift the form.
+- New `frontend/tests/login-layout-stability.spec.ts` asserts logo/heading/
+  tablist Y identical (≤1px) across signin/register/recover at 1440 and
+  tablist Y at 390, plus no Create-account shift on terms check.
+- Verified: tsc, lint, build pass; login-layout + import-ux-terms specs
+  4 passed. Screenshots in workspace palate-design/login-layout-screenshots.
