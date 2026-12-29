@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -14,11 +14,22 @@ import { ManagerShell } from '@/components/ManagerShell';
 import { MenuSubNav } from '@/components/menu/MenuSubNav';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { apiFetch, ApiError, type IngestionJobResponse } from '@/lib/api-client';
+import {
+  apiFetch,
+  ApiError,
+  type IngestionJobResponse,
+  type MenuResponse,
+} from '@/lib/api-client';
 
 function ImportContent() {
   const queryClient = useQueryClient();
-  const { activeRestaurant, activeMenu } = useAuth();
+  const {
+    activeRestaurant,
+    activeMenu,
+    canManageMenus,
+    setActiveMenuId,
+    refreshWorkspaces,
+  } = useAuth();
   const { notify } = useToast();
   const restId = activeRestaurant?.id;
   const menuId = activeMenu?.id;
@@ -26,29 +37,70 @@ function ImportContent() {
   const [files, setFiles] = useState<File[]>([]);
   const [mode, setMode] = useState<'create_new' | 'merge_update' | 'full_replacement'>('create_new');
   const [uploading, setUploading] = useState(false);
+  const [resolvedMenu, setResolvedMenu] = useState<{ restId: string; menuId: string } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const lastSyncedRevRef = useRef<string | null>(null);
+
+  const effectiveMenuId =
+    menuId ?? (resolvedMenu && resolvedMenu.restId === restId ? resolvedMenu.menuId : undefined);
 
   const jobsQuery = useQuery({
-    queryKey: ['ingestion-jobs', restId, menuId],
-    enabled: Boolean(restId && menuId),
+    queryKey: ['ingestion-jobs', restId, effectiveMenuId],
+    enabled: Boolean(restId && effectiveMenuId),
     refetchInterval: 4000,
     queryFn: ({ signal }) =>
       apiFetch<IngestionJobResponse[]>(
-        `/api/v1/restaurants/${restId}/menus/${menuId}/ingestion-jobs`,
+        `/api/v1/restaurants/${restId}/menus/${effectiveMenuId}/ingestion-jobs`,
         { signal }
       ),
   });
 
   const jobs = useMemo(() => jobsQuery.data ?? [], [jobsQuery.data]);
 
+  useEffect(() => {
+    const completedRev = jobs.find(
+      (job) => job.status === 'completed' && job.resulting_revision_id
+    )?.resulting_revision_id;
+    if (
+      completedRev &&
+      activeMenu?.current_draft_revision_id !== completedRev &&
+      lastSyncedRevRef.current !== completedRev
+    ) {
+      lastSyncedRevRef.current = completedRev;
+      refreshWorkspaces().catch(() => {});
+    }
+  }, [jobs, activeMenu?.current_draft_revision_id, refreshWorkspaces]);
+
   const handleUpload = async () => {
-    if (!restId || !menuId || files.length === 0) return;
+    if (!restId || !canManageMenus || files.length === 0) return;
     setUploading(true);
     try {
+      let targetMenuId = effectiveMenuId;
+      if (!targetMenuId) {
+        const existingMenus = await apiFetch<MenuResponse[]>(
+          `/api/v1/restaurants/${restId}/menus`
+        );
+        if (existingMenus.length > 0) {
+          targetMenuId = existingMenus[0].id;
+        } else {
+          const created = await apiFetch<MenuResponse>(
+            `/api/v1/restaurants/${restId}/menus`,
+            {
+              method: 'POST',
+              body: JSON.stringify({ name: 'Main Menu' }),
+            }
+          );
+          targetMenuId = created.id;
+        }
+        setResolvedMenu({ restId, menuId: targetMenuId });
+        setActiveMenuId(targetMenuId);
+      }
+
       const fd = new FormData();
       fd.append('mode', mode);
       files.forEach((f) => fd.append('files', f));
       await apiFetch<IngestionJobResponse>(
-        `/api/v1/restaurants/${restId}/menus/${menuId}/ingestion-jobs`,
+        `/api/v1/restaurants/${restId}/menus/${targetMenuId}/ingestion-jobs`,
         {
           method: 'POST',
           isFormData: true,
@@ -56,7 +108,9 @@ function ImportContent() {
         }
       );
       setFiles([]);
-      queryClient.invalidateQueries({ queryKey: ['ingestion-jobs', restId, menuId] });
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      await refreshWorkspaces().catch(() => {});
+      await queryClient.invalidateQueries({ queryKey: ['ingestion-jobs', restId, targetMenuId] });
       notify('success', 'Import started', 'Palate is extracting dishes in the background.');
     } catch (err) {
       notify('error', 'Import failed', err instanceof ApiError ? err.message : undefined);
@@ -66,12 +120,15 @@ function ImportContent() {
   };
 
   const handleResume = async (jobId: string) => {
-    if (!restId || !menuId) return;
+    if (!restId || !effectiveMenuId) return;
     try {
-      await apiFetch(`/api/v1/restaurants/${restId}/menus/${menuId}/ingestion-jobs/${jobId}/resume`, {
-        method: 'POST',
-      });
-      queryClient.invalidateQueries({ queryKey: ['ingestion-jobs', restId, menuId] });
+      await apiFetch(
+        `/api/v1/restaurants/${restId}/menus/${effectiveMenuId}/ingestion-jobs/${jobId}/resume`,
+        {
+          method: 'POST',
+        }
+      );
+      queryClient.invalidateQueries({ queryKey: ['ingestion-jobs', restId, effectiveMenuId] });
       notify('success', 'Job resumed');
     } catch (err) {
       notify('error', 'Could not resume job', err instanceof ApiError ? err.message : undefined);
@@ -109,12 +166,27 @@ function ImportContent() {
             without your confirmation.
           </p>
 
-          <label className="mt-6 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-espresso px-6 text-sm font-semibold text-porcelain transition hover:bg-espresso/90">
+          {!canManageMenus && (
+            <div
+              role="status"
+              className="mt-5 w-full max-w-lg rounded-2xl border border-border bg-surface px-4 py-3 text-left text-xs font-medium text-espresso"
+            >
+              Only restaurant owners and managers can upload and import menus.
+            </div>
+          )}
+
+          <label
+            className={`mt-6 inline-flex min-h-11 items-center gap-2 rounded-full bg-espresso px-6 text-sm font-semibold text-porcelain transition ${
+              canManageMenus ? 'cursor-pointer hover:bg-espresso/90' : 'cursor-not-allowed opacity-50'
+            }`}
+          >
             <FileUp className="h-4 w-4" aria-hidden />
             Choose files
             <input
+              ref={fileInputRef}
               type="file"
               multiple
+              disabled={!canManageMenus}
               accept=".jpg,.jpeg,.png,.webp,.pdf,.csv,.xlsx,.xls,.json"
               className="sr-only"
               onChange={(e) => {
@@ -137,6 +209,13 @@ function ImportContent() {
                 ))}
               </ul>
 
+              {!effectiveMenuId && canManageMenus && (
+                <p className="text-xs text-text-muted">
+                  No menu yet — Palate will create &lsquo;Main Menu&rsquo; automatically before
+                  starting the import.
+                </p>
+              )}
+
               <div className="flex flex-wrap items-center gap-2 pt-2">
                 <select
                   aria-label="Import mode"
@@ -150,7 +229,7 @@ function ImportContent() {
                 </select>
                 <button
                   type="button"
-                  disabled={uploading || !menuId}
+                  disabled={uploading || !canManageMenus}
                   onClick={handleUpload}
                   className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-full bg-marigold px-5 text-xs font-semibold text-espresso transition hover:brightness-95 disabled:opacity-50"
                 >
