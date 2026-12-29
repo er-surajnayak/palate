@@ -31,6 +31,7 @@ from backend.app.api.routers import (
     qr,
     restaurants,
     studio,
+    subscriptions,
     tables,
 )
 from backend.app.api.schemas import ErrorResponse, HealthResponse
@@ -327,6 +328,7 @@ def create_app(
     app.include_router(public.router, prefix=api_v1_prefix)
     app.include_router(orders.router, prefix=api_v1_prefix)
     app.include_router(billing.router, prefix=api_v1_prefix)
+    app.include_router(subscriptions.router, prefix=api_v1_prefix)
     app.include_router(analytics.router, prefix=api_v1_prefix)
     app.include_router(conversations.router, prefix=api_v1_prefix)
 

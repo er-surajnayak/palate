@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { ManagerShell } from '@/components/ManagerShell';
 import { RestaurantProfileForm } from '@/components/RestaurantProfileForm';
+import { SubscriptionSummaryCard } from '@/components/subscription/SubscriptionBits';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { apiFetch, ApiError, type MembershipResponse, type RestaurantResponse } from '@/lib/api-client';
@@ -51,6 +52,7 @@ function SettingsContent() {
         {!canManageSettings && <div role="note" className="rounded-2xl border border-border bg-oat/40 p-4 text-sm text-espresso">Owner role required to change restaurant settings and view memberships.</div>}
         <RestaurantProfileForm key={activeRestaurant.id} restaurant={activeRestaurant} />
         {canManageSettings && <>
+          <SubscriptionSummaryCard variant="settings" />
           <section className="rounded-3xl border border-border bg-surface p-5 sm:p-6" aria-labelledby="general-heading">
             <h2 id="general-heading" className="font-display text-xl font-medium text-espresso">General settings</h2>
             <p className="mt-1 text-xs text-text-muted">Restaurant name, currency, and timezone.</p>

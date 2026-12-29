@@ -1353,3 +1353,73 @@ No commit, push or cloud deployment was made.
   - `backend/app/api/routers/billing.py`: `_commit_and_publish_bill_order_event()` explicitly sets `bill_id`/`bill_number`/`bill_status`/`bill_grand_total_minor` to `None` and `bill_paid_minor` to `0` when `bill.status == "void"`, and `void_restaurant_bill()` now commits and publishes `order_updated` so dashboards immediately clear stale bill state.
   - `backend/app/api/routers/orders.py`: `close_owner_order()` and `close_public_order()` now gate `ensure_finalized_bill_for_order()` and SSE publishing strictly on `did_close`, so idempotent re-closing after voiding a bill never regenerates a finalized bill without an explicit Generate Bill request.
   - Added unit + CI PostgreSQL tests in `tests/test_guest_receipt_on_close.py` (`OPENAPI_UNCHANGED 118`; local `pytest -q` → **157 passed, 44 skipped**, 0 failed).
+
+## 2026-12-29 — Slice D subscription lifecycle foundation (Aakarsh/Albus)
+
+- **Branch:** `slice-d-subscription-lifecycle`, based on local `main`
+  `0a27aa5` (PR #22 billing/receipts and PR #27 reset-password present on main).
+- **Implemented:** config-driven subscription entitlements and pure
+  upgrade/downgrade preview in
+  `backend/app/services/subscriptions/entitlements.py`. Paid plans only
+  (Starter/Professional/Enterprise); `free` is rejected and trial is a
+  subscription state. Preview reports excess table/outlet IDs for explicit,
+  reversible owner resolution and never deletes/archives resources.
+  Manually activated add-on quantities can cover excess.
+- **Spec:** `docs/SLICE_D_SUBSCRIPTION_SPEC.md` records scope R143-R155,
+  active R147/R149/R150, design/research-only R148/R151/R152/R153,
+  duplicate check against PR #21 kitchen/orders and PR #22 billing/receipts,
+  and open pricing/AI-cap decisions. No prices or production caps invented;
+  test caps are fixtures only.
+- **Tests:** `tests/test_subscription_lifecycle.py` (6 tests) passed via a
+  local Python harness because this clone has no `.venv`/pytest installed yet;
+  full `make test` still needs the project environment setup. No DB,
+  migration, API, or frontend changes in this foundation slice.
+- **Next:** persistence design for subscriptions/plan changes/add-on
+  activations/subscription invoices, then R149 manual/offline invoices reusing
+  existing billing/receipt primitives. No merge/deploy/hosted migration
+  without Tara verification and Suraj's gate.
+
+
+## 2026-12-29 — Slice D subscription lifecycle implementation (Aakarsh/Albus)
+
+- **Branch/base:** `slice-d-subscription-lifecycle` on `origin/main`
+  `0a27aa5`. Local only: not committed, pushed, PR'd, merged, deployed, or
+  hosted-migrated. Aakarsh frontend verification/approval is still required
+  before commit/push/PR or messaging Tara.
+- **Scope:** R147 upgrade/downgrade with reversible excess handling, R149
+  manual/offline subscription invoices, R150 paid add-on model/request/manual
+  activation. R148/R151/R152/R153 are research/spec notes only in
+  `docs/SLICE_D_RESEARCH_NOTES.md`; no gateway/white-label/POS/public API code.
+- **Duplicate check:** PR #21 kitchen/orders and PR #22 billing/receipts are
+  live on main. Subscription invoices are distinct from guest `bills`, while
+  manual payment method/outstanding validation reuses live billing primitives.
+  Tables & QR records are reused; downgrade excess uses reversible
+  `restaurant_tables.plan_hold_at/reason`, never silent delete/archive.
+  Subscription add-ons use distinct naming from menu-item add-ons.
+- **Backend/DB:** subscription entitlement configs, restaurant subscriptions,
+  plan changes, add-on catalog/activations, invoices/line items/manual
+  payments in `backend/app/db/models.py`; Alembic revision
+  `0013_subscription` with tenant FKs, constraints, indexes, RLS enablement,
+  and audit-log writes. Pricing/caps remain config-driven and nullable/TBD;
+  no prices or production caps invented. Owner-only APIs under
+  `/api/v1/restaurants/{id}/subscription...`; manager/staff/chef blocked.
+  Add-on activation/rejection requires platform-admin account role.
+- **Frontend:** `/dashboard/subscription` Modern Gastronomy zero-Carbon page
+  with Overview, Plan & add-ons, Invoices, Usage; Manager nav after Billing;
+  navigation-boundary registration; dashboard/Tables/Billing/Settings
+  reflections. Paprika primary; marigold not used for subscription.
+  Regenerated `frontend/openapi.json` (132 paths) and
+  `frontend/src/lib/api-types.ts`.
+- **Verification:** backend `pytest tests/test_subscription_lifecycle.py`
+  7 passed; broader backend `pytest -k "not postgres_integration and not
+  phase2b_api"` 157 passed, 27 skipped, 14 deselected. Frontend
+  `npx tsc --noEmit`, `npm run lint`, and `npm run build` passed; build lists
+  `/dashboard/subscription`. Playwright subscription spec (8 tests) could not
+  launch a browser locally: Playwright Chromium download stalled and system
+  Chromium launch failed Hatch WebGL domain policy, so screenshots were not
+  captured. PostgreSQL migration/RLS integration still needs CI/local
+  `TEST_DATABASE_URL`; hosted migration remains Tara/Suraj-gated.
+- **Blockers/decisions:** seed entitlement/add-on config with Suraj-approved
+  caps/pricing; trial-expiry, commission/tax/invoice legal rules, unlimited vs
+  capped AI, manager/staff visibility, plan-held QR behaviour, canonical
+  Figma access, platform-admin activation ownership.

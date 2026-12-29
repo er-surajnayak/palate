@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { CurrentOrdersPanel } from '@/components/CurrentOrdersPanel';
 import { ManagerShell } from '@/components/ManagerShell';
+import { SubscriptionSummaryCard } from '@/components/subscription/SubscriptionBits';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import {
@@ -398,6 +399,8 @@ function OverviewContent() {
           </button>
         </div>
       )}
+
+      <SubscriptionSummaryCard />
 
       {/* Setup incomplete state (frames 18/19/26/28) */}
       {isSetupIncomplete && (

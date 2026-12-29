@@ -1664,6 +1664,262 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Subscription */
+        get: operations["read_subscription_api_v1_restaurants__restaurant_id__subscription_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/subscription/trial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Subscription Trial */
+        post: operations["start_subscription_trial_api_v1_restaurants__restaurant_id__subscription_trial_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/subscription/plan-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Subscription Plan Change */
+        post: operations["preview_subscription_plan_change_api_v1_restaurants__restaurant_id__subscription_plan_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/subscription/plan-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Subscription Plan Change */
+        post: operations["create_subscription_plan_change_api_v1_restaurants__restaurant_id__subscription_plan_changes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/subscription/plan-changes/{change_id}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Subscription Plan Change */
+        post: operations["apply_subscription_plan_change_api_v1_restaurants__restaurant_id__subscription_plan_changes__change_id__apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/subscription/plan-changes/{change_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Subscription Plan Change */
+        post: operations["cancel_subscription_plan_change_api_v1_restaurants__restaurant_id__subscription_plan_changes__change_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/subscription/add-ons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Subscription Add Ons */
+        get: operations["read_subscription_add_ons_api_v1_restaurants__restaurant_id__subscription_add_ons_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/subscription/add-ons/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Request Subscription Add On */
+        post: operations["request_subscription_add_on_api_v1_restaurants__restaurant_id__subscription_add_ons_requests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/subscription/add-ons/{add_on_id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Activate Subscription Add On */
+        post: operations["activate_subscription_add_on_api_v1_restaurants__restaurant_id__subscription_add_ons__add_on_id__activate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/subscription/add-ons/{add_on_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject Subscription Add On */
+        post: operations["reject_subscription_add_on_api_v1_restaurants__restaurant_id__subscription_add_ons__add_on_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/subscription/add-ons/{add_on_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Subscription Add On */
+        post: operations["cancel_subscription_add_on_api_v1_restaurants__restaurant_id__subscription_add_ons__add_on_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/subscription/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Subscription Invoices */
+        get: operations["read_subscription_invoices_api_v1_restaurants__restaurant_id__subscription_invoices_get"];
+        put?: never;
+        /** Create Subscription Invoice */
+        post: operations["create_subscription_invoice_api_v1_restaurants__restaurant_id__subscription_invoices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/subscription/invoices/{invoice_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Subscription Invoice */
+        get: operations["read_subscription_invoice_api_v1_restaurants__restaurant_id__subscription_invoices__invoice_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/subscription/invoices/{invoice_id}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record Subscription Invoice Payment */
+        post: operations["record_subscription_invoice_payment_api_v1_restaurants__restaurant_id__subscription_invoices__invoice_id__payments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/subscription/invoices/{invoice_id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Void Subscription Invoice */
+        post: operations["void_subscription_invoice_api_v1_restaurants__restaurant_id__subscription_invoices__invoice_id__void_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/restaurants/{restaurant_id}/analytics/revenue": {
         parameters: {
             query?: never;
@@ -2066,6 +2322,25 @@ export interface components {
              */
             disclaimer: string;
         };
+        /** AddOnActivationResponse */
+        AddOnActivationResponse: {
+            /** Id */
+            id: string;
+            /** Catalog Code */
+            catalog_code: string | null;
+            /** Quantity */
+            quantity: number;
+            /** Status */
+            status: string;
+            /** Requested At */
+            requested_at: string | null;
+            /** Activated At */
+            activated_at: string | null;
+            /** Ends At */
+            ends_at: string | null;
+            /** Note */
+            note: string | null;
+        };
         /**
          * AddOnGroup
          * @description A group of add-on options with selection bounds and unique addon_ids.
@@ -2145,6 +2420,38 @@ export interface components {
             dietary_type: components["schemas"]["DietaryType"];
             /** @default unknown */
             availability: components["schemas"]["AvailabilityStatus"];
+        };
+        /** AddOnRequestCreate */
+        AddOnRequestCreate: {
+            /** Catalog Code */
+            catalog_code: string;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number;
+            /** Note */
+            note?: string | null;
+            /** Client Request Id */
+            client_request_id?: string | null;
+        };
+        /** AddOnTransitionRequest */
+        AddOnTransitionRequest: {
+            /** Reason */
+            reason?: string | null;
+            /** Ends At */
+            ends_at?: string | null;
+        };
+        /** AddOnsResponse */
+        AddOnsResponse: {
+            /** Catalog */
+            catalog: {
+                [key: string]: unknown;
+            }[];
+            /** Activations */
+            activations: {
+                [key: string]: unknown;
+            }[];
         };
         /** AiInsightsRequest */
         AiInsightsRequest: {
@@ -3128,6 +3435,13 @@ export interface components {
             /** Note */
             note?: string | null;
         };
+        /** ExcessResolution */
+        ExcessResolution: {
+            /** Keep Table Ids */
+            keep_table_ids?: string[];
+            /** Plan Hold Table Ids */
+            plan_hold_table_ids?: string[];
+        };
         /**
          * FieldChange
          * @description Represents a single field-level diff with provenance.
@@ -3282,6 +3596,119 @@ export interface components {
             raw_violations?: string[];
             /** Final Violations */
             final_violations?: string[];
+        };
+        /** InvoiceCreateRequest */
+        InvoiceCreateRequest: {
+            /** Period Started At */
+            period_started_at?: string | null;
+            /** Period Ends At */
+            period_ends_at?: string | null;
+            /** Due At */
+            due_at?: string | null;
+            /**
+             * Currency
+             * @default INR
+             */
+            currency: string;
+            /** Line Items */
+            line_items: components["schemas"]["InvoiceLineItemCreate"][];
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Issue
+             * @default false
+             */
+            issue: boolean;
+            /** Client Request Id */
+            client_request_id?: string | null;
+        };
+        /** InvoiceLineItemCreate */
+        InvoiceLineItemCreate: {
+            /** Description */
+            description: string;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number;
+            /** Unit Amount Minor */
+            unit_amount_minor: number;
+            /**
+             * Tax Bps
+             * @default 0
+             */
+            tax_bps: number;
+        };
+        /** InvoiceListResponse */
+        InvoiceListResponse: {
+            /** Invoices */
+            invoices: components["schemas"]["InvoiceResponse"][];
+        };
+        /** InvoicePaymentCreateRequest */
+        InvoicePaymentCreateRequest: {
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "cash" | "upi_offline" | "card_pos" | "other";
+            /** Amount Minor */
+            amount_minor: number;
+            /** Reference Code */
+            reference_code?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Client Request Id */
+            client_request_id?: string | null;
+        };
+        /** InvoiceResponse */
+        InvoiceResponse: {
+            /** Id */
+            id: string;
+            /** Invoice Number */
+            invoice_number: string;
+            /** Status */
+            status: string;
+            /** Currency */
+            currency: string;
+            /** Subtotal Minor */
+            subtotal_minor: number;
+            /** Tax Total Minor */
+            tax_total_minor: number;
+            /** Total Minor */
+            total_minor: number;
+            /** Paid Minor */
+            paid_minor: number;
+            /** Outstanding Minor */
+            outstanding_minor: number;
+            /** Period Started At */
+            period_started_at: string | null;
+            /** Period Ends At */
+            period_ends_at: string | null;
+            /** Issued At */
+            issued_at: string | null;
+            /** Due At */
+            due_at: string | null;
+            /** Paid At */
+            paid_at: string | null;
+            /** Voided At */
+            voided_at: string | null;
+            /** Notes */
+            notes: string | null;
+            /** Created At */
+            created_at: string | null;
+            /** Line Items */
+            line_items?: {
+                [key: string]: unknown;
+            }[];
+            /** Payments */
+            payments?: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** InvoiceVoidRequest */
+        InvoiceVoidRequest: {
+            /** Reason */
+            reason?: string | null;
         };
         /** KitchenManagerCreateRequest */
         KitchenManagerCreateRequest: {
@@ -3801,6 +4228,89 @@ export interface components {
             recorded_at: string;
             /** Updated At */
             updated_at: string;
+        };
+        /** PlanChangeApplyRequest */
+        PlanChangeApplyRequest: {
+            excess_resolution?: components["schemas"]["ExcessResolution"] | null;
+        };
+        /** PlanChangeCreateRequest */
+        PlanChangeCreateRequest: {
+            /**
+             * Target Plan
+             * @enum {string}
+             */
+            target_plan: "starter" | "professional" | "enterprise";
+            /** Effective At */
+            effective_at?: string | null;
+            excess_resolution?: components["schemas"]["ExcessResolution"] | null;
+            /** Client Request Id */
+            client_request_id?: string | null;
+        };
+        /** PlanChangeResponse */
+        PlanChangeResponse: {
+            /** Id */
+            id: string;
+            /** From Plan */
+            from_plan: string;
+            /** To Plan */
+            to_plan: string;
+            /** Status */
+            status: string;
+            /** Effective At */
+            effective_at: string | null;
+            /** Excess Snapshot */
+            excess_snapshot: {
+                [key: string]: unknown;
+            };
+            /** Resolution */
+            resolution: {
+                [key: string]: unknown;
+            };
+            /** Applied At */
+            applied_at: string | null;
+            /** Cancelled At */
+            cancelled_at: string | null;
+            /** Created At */
+            created_at: string | null;
+        };
+        /** PlanPreviewRequest */
+        PlanPreviewRequest: {
+            /**
+             * Target Plan
+             * @enum {string}
+             */
+            target_plan: "starter" | "professional" | "enterprise";
+        };
+        /** PlanPreviewResponse */
+        PlanPreviewResponse: {
+            /** Current Plan */
+            current_plan: string;
+            /** Target Plan */
+            target_plan: string;
+            /** State */
+            state: string;
+            /** Is Downgrade */
+            is_downgrade: boolean;
+            /** Requires Excess Resolution */
+            requires_excess_resolution: boolean;
+            /** Tables */
+            tables: {
+                [key: string]: unknown;
+            };
+            /** Outlets */
+            outlets: {
+                [key: string]: unknown;
+            };
+            /** Gained Features */
+            gained_features: string[];
+            /** Lost Features */
+            lost_features: string[];
+            /** Pricing Status */
+            pricing_status: string;
+            /** Target Price Minor */
+            target_price_minor: number | null;
+            /** Currency */
+            currency: string | null;
         };
         /**
          * PriceVariant
@@ -4949,6 +5459,35 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** SubscriptionOverviewResponse */
+        SubscriptionOverviewResponse: {
+            /** Restaurant Id */
+            restaurant_id: string;
+            /** Subscription */
+            subscription: {
+                [key: string]: unknown;
+            } | null;
+            /** Plans */
+            plans: {
+                [key: string]: unknown;
+            }[];
+            /** Usage */
+            usage: {
+                [key: string]: unknown;
+            };
+            /** Add Ons */
+            add_ons: {
+                [key: string]: unknown;
+            };
+            /** Pending Plan Change */
+            pending_plan_change: {
+                [key: string]: unknown;
+            } | null;
+            /** Invoices Summary */
+            invoices_summary: {
+                [key: string]: unknown;
+            };
         };
         /** TableAnalyticsSummary */
         TableAnalyticsSummary: {
@@ -8694,6 +9233,546 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_subscription_api_v1_restaurants__restaurant_id__subscription_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionOverviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_subscription_trial_api_v1_restaurants__restaurant_id__subscription_trial_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionOverviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_subscription_plan_change_api_v1_restaurants__restaurant_id__subscription_plan_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanPreviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_subscription_plan_change_api_v1_restaurants__restaurant_id__subscription_plan_changes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanChangeCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanChangeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_subscription_plan_change_api_v1_restaurants__restaurant_id__subscription_plan_changes__change_id__apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                change_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PlanChangeApplyRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanChangeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_subscription_plan_change_api_v1_restaurants__restaurant_id__subscription_plan_changes__change_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                change_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanChangeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_subscription_add_ons_api_v1_restaurants__restaurant_id__subscription_add_ons_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddOnsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_subscription_add_on_api_v1_restaurants__restaurant_id__subscription_add_ons_requests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddOnRequestCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddOnActivationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    activate_subscription_add_on_api_v1_restaurants__restaurant_id__subscription_add_ons__add_on_id__activate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                add_on_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AddOnTransitionRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddOnActivationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_subscription_add_on_api_v1_restaurants__restaurant_id__subscription_add_ons__add_on_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                add_on_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AddOnTransitionRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddOnActivationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_subscription_add_on_api_v1_restaurants__restaurant_id__subscription_add_ons__add_on_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                add_on_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddOnActivationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_subscription_invoices_api_v1_restaurants__restaurant_id__subscription_invoices_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_subscription_invoice_api_v1_restaurants__restaurant_id__subscription_invoices_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_subscription_invoice_api_v1_restaurants__restaurant_id__subscription_invoices__invoice_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_subscription_invoice_payment_api_v1_restaurants__restaurant_id__subscription_invoices__invoice_id__payments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoicePaymentCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    void_subscription_invoice_api_v1_restaurants__restaurant_id__subscription_invoices__invoice_id__void_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["InvoiceVoidRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceResponse"];
                 };
             };
             /** @description Validation Error */
