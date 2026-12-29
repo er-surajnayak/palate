@@ -1151,3 +1151,25 @@ No commit, push or cloud deployment was made.
   - Playwright mocked UI (`d6-analytics-settings`, `d8-guest-design`, `orders-kitchen-manager-ui`): **10/10 passed**. Polished re-run (`orders-kitchen-manager-ui`, `d8-guest-design`): **2/2 passed**.
   - Visually inspected all 10 screenshots in `frontend/test-results/pr-c-screenshots/` (`kds-390/768/1440`, `km-login-390/1440`, `manager-staff-390/1440`, `guest-order-390`, `guest-active-order-390`, `owner-orders-1440`).
 - **Status:** PR opened on `feat/orders-kitchen-manager`; **do not merge — verification, gate approval, and merge are external.**
+
+## 2026-12-29 — Menu import fix (PR #23, live)
+
+- **Merged:** PR #23 squash-merged to `main` `57d64ea`, CI green, deployed
+  to Cloudflare staging, live-checked (`/`, `/dashboard/import`,
+  `/m/staging-bistro`, `/chef/login` 200, auth/mode live).
+- **Root causes fixed:** (1) a restaurant with zero menus left `menuId`
+  undefined and the import Start button permanently disabled — import now
+  auto-resolves an existing menu or creates `Main Menu`, guarded by
+  `canManageMenus`; (2) service-worker navigation preload + catch-all
+  `NetworkOnly` route forced `respondWith` and raised Serwist no-response
+  errors — preload disabled, dashboard/API/auth routes bypass the SW, only
+  public menu/page/static GETs are cached.
+- **Verified end-to-end on staging (Antigravity):** restaurant with 0 menus
+  auto-created `Main Menu`, Start enabled on file select, ingestion job
+  queued → completed (4 items, left as unpublished draft), zero SW console
+  errors. Staging ingestion still needs an operator-hosted
+  `ingestion_worker` during test windows (Render free tier is web-only).
+- **Minor UX notes:** `/dashboard/menu` briefly showed `All (0)` before
+  reload `All (4)`; `/dashboard/review` shows nothing waiting for
+  `create_new` CSV imports (writes straight to draft, no change-set).
+- **Docs:** `AGENTS.md` ownership updated to the actual team/gates.

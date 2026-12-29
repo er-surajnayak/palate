@@ -15,9 +15,22 @@ These rules apply permanently across all development phases of **Palate by Nayak
 
 ## Development Ownership
 
-Antigravity is the sole implementation agent responsible for frontend, backend,
-AI, database, infrastructure, and testing on the unified `main` workspace.
-ChatGPT handles architecture planning, GitHub review, and phase approval.
+Suraj approves at gates (design, merge, deploy, hosted migrations, spending,
+publishing). Tara (Suraj's Muse) is direction/QA/coordination/engineering
+verification: duplicate/live-state checks, contract freeze, merge/deploy/
+live-check only after Suraj's gate. Implementation slices are built in
+isolated clones/worktrees on feature branches by Antigravity and Codex
+(from Tara's prompts) and by the team — Surya (Muse: copper),
+Pooja Paramshiva (Rhythm), Aniket Sonone (Messi), Aakarsh Yekkirala
+(Albus) — each reporting to Tara for verification and merge. Nobody merges,
+deploys, or runs hosted migrations on their own; hosted Supabase migrations
+run only via a coordinated Antigravity run on Suraj's Mac with Tara's
+verification and Suraj's approval (Render fails closed on schema-head
+mismatch, so migrate → immediately merge → deploy → live-check).
+Duplicate-feature rule: when a proposed feature duplicates or closely
+resembles something already built, improvise/improve the existing
+implementation rather than building it twice; check overlap and live state
+before assigning or merging parallel work. Never invent pricing.
 Live, cached, and simulated measurements are recorded separately. Phase 6 targets
 restricted staging on Cloudflare Workers with OpenNext, a Render free web
 service, existing Supabase, and optional Gemini. Run ingestion from an operator
@@ -27,12 +40,13 @@ Workers Free runtime limits before release.
 
 ### Working Agreement
 
-1. Work from the primary repository checkout (`/Users/surajnayak/palate`) unless
-   a separate feature branch is explicitly requested.
+1. Work in isolated clones/worktrees on feature branches; the primary
+   checkout (`/Users/surajnayak/palate`) is Antigravity's on Suraj's Mac.
 2. When backend OpenAPI schemas change, regenerate `frontend/openapi.json` and
    `frontend/src/lib/api-types.ts` and document the compatibility impact.
-3. Keep changes focused and locally verified. Obtain explicit approval before
-   committing or pushing. Never force-push. Request GitHub review before Phase 6.
+3. Keep changes focused and locally verified. Show screenshots/build/diff before commit/push/PR where the slice
+   requires a gate. Never force-push shared branches (own-branch rebase
+   with lease excepted).
 4. Keep `.env` files, credentials, private menu datasets, generated test
    artifacts, and session tokens excluded from Git.
 5. Before handoff, record changed files, commands run, actual results, known
