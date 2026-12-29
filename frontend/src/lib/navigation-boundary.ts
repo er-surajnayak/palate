@@ -34,6 +34,7 @@ const NON_CARBON_DASHBOARD_ROUTES = [
   '/dashboard/revisions',
   '/dashboard/orders',
   '/dashboard/staff',
+  '/dashboard/billing',
 ];
 
 // Redesigned routes outside the dashboard.

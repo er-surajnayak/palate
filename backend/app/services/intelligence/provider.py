@@ -294,3 +294,30 @@ class GroqIntelligenceProvider:
         except Exception as exc:
             raise ProviderUnavailableError("Embedding provider unavailable") from exc
         return vectors, (time.perf_counter() - t0) * 1000.0
+
+
+def resolve_intelligence_provider(request: Any) -> IntelligenceProvider | None:
+    """Resolve the shared configured Gemini/Groq provider from FastAPI app state (zero duplicate keys)."""
+    injected = getattr(request.app.state, "intelligence_provider", None)
+    if injected is not None:
+        return injected
+    cfg = request.app.state.settings
+    try:
+        if cfg.gemini_api_key:
+            provider: IntelligenceProvider = GeminiIntelligenceProvider(
+                api_key=cfg.gemini_api_key,
+                model_name=cfg.gemini_model,
+                cache_dir=cfg.palate_cache_dir / "intelligence",
+                max_retries=min(cfg.palate_max_retries, 3),
+            )
+        else:
+            provider = GroqIntelligenceProvider(
+                api_key=cfg.groq_api_key,
+                model_name=cfg.groq_model_name,
+                max_retries=min(cfg.palate_max_retries, 3),
+                gemini_api_key=cfg.gemini_api_key,
+            )
+        request.app.state.intelligence_provider = provider
+        return provider
+    except ProviderUnavailableError:
+        return None

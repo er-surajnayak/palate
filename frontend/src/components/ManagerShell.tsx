@@ -50,15 +50,14 @@ const ACTIVE_NAV_ITEMS: NavItem[] = [
   { label: 'Live orders', href: '/dashboard/orders', icon: Receipt },
   { label: 'Analytics', href: '/dashboard/analytics', icon: BarChart3 },
   { label: 'Staff', href: '/dashboard/staff', icon: Users },
+  { label: 'Billing', href: '/dashboard/billing', icon: CreditCard },
   { label: 'Settings', href: '/dashboard/settings', icon: Settings },
 ];
 
 const SOON_NAV_ITEMS: Array<{
   label: string;
   icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
-}> = [
-  { label: 'Billing', icon: CreditCard },
-];
+}> = [];
 
 function roleLabel(role: string | null | undefined): string {
   if (role === 'owner') return 'Restaurant owner';
@@ -156,33 +155,35 @@ function SidebarContent({
             })}
           </ul>
 
-          {/* Coming soon section */}
-          <div className="mt-6 border-t border-border pt-4">
-            <p className="px-3.5 pb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted">
-              Coming soon
-            </p>
-            <ul className="space-y-1">
-              {SOON_NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <li key={item.label}>
-                    <div
-                      aria-disabled="true"
-                      className="flex min-h-10 cursor-not-allowed items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-sm font-medium text-text-muted/70"
-                    >
-                      <span className="flex min-w-0 items-center gap-3">
-                        <Icon className="h-4 w-4 shrink-0 opacity-60" aria-hidden />
-                        <span className="truncate">{item.label}</span>
-                      </span>
-                      <span className="shrink-0 rounded-full bg-oat/80 px-2 py-0.5 text-[10px] font-semibold text-text-muted">
-                        Soon
-                      </span>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+          {/* Coming soon section (hidden when empty) */}
+          {SOON_NAV_ITEMS.length > 0 && (
+            <div className="mt-6 border-t border-border pt-4">
+              <p className="px-3.5 pb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted">
+                Coming soon
+              </p>
+              <ul className="space-y-1">
+                {SOON_NAV_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <li key={item.label}>
+                      <div
+                        aria-disabled="true"
+                        className="flex min-h-10 cursor-not-allowed items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-sm font-medium text-text-muted/70"
+                      >
+                        <span className="flex min-w-0 items-center gap-3">
+                          <Icon className="h-4 w-4 shrink-0 opacity-60" aria-hidden />
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                        <span className="shrink-0 rounded-full bg-oat/80 px-2 py-0.5 text-[10px] font-semibold text-text-muted">
+                          Soon
+                        </span>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
         </nav>
       </div>
 
@@ -240,6 +241,25 @@ export function ManagerShell({ children }: { children: React.ReactNode }) {
     logout();
     router.push('/login');
   };
+
+  if (ready && isChef) {
+    return (
+      <div
+        role="alert"
+        data-testid="chef-access-denied"
+        className="flex min-h-screen items-center justify-center bg-porcelain p-6 font-sans text-espresso"
+      >
+        <div className="max-w-md rounded-3xl border border-paprika/30 bg-surface p-8 text-center shadow-sm">
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-paprika">Access restricted</p>
+          <h1 className="mt-2 font-display text-2xl font-medium text-espresso">Kitchen Manager account</h1>
+          <p className="mt-2 text-sm text-text-muted">
+            Kitchen Manager accounts cannot access billing, receipts management, or analytics.
+            Redirecting to your Kitchen Display…
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (!ready || !user || !activeRestaurant) {
     return (

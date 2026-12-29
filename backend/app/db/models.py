@@ -8,9 +8,11 @@ import uuid
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     Numeric,
@@ -496,6 +498,7 @@ class Order(Base):
     __tablename__ = "orders"
     __table_args__ = (
         Index("ix_orders_rest_status_created", "restaurant_id", "status", "created_at"),
+        Index("ix_orders_rest_created", "restaurant_id", "created_at"),
         Index("ix_orders_rest_table_active", "restaurant_id", "table_key", "closed_at"),
         Index("ix_orders_rest_session_hash", "restaurant_id", "customer_session_token_hash"),
     )
@@ -545,6 +548,8 @@ class OrderItem(Base):
     __tablename__ = "order_items"
     __table_args__ = (
         Index("ix_order_items_order", "order_id", "sort_order"),
+        Index("ix_order_items_rest_created", "restaurant_id", "created_at"),
+        Index("ix_order_items_rest_item", "restaurant_id", "item_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -594,4 +599,366 @@ class OrderSubmission(Base):
         UUID(as_uuid=True), ForeignKey("orders.id", ondelete="CASCADE"), nullable=False
     )
     client_request_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
+class RestaurantBillingConfig(Base):
+    """Per-restaurant offline billing, tax, and receipt template settings."""
+
+    __tablename__ = "restaurant_billing_configs"
+    __table_args__ = (
+        UniqueConstraint("restaurant_id", name="uq_billing_config_restaurant"),
+        CheckConstraint(
+            "service_charge_bps >= 0 AND service_charge_bps <= 5000",
+            name="ck_billing_config_service_bps",
+        ),
+        CheckConstraint(
+            "rounding_mode IN ('none', 'nearest_rupee', 'floor_rupee', 'ceil_rupee')",
+            name="ck_billing_config_rounding_mode",
+        ),
+        CheckConstraint(
+            "paper_width_mm IN (58, 80, 210)",
+            name="ck_billing_config_paper_width",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False
+    )
+    legal_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    gstin: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    state: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    pin_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    tagline: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    show_gstin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    tax_inclusive: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    tax_components: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    service_charge_bps: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rounding_mode: Mapped[str] = mapped_column(String(32), nullable=False, default="none")
+    invoice_prefix: Mapped[str] = mapped_column(String(16), nullable=False, default="INV")
+    receipt_header: Mapped[str | None] = mapped_column(Text, nullable=True)
+    receipt_footer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    receipt_terms: Mapped[str | None] = mapped_column(Text, nullable=True)
+    receipt_return_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    kot_header: Mapped[str | None] = mapped_column(Text, nullable=True)
+    show_receipt_qr: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    paper_width_mm: Mapped[int] = mapped_column(Integer, nullable=False, default=80)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+
+
+class Bill(Base):
+    """Immutable-snapshot bill linked to an Order; tracks offline payments and refunds in minor units."""
+
+    __tablename__ = "bills"
+    __table_args__ = (
+        UniqueConstraint("restaurant_id", "id", name="uq_bills_rest_id"),
+        UniqueConstraint("restaurant_id", "bill_number", name="uq_bills_rest_bill_number"),
+        Index("ix_bills_rest_status_created", "restaurant_id", "status", "created_at"),
+        CheckConstraint("subtotal_minor >= 0", name="ck_bills_subtotal_nonneg"),
+        CheckConstraint("discount_minor >= 0", name="ck_bills_discount_nonneg"),
+        CheckConstraint("service_charge_minor >= 0", name="ck_bills_service_nonneg"),
+        CheckConstraint("tax_total_minor >= 0", name="ck_bills_tax_nonneg"),
+        CheckConstraint("grand_total_minor >= 0", name="ck_bills_grand_nonneg"),
+        CheckConstraint("paid_minor >= 0", name="ck_bills_paid_nonneg"),
+        CheckConstraint("refunded_minor >= 0", name="ck_bills_refunded_nonneg"),
+        CheckConstraint("discount_type IN ('flat', 'percent')", name="ck_bills_discount_type"),
+        CheckConstraint(
+            "discount_bps >= 0 AND discount_bps <= 10000", name="ck_bills_discount_bps_range"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False
+    )
+    order_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("orders.id", ondelete="CASCADE"), nullable=False
+    )
+    bill_number: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="finalized")
+    currency: Mapped[str] = mapped_column(String(8), nullable=False, default="INR")
+    subtotal_minor: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    discount_type: Mapped[str] = mapped_column(String(16), nullable=False, default="flat")
+    discount_bps: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    discount_minor: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    discount_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    service_charge_minor: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    round_off_minor: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    tax_breakdown: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    tax_total_minor: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    grand_total_minor: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    paid_minor: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    refunded_minor: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    customer_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    split_config: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    receipt_snapshot: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    created_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    finalized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finalized_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    voided_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    void_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+
+    payments: Mapped[list["PaymentRecord"]] = relationship(
+        back_populates="bill",
+        cascade="all, delete-orphan",
+        order_by="PaymentRecord.recorded_at",
+    )
+    refunds: Mapped[list["RefundRecord"]] = relationship(
+        back_populates="bill",
+        cascade="all, delete-orphan",
+        order_by="RefundRecord.created_at",
+    )
+
+
+class PaymentRecord(Base):
+    """Individual offline payment entry (Cash, UPI, Card POS, Other) tied to a Bill in the same restaurant."""
+
+    __tablename__ = "payment_records"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["restaurant_id", "bill_id"],
+            ["bills.restaurant_id", "bills.id"],
+            name="fk_payment_records_rest_bill",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint("restaurant_id", "id", name="uq_payment_records_rest_id"),
+        Index("ix_payment_records_rest_bill_recorded", "restaurant_id", "bill_id", "recorded_at"),
+        Index("ix_payment_records_rest_method_recorded", "restaurant_id", "method", "recorded_at"),
+        CheckConstraint("amount_minor > 0", name="ck_payment_records_amount_positive"),
+        CheckConstraint(
+            "method IN ('cash', 'upi_offline', 'card_pos', 'other')",
+            name="ck_payment_records_method",
+        ),
+        CheckConstraint(
+            "status IN ('recorded', 'refunded', 'voided')",
+            name="ck_payment_records_status",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False
+    )
+    bill_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    method: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="recorded")
+    amount_minor: Mapped[int] = mapped_column(Integer, nullable=False)
+    reference_code: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    client_request_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    recorded_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("user_profiles.id", ondelete="SET NULL"), nullable=True
+    )
+    recorded_by_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+
+    bill: Mapped[Bill] = relationship(back_populates="payments")
+
+
+class RefundRecord(Base):
+    """Immutable audit record of a full or partial refund against a PaymentRecord."""
+
+    __tablename__ = "refund_records"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["restaurant_id", "bill_id"],
+            ["bills.restaurant_id", "bills.id"],
+            name="fk_refund_records_rest_bill",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "payment_record_id"],
+            ["payment_records.restaurant_id", "payment_records.id"],
+            name="fk_refund_records_rest_payment",
+            ondelete="CASCADE",
+        ),
+        Index("ix_refund_records_rest_bill", "restaurant_id", "bill_id", "created_at"),
+        CheckConstraint("amount_minor > 0", name="ck_refund_records_amount_positive"),
+        CheckConstraint(
+            "method IN ('cash', 'upi_offline', 'card_pos', 'other')",
+            name="ck_refund_records_method",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False
+    )
+    bill_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    payment_record_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    method: Mapped[str] = mapped_column(String(32), nullable=False)
+    amount_minor: Mapped[int] = mapped_column(Integer, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    client_request_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("user_profiles.id", ondelete="SET NULL"), nullable=True
+    )
+    actor_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+    bill: Mapped[Bill] = relationship(back_populates="refunds")
+
+
+class AiInteractionEvent(Base):
+    """Privacy-conscious append-only telemetry event for Ask Palate conversations and conversions."""
+
+    __tablename__ = "ai_interaction_events"
+    __table_args__ = (
+        Index("ix_ai_events_rest_created", "restaurant_id", "created_at"),
+        Index("ix_ai_events_rest_type_created", "restaurant_id", "event_type", "created_at"),
+        Index("ix_ai_events_session", "session_id"),
+        CheckConstraint(
+            "event_type IN ('conversation_turn', 'recommendation_served', 'recommendation_click', "
+            "'shortlist_add', 'order_conversion', 'unfulfilled_request')",
+            name="ck_ai_events_type",
+        ),
+        CheckConstraint("prompt_tokens >= 0", name="ck_ai_events_prompt_tokens_nonneg"),
+        CheckConstraint("completion_tokens >= 0", name="ck_ai_events_completion_tokens_nonneg"),
+        CheckConstraint("embedding_calls >= 0", name="ck_ai_events_embedding_calls_nonneg"),
+        CheckConstraint("estimated_cost_micros >= 0", name="ck_ai_events_cost_nonneg"),
+        CheckConstraint("latency_ms >= 0", name="ck_ai_events_latency_nonneg"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False
+    )
+    menu_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("menus.id", ondelete="SET NULL"), nullable=True
+    )
+    session_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("conversation_sessions.id", ondelete="SET NULL"), nullable=True
+    )
+    order_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("orders.id", ondelete="SET NULL"), nullable=True
+    )
+    event_type: Mapped[str] = mapped_column(String(48), nullable=False)
+    intent_category: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    scrubbed_query: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    recommended_item_ids: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    accepted_item_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    dietary_preferences: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    taste_preferences: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    unfulfilled_reason: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    model_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    prompt_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    completion_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    embedding_calls: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    estimated_cost_micros: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    latency_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
+class DishCostProfile(Base):
+    """Per-dish ingredient cost configuration for menu engineering and margin analysis."""
+
+    __tablename__ = "dish_cost_profiles"
+    __table_args__ = (
+        UniqueConstraint("restaurant_id", "item_id", name="uq_dish_cost_rest_item"),
+        Index("ix_dish_cost_rest", "restaurant_id"),
+        CheckConstraint("ingredient_cost_minor >= 0", name="ck_dish_cost_nonneg"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False
+    )
+    item_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    item_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    ingredient_cost_minor: Mapped[int] = mapped_column(Integer, nullable=False)
+    currency: Mapped[str] = mapped_column(String(8), nullable=False, default="INR")
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+
+
+class ScheduledReportConfig(Base):
+    """Restaurant-scoped recurring analytics export configuration (in-app archive by default)."""
+
+    __tablename__ = "scheduled_report_configs"
+    __table_args__ = (
+        Index("ix_sched_report_rest", "restaurant_id"),
+        CheckConstraint(
+            "report_category IN ('revenue', 'items', 'tables', 'bills')",
+            name="ck_sched_report_category",
+        ),
+        CheckConstraint(
+            "export_format IN ('csv', 'xlsx', 'pdf')",
+            name="ck_sched_report_format",
+        ),
+        CheckConstraint(
+            "cadence IN ('daily', 'weekly', 'monthly')",
+            name="ck_sched_report_cadence",
+        ),
+        CheckConstraint(
+            "window_days >= 1 AND window_days <= 365",
+            name="ck_sched_report_window_days",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    report_category: Mapped[str] = mapped_column(String(32), nullable=False)
+    export_format: Mapped[str] = mapped_column(String(16), nullable=False)
+    cadence: Mapped[str] = mapped_column(String(16), nullable=False)
+    window_days: Mapped[int] = mapped_column(Integer, nullable=False, default=7)
+    timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="Asia/Kolkata")
+    delivery_mode: Mapped[str] = mapped_column(String(32), nullable=False, default="in_app_archive")
+    recipient_label: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+
+
+class ScheduledReportRun(Base):
+    """Execution audit row for a scheduled report run."""
+
+    __tablename__ = "scheduled_report_runs"
+    __table_args__ = (
+        Index("ix_sched_runs_rest_config", "restaurant_id", "config_id", "created_at"),
+        CheckConstraint(
+            "status IN ('queued', 'completed', 'failed')",
+            name="ck_sched_run_status",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False
+    )
+    config_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("scheduled_report_configs.id", ondelete="CASCADE"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    report_category: Mapped[str] = mapped_column(String(32), nullable=False)
+    export_format: Mapped[str] = mapped_column(String(16), nullable=False)
+    row_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    summary_payload: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)

@@ -19,6 +19,7 @@ import {
 import {
   ApiError,
   apiFetch,
+  apiFetchBlob,
   type OwnerOrderResponse,
   type PublicOrderCreatePayload,
   type PublicTableResolutionResponse,
@@ -32,7 +33,7 @@ import {
   type PublicMenuResponse,
   type ShortlistEntry,
 } from '@/lib/customer/pricing';
-import type { RecommendationCardData } from '@/lib/customer/ask-palate-api';
+import { readStoredSessionToken, type RecommendationCardData } from '@/lib/customer/ask-palate-api';
 import { Badge, Button } from '@/components/customer/ui';
 import { DietaryPill } from '@/components/customer/DishDetailSheet';
 
@@ -1035,6 +1036,21 @@ function PublicMenuContent({
         tableNumber={effectiveTableLabel}
         tableLocked={Boolean(verifiedTableCode)}
         activeOrder={activeOrder}
+        onDownloadReceipt={async (orderForReceipt) => {
+          if (!orderSessionToken) return;
+          const blob = await apiFetchBlob(
+            `/api/v1/public/restaurants/${slug}/orders/${orderForReceipt.id}/receipt.pdf?paper=80mm`,
+            { skipAuth: true, headers: { 'X-Palate-Order-Session': orderSessionToken } }
+          );
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `receipt-${orderForReceipt.bill_number || orderForReceipt.order_number}.pdf`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }}
         onUpdateQuantity={handleUpdateQuantity}
         onRemove={(key) => saveShortlist(shortlist.filter((x) => x.key !== key))}
         onClear={() => saveShortlist([])}
@@ -1061,6 +1077,10 @@ function PublicMenuContent({
           const orderHeaders: Record<string, string> = {};
           if (orderSessionToken) {
             orderHeaders['X-Palate-Order-Session'] = orderSessionToken;
+          }
+          const askToken = readStoredSessionToken(slug, activeMenu.menu_id);
+          if (askToken) {
+            orderHeaders['X-Palate-Session-Token'] = askToken;
           }
           let issuedToken: string | null = null;
           const created = await apiFetch<OwnerOrderResponse>(

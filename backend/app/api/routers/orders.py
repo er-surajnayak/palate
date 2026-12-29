@@ -22,7 +22,8 @@ from backend.app.auth.dependencies import (
     require_chef_user,
     require_restaurant_role,
 )
-from backend.app.db.models import Restaurant, RestaurantMembership, RestaurantTable
+from backend.app.db.models import Bill, ConversationSession, Order, Restaurant, RestaurantBillingConfig, RestaurantMembership, RestaurantTable
+from backend.app.services.receipts import build_kot_document, render_kot_pdf
 from backend.app.services.orders import (
     InvalidOrderTransitionError,
     OrderAuthError,
@@ -122,6 +123,11 @@ class OwnerOrderResponse(ChefOrderResponse):
     currency: str
     total_minor: int
     items: list[OwnerOrderItemResponse] = Field(default_factory=list)
+    bill_id: str | None = None
+    bill_number: str | None = None
+    bill_status: str | None = None
+    bill_grand_total_minor: int | None = None
+    bill_paid_minor: int = 0
 
 
 class ChefStatusActionRequest(BaseModel):
@@ -242,6 +248,7 @@ def place_public_order(
     request: Request,
     response: Response,
     x_palate_order_session: str | None = Header(default=None, alias=ORDER_SESSION_HEADER),
+    x_palate_session_token: str | None = Header(default=None, alias="X-Palate-Session-Token"),
     session: Session = Depends(get_db_session),
 ):
     _apply_no_store(response)
@@ -277,6 +284,38 @@ def place_public_order(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
     owner_payload = serialize_owner_order(order)
+    # Track legitimate Ask Palate order conversion if guest shares an active conversation token
+    if event_type is not None and x_palate_session_token and x_palate_session_token.strip():
+        try:
+            with session.begin_nested():
+                conv = session.scalar(
+                    select(ConversationSession).where(
+                        ConversationSession.session_token == x_palate_session_token.strip(),
+                        ConversationSession.restaurant_id == order.restaurant_id,
+                    )
+                )
+                if conv is not None:
+                    rec_ids = {
+                        str(r.get("item_id"))
+                        for r in (conv.last_recommendations or [])
+                        if isinstance(r, dict) and r.get("item_id")
+                    }
+                    matched = [it.item_id for it in body.items if it.item_id in rec_ids]
+                    if matched:
+                        from backend.app.services.analytics.ai_telemetry import record_ai_event
+
+                        record_ai_event(
+                            session,
+                            restaurant_id=order.restaurant_id,
+                            menu_id=conv.menu_id,
+                            session_id=conv.id,
+                            order_id=order.id,
+                            event_type="order_conversion",
+                            accepted_item_id=matched[0],
+                            recommended_item_ids=matched,
+                        )
+        except Exception:
+            pass
     session.commit()
     if issued_token is not None:
         response.headers[ORDER_SESSION_HEADER] = issued_token
@@ -320,7 +359,21 @@ def read_public_active_order(
 
     if order is None:
         return None
-    return serialize_owner_order(order)
+    payload = serialize_owner_order(order)
+    bill = session.scalar(
+        select(Bill).where(
+            Bill.restaurant_id == order.restaurant_id,
+            Bill.order_id == order.id,
+            Bill.status.notin_(["void", "draft"]),
+        )
+    )
+    if bill is not None:
+        payload["bill_id"] = str(bill.id)
+        payload["bill_number"] = bill.bill_number
+        payload["bill_status"] = bill.status
+        payload["bill_grand_total_minor"] = bill.grand_total_minor
+        payload["bill_paid_minor"] = bill.paid_minor
+    return payload
 
 
 @router.post(
@@ -535,6 +588,34 @@ async def stream_chef_orders(
 # --- Owner / Staff Current Orders Endpoints (Chef blocked with 403 via require_restaurant_role) ---
 
 
+def _attach_bill_summaries(
+    session: Session,
+    restaurant_id: uuid.UUID,
+    payloads: list[dict],
+) -> list[dict]:
+    """Attach active non-void Bill summary fields to OwnerOrderResponse dicts only (never KDS)."""
+    if not payloads:
+        return payloads
+    order_ids = [uuid.UUID(p["id"]) for p in payloads]
+    bills = session.scalars(
+        select(Bill).where(
+            Bill.restaurant_id == restaurant_id,
+            Bill.order_id.in_(order_ids),
+            Bill.status != "void",
+        )
+    ).all()
+    by_order = {str(b.order_id): b for b in bills}
+    for payload in payloads:
+        bill = by_order.get(payload["id"])
+        if bill is not None:
+            payload["bill_id"] = str(bill.id)
+            payload["bill_number"] = bill.bill_number
+            payload["bill_status"] = bill.status
+            payload["bill_grand_total_minor"] = bill.grand_total_minor
+            payload["bill_paid_minor"] = bill.paid_minor
+    return payloads
+
+
 @router.get("/restaurants/{restaurant_id}/orders", response_model=list[OwnerOrderResponse])
 def get_owner_orders(
     restaurant_id: uuid.UUID,
@@ -545,7 +626,8 @@ def get_owner_orders(
     orders = list_restaurant_orders(
         session, restaurant_id=access.restaurant_id, status_filter=status_filter
     )
-    return [serialize_owner_order(o) for o in orders]
+    payloads = [serialize_owner_order(o) for o in orders]
+    return _attach_bill_summaries(session, access.restaurant_id, payloads)
 
 
 @router.post(
@@ -571,7 +653,9 @@ def close_owner_order(
     except OrderValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
-    owner_payload = serialize_owner_order(order)
+    owner_payload = _attach_bill_summaries(
+        session, access.restaurant_id, [serialize_owner_order(order)]
+    )[0]
     session.commit()
     if did_close:
         _get_broker(request).publish(
@@ -589,10 +673,14 @@ async def stream_owner_orders(
     session: Session = Depends(get_db_session),
 ):
     broker = _get_broker(request)
-    initial_orders = [
-        serialize_owner_order(o)
-        for o in list_restaurant_orders(session, restaurant_id=access.restaurant_id)
-    ]
+    initial_orders = _attach_bill_summaries(
+        session,
+        access.restaurant_id,
+        [
+            serialize_owner_order(o)
+            for o in list_restaurant_orders(session, restaurant_id=access.restaurant_id)
+        ],
+    )
     queue = broker.subscribe(access.restaurant_id)
 
     async def event_gen():
@@ -614,3 +702,57 @@ async def stream_owner_orders(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+def _render_kot_response(session: Session, restaurant_id: uuid.UUID, order_id: uuid.UUID, paper: Literal["80mm", "58mm"]) -> Response:
+    from sqlalchemy.orm import selectinload
+
+    order = session.scalar(
+        select(Order)
+        .options(selectinload(Order.items))
+        .where(Order.id == order_id, Order.restaurant_id == restaurant_id)
+    )
+    if order is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found.")
+    rest = session.get(Restaurant, restaurant_id)
+    cfg = session.scalar(
+        select(RestaurantBillingConfig).where(RestaurantBillingConfig.restaurant_id == restaurant_id)
+    )
+    kot = build_kot_document(
+        order,
+        restaurant_name=rest.name if rest else "Restaurant",
+        kot_header=cfg.kot_header if cfg else None,
+        timezone_name=rest.timezone if rest else "Asia/Kolkata",
+    )
+    pdf_bytes = render_kot_pdf(kot, paper=paper)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'inline; filename="kot-{order.order_number}-{paper}.pdf"',
+            "Cache-Control": "no-store",
+            "Referrer-Policy": "no-referrer",
+        },
+    )
+
+
+@router.get("/chef/restaurants/{restaurant_id}/orders/{order_id}/kot.pdf")
+def download_chef_kot_pdf(
+    restaurant_id: uuid.UUID,
+    order_id: uuid.UUID,
+    paper: Literal["80mm", "58mm"] = Query(default="80mm"),
+    access: RestaurantAccessContext = Depends(require_chef_restaurant_access),
+    session: Session = Depends(get_db_session),
+):
+    return _render_kot_response(session, access.restaurant_id, order_id, paper)
+
+
+@router.get("/restaurants/{restaurant_id}/orders/{order_id}/kot.pdf")
+def download_manager_kot_pdf(
+    restaurant_id: uuid.UUID,
+    order_id: uuid.UUID,
+    paper: Literal["80mm", "58mm"] = Query(default="80mm"),
+    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    session: Session = Depends(get_db_session),
+):
+    return _render_kot_response(session, access.restaurant_id, order_id, paper)

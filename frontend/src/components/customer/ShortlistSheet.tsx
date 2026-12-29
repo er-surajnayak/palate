@@ -67,6 +67,7 @@ export function ShortlistSheet({
   tableNumber,
   tableLocked = false,
   activeOrder = null,
+  onDownloadReceipt,
   onUpdateQuantity,
   onRemove,
   onClear,
@@ -82,6 +83,7 @@ export function ShortlistSheet({
   tableNumber?: string | null;
   tableLocked?: boolean;
   activeOrder?: OwnerOrderResponse | null;
+  onDownloadReceipt?: (order: OwnerOrderResponse) => Promise<void>;
   onUpdateQuantity: (key: string, delta: number) => void;
   onRemove: (key: string) => void;
   onClear: () => void;
@@ -234,17 +236,29 @@ export function ShortlistSheet({
                   </span>
                 </p>
               </div>
-              {onCloseOrder && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={closing}
-                  onClick={() => void handleCloseOrder()}
-                >
-                  {closing ? 'Closing…' : 'Close Order'}
-                </Button>
-              )}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {activeOrder.bill_id && onDownloadReceipt && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void onDownloadReceipt(activeOrder)}
+                  >
+                    Receipt PDF
+                  </Button>
+                )}
+                {onCloseOrder && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={closing}
+                    onClick={() => void handleCloseOrder()}
+                  >
+                    {closing ? 'Closing…' : 'Close Order'}
+                  </Button>
+                )}
+              </div>
             </div>
 
             {closeError && (
