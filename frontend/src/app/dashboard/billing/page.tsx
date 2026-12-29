@@ -15,6 +15,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { ManagerShell } from '@/components/ManagerShell';
+import { BoundaryLink as Link } from '@/components/BoundaryLink';
 import {
   apiFetch,
   ApiError,
@@ -265,6 +266,27 @@ function BillingContent() {
           </button>
         </div>
       </header>
+
+      {activeRestaurant?.role === 'owner' && (
+        <div
+          role="note"
+          data-testid="billing-subscription-link"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-3.5"
+        >
+          <p className="text-sm text-espresso">
+            <span className="font-semibold">Subscription invoices</span>{' '}
+            <span className="text-text-muted">
+              are separate from guest-order bills and live under Subscription.
+            </span>
+          </p>
+          <Link
+            href="/dashboard/subscription?tab=invoices"
+            className="inline-flex min-h-10 shrink-0 items-center rounded-full border border-border bg-porcelain px-4 text-xs font-semibold text-espresso transition hover:bg-oat focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-espresso"
+          >
+            View subscription invoices
+          </Link>
+        </div>
+      )}
 
       {!canManageMenus ? (
         <div

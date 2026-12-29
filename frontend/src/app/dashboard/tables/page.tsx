@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { ManagerShell } from '@/components/ManagerShell';
+import { TablesSubscriptionBanner } from '@/components/subscription/SubscriptionBits';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { ApiError, apiFetch, type TableResponse } from '@/lib/api-client';
@@ -347,6 +348,8 @@ function TablesContent() {
           ) : undefined
         }
       />
+
+      <TablesSubscriptionBanner />
 
       {/* Search & filters */}
       <section
