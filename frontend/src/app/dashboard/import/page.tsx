@@ -68,8 +68,15 @@ function ImportContent() {
     ) {
       lastSyncedRevRef.current = completedRev;
       refreshWorkspaces().catch(() => {});
+      // The completed import wrote a new draft revision: drop any cached
+      // draft/change-set data so Menu and Review don't show stale counts.
+      if (restId && effectiveMenuId) {
+        queryClient.invalidateQueries({ queryKey: ['menu-draft', restId, effectiveMenuId] });
+        queryClient.invalidateQueries({ queryKey: ['change-sets', restId, effectiveMenuId] });
+        queryClient.invalidateQueries({ queryKey: ['menu-revisions', restId, effectiveMenuId] });
+      }
     }
-  }, [jobs, activeMenu?.current_draft_revision_id, refreshWorkspaces]);
+  }, [jobs, activeMenu?.current_draft_revision_id, refreshWorkspaces, queryClient, restId, effectiveMenuId]);
 
   const handleUpload = async () => {
     if (!restId || !canManageMenus || files.length === 0) return;
@@ -313,10 +320,10 @@ function ImportContent() {
                     )}
                     {isCompleted && (
                       <Link
-                        href="/dashboard/review"
+                        href={job.mode === 'create_new' ? '/dashboard/menu' : '/dashboard/review'}
                         className="inline-flex min-h-9 items-center rounded-full bg-herb px-4 text-xs font-semibold text-white"
                       >
-                        Review extracted items
+                        {job.mode === 'create_new' ? 'View imported draft' : 'Review extracted items'}
                       </Link>
                     )}
                   </div>

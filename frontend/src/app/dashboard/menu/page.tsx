@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -53,7 +53,7 @@ function VegMark({ dietary }: { dietary: string | null | undefined }) {
 
 function MenuContent() {
   const queryClient = useQueryClient();
-  const { activeRestaurant, activeMenu, canManageMenus, canUpdateAvailability } = useAuth();
+  const { activeRestaurant, activeMenu, canManageMenus, canUpdateAvailability, refreshWorkspaces } = useAuth();
   const { notify } = useToast();
   const restId = activeRestaurant?.id;
   const menuId = activeMenu?.id;
@@ -70,8 +70,22 @@ function MenuContent() {
   const [savingDish, setSavingDish] = useState(false);
 
 
+  // An import may have completed while this page was unmounted, leaving
+  // activeMenu without the new draft revision id (draft query disabled,
+  // showing All (0)). Refresh workspaces once on mount in that case.
+  const refreshedOnMountRef = useRef(false);
+  useEffect(() => {
+    if (!refreshedOnMountRef.current && restId && menuId && !activeMenu?.current_draft_revision_id) {
+      refreshedOnMountRef.current = true;
+      refreshWorkspaces().catch(() => {});
+    }
+  }, [restId, menuId, activeMenu?.current_draft_revision_id, refreshWorkspaces]);
+
   const draftQuery = useQuery({
     queryKey: ['menu-draft', restId, menuId],
+    // Always refetch on mount: a cached empty draft (global 15s staleTime)
+    // must not hide dishes an import just added.
+    refetchOnMount: 'always',
     enabled: Boolean(restId && menuId && activeMenu?.current_draft_revision_id),
     queryFn: ({ signal }) =>
       apiFetch<RevisionDetailResponse>(`/api/v1/restaurants/${restId}/menus/${menuId}/draft`, {
@@ -81,6 +95,7 @@ function MenuContent() {
 
   const changeSetsQuery = useQuery({
     queryKey: ['change-sets', restId, menuId],
+    refetchOnMount: 'always',
     enabled: Boolean(restId && menuId),
     queryFn: ({ signal }) =>
       apiFetch<ChangeSetRecordResponse[]>(
