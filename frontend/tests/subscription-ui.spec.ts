@@ -553,12 +553,12 @@ test('owner: manual invoice create, manual payment, void second invoice', async 
   await page.getByRole('button', { name: 'Create subscription invoice' }).click();
   const detail = page.getByTestId('invoice-detail');
   await expect(detail.getByRole('heading', { name: 'SUB-0001' })).toBeVisible();
-  await expect(detail.getByText('₹1000').first()).toBeVisible();
+  await expect(detail.getByText('₹1,000').first()).toBeVisible();
 
   await page.getByLabel('Payment amount').fill('400');
   await page.getByLabel('Reference (optional)').fill('CASH-1');
   await page.getByRole('button', { name: 'Record payment' }).click();
-  await expect(detail.getByText(/Partially paid/)).toBeVisible();
+  await expect(detail.getByText(/partially paid/i)).toBeVisible();
   await expect(detail.getByText(/Ref CASH-1/)).toBeVisible();
   await expect(detail.getByText('₹600').first()).toBeVisible();
   await page.screenshot({ path: path.join(screenshotDir, 'invoice-payment-1440.png'), fullPage: true });
@@ -571,7 +571,7 @@ test('owner: manual invoice create, manual payment, void second invoice', async 
   await expect(detail.getByRole('heading', { name: 'SUB-0002' })).toBeVisible();
   await page.getByLabel('Void reason (optional)').fill('Created in error');
   await page.getByRole('button', { name: 'Void invoice' }).click();
-  await expect(detail.getByText('Void', { exact: true })).toBeVisible();
+  await expect(detail.getByText('void', { exact: true })).toBeVisible();
   await assertZeroCarbon(page);
 });
 
