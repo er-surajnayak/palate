@@ -6,9 +6,9 @@ import {
   CheckCircle2,
   Clock,
   Flame,
-  Lock,
   Minus,
   Plus,
+  ReceiptText,
   Sparkles,
   Trash2,
   XCircle,
@@ -67,7 +67,7 @@ export function ShortlistSheet({
   tableNumber,
   tableLocked = false,
   activeOrder = null,
-  onDownloadReceipt,
+  onViewReceipt,
   onUpdateQuantity,
   onRemove,
   onClear,
@@ -83,7 +83,7 @@ export function ShortlistSheet({
   tableNumber?: string | null;
   tableLocked?: boolean;
   activeOrder?: OwnerOrderResponse | null;
-  onDownloadReceipt?: (order: OwnerOrderResponse) => Promise<void>;
+  onViewReceipt?: (order: OwnerOrderResponse) => void;
   onUpdateQuantity: (key: string, delta: number) => void;
   onRemove: (key: string) => void;
   onClear: () => void;
@@ -102,11 +102,17 @@ export function ShortlistSheet({
   const [closing, setClosing] = useState(false);
   const [orderError, setOrderError] = useState<string | null>(null);
   const [closeError, setCloseError] = useState<string | null>(null);
-  const [closedOrderNumber, setClosedOrderNumber] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<PlacedOrderConfirmation | null>(null);
 
-  const lockedTable = activeOrder?.is_active
-    ? activeOrder.table_number
+  const isActiveOpen = Boolean(
+    activeOrder &&
+      activeOrder.is_active &&
+      activeOrder.status !== 'closed' &&
+      !activeOrder.closed_at
+  );
+
+  const lockedTable = isActiveOpen
+    ? activeOrder!.table_number
     : tableLocked && tableNumber
       ? tableNumber
       : null;
@@ -128,7 +134,6 @@ export function ShortlistSheet({
       return;
     }
     setOrderError(null);
-    setClosedOrderNumber(null);
     setPlacing(true);
     try {
       const result = await onPlaceOrder({
@@ -151,9 +156,7 @@ export function ShortlistSheet({
     setCloseError(null);
     setClosing(true);
     try {
-      const closingNumber = activeOrder.order_number;
       await onCloseOrder(activeOrder);
-      setClosedOrderNumber(closingNumber);
       setConfirmation(null);
     } catch (err) {
       setCloseError(err instanceof Error ? err.message : 'Could not close order. Please try again.');
@@ -164,7 +167,6 @@ export function ShortlistSheet({
 
   const handleCloseSheet = () => {
     setConfirmation(null);
-    setClosedOrderNumber(null);
     setOrderError(null);
     setCloseError(null);
     onClose();
@@ -204,22 +206,7 @@ export function ShortlistSheet({
           </div>
         )}
 
-        {closedOrderNumber && (
-          <div
-            role="status"
-            className="rounded-2xl border border-[var(--palate-border)] bg-[var(--palate-surface-muted)]/60 p-4 space-y-1"
-          >
-            <div className="flex items-center gap-2 font-semibold text-sm text-[var(--palate-ink)]">
-              <Lock className="h-4 w-4 text-[var(--palate-ink-muted)]" aria-hidden />
-              Order Closed · {closedOrderNumber}
-            </div>
-            <p className="text-xs text-[var(--palate-ink-muted)]">
-              Starting a new order will generate a new order ID.
-            </p>
-          </div>
-        )}
-
-        {activeOrder && activeOrder.is_active && (
+        {isActiveOpen && activeOrder && (
           <div
             className="rounded-2xl border border-[var(--palate-border)] bg-[var(--palate-surface)] p-4 space-y-3"
             data-testid={`customer-active-order-${activeOrder.order_number}`}
@@ -237,16 +224,20 @@ export function ShortlistSheet({
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
-                {activeOrder.bill_id && onDownloadReceipt && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void onDownloadReceipt(activeOrder)}
-                  >
-                    Receipt PDF
-                  </Button>
-                )}
+                {activeOrder.bill_id &&
+                  activeOrder.bill_status !== 'draft' &&
+                  activeOrder.bill_status !== 'void' &&
+                  onViewReceipt && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onViewReceipt(activeOrder)}
+                    >
+                      <ReceiptText className="h-3.5 w-3.5" aria-hidden />
+                      View Receipt
+                    </Button>
+                  )}
                 {onCloseOrder && (
                   <Button
                     type="button"
@@ -318,7 +309,7 @@ export function ShortlistSheet({
         )}
 
         {entries.length === 0 ? (
-          !activeOrder?.is_active && (
+          !isActiveOpen && (
             <div className="py-8 text-center text-sm text-[var(--palate-ink-muted)]">
               Your shortlist is empty. Tap any dish to add it here and send your order to the
               kitchen.

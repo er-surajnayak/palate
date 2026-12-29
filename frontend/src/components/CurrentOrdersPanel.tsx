@@ -45,15 +45,19 @@ function mergeOwnerOrder(
     return prev;
   }
   const next = [...prev];
-  // Preserve locally refreshed bill fields if incoming SSE frame omitted them
+  // Preserve locally refreshed bill fields only when the incoming SSE frame omitted them (undefined)
   const existing = prev[idx];
   next[idx] = {
     ...incoming,
-    bill_id: incoming.bill_id ?? existing.bill_id,
-    bill_number: incoming.bill_number ?? existing.bill_number,
-    bill_status: incoming.bill_status ?? existing.bill_status,
-    bill_grand_total_minor: incoming.bill_grand_total_minor ?? existing.bill_grand_total_minor,
-    bill_paid_minor: incoming.bill_paid_minor ?? existing.bill_paid_minor,
+    bill_id: incoming.bill_id !== undefined ? incoming.bill_id : existing.bill_id,
+    bill_number: incoming.bill_number !== undefined ? incoming.bill_number : existing.bill_number,
+    bill_status: incoming.bill_status !== undefined ? incoming.bill_status : existing.bill_status,
+    bill_grand_total_minor:
+      incoming.bill_grand_total_minor !== undefined
+        ? incoming.bill_grand_total_minor
+        : existing.bill_grand_total_minor,
+    bill_paid_minor:
+      incoming.bill_paid_minor !== undefined ? incoming.bill_paid_minor : existing.bill_paid_minor,
   };
   return next;
 }

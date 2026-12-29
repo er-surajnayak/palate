@@ -738,17 +738,10 @@ export async function apiFetchBlob(
   return await resp.blob();
 }
 
-export async function streamAuthenticatedEvents(
-  path: string,
-  onEvent: (eventName: string, data: unknown) => void,
-  signal: AbortSignal
+async function _consumeSseStream(
+  resp: Response,
+  onEvent: (eventName: string, data: unknown) => void
 ): Promise<void> {
-  const token = _getToken();
-  const headers: Record<string, string> = { Accept: 'text/event-stream' };
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-  const resp = await fetch(`${API_BASE_URL}${path}`, { headers, signal });
   if (!resp.ok || !resp.body) {
     throw new ApiError(resp.status, `Stream connection failed (${resp.status})`);
   }
@@ -785,4 +778,36 @@ export async function streamAuthenticatedEvents(
       }
     }
   }
+}
+
+export async function streamAuthenticatedEvents(
+  path: string,
+  onEvent: (eventName: string, data: unknown) => void,
+  signal: AbortSignal
+): Promise<void> {
+  const token = _getToken();
+  const headers: Record<string, string> = { Accept: 'text/event-stream' };
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  const resp = await fetch(`${API_BASE_URL}${path}`, { headers, signal });
+  await _consumeSseStream(resp, onEvent);
+}
+
+export async function streamPublicOrderEvents(
+  slug: string,
+  orderId: string,
+  orderSessionToken: string,
+  onEvent: (eventName: string, data: unknown) => void,
+  signal: AbortSignal
+): Promise<void> {
+  const path = `/api/v1/public/restaurants/${encodeURIComponent(slug)}/orders/${encodeURIComponent(orderId)}/stream`;
+  const resp = await fetch(`${API_BASE_URL}${path}`, {
+    headers: {
+      Accept: 'text/event-stream',
+      'X-Palate-Order-Session': orderSessionToken,
+    },
+    signal,
+  });
+  await _consumeSseStream(resp, onEvent);
 }

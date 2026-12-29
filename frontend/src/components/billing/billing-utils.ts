@@ -79,9 +79,12 @@ export function paymentStatusMeta(status: string): { label: string; className: s
 export function formatReceiptMinor(minor: number, currency = 'INR'): string {
   const sign = minor < 0 ? '-' : '';
   const abs = Math.abs(Math.trunc(minor));
+  const code = currency.toUpperCase();
+  if (code === 'JPY') {
+    return `${sign}¥${abs.toLocaleString('ja-JP')}`;
+  }
   const major = Math.floor(abs / 100);
   const frac = String(abs % 100).padStart(2, '0');
-  const code = currency.toUpperCase();
   const formattedMajor = major.toLocaleString(code === 'INR' ? 'en-IN' : 'en-US');
   const sym = code === 'INR' ? '₹' : code === 'USD' ? '$' : code === 'EUR' ? '€' : code === 'GBP' ? '£' : `${code} `;
   return `${sign}${sym}${formattedMajor}.${frac}`;

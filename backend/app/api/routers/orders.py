@@ -23,6 +23,7 @@ from backend.app.auth.dependencies import (
     require_restaurant_role,
 )
 from backend.app.db.models import Bill, ConversationSession, Order, Restaurant, RestaurantBillingConfig, RestaurantMembership, RestaurantTable
+from backend.app.services.billing import ensure_finalized_bill_for_order
 from backend.app.services.receipts import build_kot_document, render_kot_pdf
 from backend.app.services.orders import (
     InvalidOrderTransitionError,
@@ -42,6 +43,7 @@ from backend.app.services.orders import (
     transition_kitchen_order,
     transition_kitchen_order_item,
 )
+from backend.app.services.orders.service import _validate_order_session
 
 router = APIRouter(tags=["orders"])
 
@@ -193,6 +195,18 @@ def _strip_owner_fields(payload: dict) -> dict:
             for it in payload.get("items", [])
         ],
     }
+
+
+def _filter_guest_order_payload(payload: dict) -> dict:
+    """Ensure draft or void bill details never leak or auto-trigger a guest receipt."""
+    filtered = dict(payload)
+    if filtered.get("bill_status") in {"draft", "void"}:
+        filtered["bill_id"] = None
+        filtered["bill_number"] = None
+        filtered["bill_status"] = None
+        filtered["bill_grand_total_minor"] = None
+        filtered["bill_paid_minor"] = 0
+    return filtered
 
 
 ORDER_SESSION_HEADER = "X-Palate-Order-Session"
@@ -425,14 +439,88 @@ def close_public_order(
     except OrderValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
-    owner_payload = serialize_owner_order(order)
+    ensured_bill = None
+    if order.status == "closed":
+        ensured_bill = ensure_finalized_bill_for_order(
+            session,
+            restaurant_id=restaurant.id,
+            order_id=order.id,
+            actor_email="customer",
+        )
+    owner_payload = _attach_bill_summaries(
+        session, restaurant.id, [serialize_owner_order(order)]
+    )[0]
     session.commit()
-    if did_close:
+    if did_close or ensured_bill is not None:
         _get_broker(request).publish(
             restaurant.id,
             {"event": "order_updated", "order": owner_payload},
         )
-    return owner_payload
+    return _filter_guest_order_payload(owner_payload)
+
+
+@router.get("/public/restaurants/{slug}/orders/{order_id}/stream")
+async def stream_public_order(
+    slug: str,
+    order_id: uuid.UUID,
+    request: Request,
+    x_palate_order_session: str | None = Header(default=None, alias=ORDER_SESSION_HEADER),
+    session: Session = Depends(get_db_session),
+):
+    restaurant = session.scalar(
+        select(Restaurant).where(Restaurant.slug == slug, Restaurant.status == "active")
+    )
+    if restaurant is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restaurant not found.")
+
+    try:
+        order = _validate_order_session(
+            session,
+            restaurant_id=restaurant.id,
+            session_token=x_palate_order_session,
+            expected_order_id=order_id,
+            allow_closed=True,
+        )
+    except OrderAuthError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+    except OrderForbiddenError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+    broker = _get_broker(request)
+    initial_payload = _filter_guest_order_payload(
+        _attach_bill_summaries(session, restaurant.id, [serialize_owner_order(order)])[0]
+    )
+    target_order_id = str(order_id)
+    queue = broker.subscribe(restaurant.id)
+
+    async def event_gen():
+        try:
+            yield _format_sse("snapshot", {"order": initial_payload})
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    msg = await asyncio.wait_for(queue.get(), timeout=15.0)
+                    ord_payload = msg.get("order")
+                    if isinstance(ord_payload, dict) and ord_payload.get("id") == target_order_id:
+                        yield _format_sse(
+                            "order_updated",
+                            {"order": _filter_guest_order_payload(ord_payload)},
+                        )
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"
+        finally:
+            broker.unsubscribe(restaurant.id, queue)
+
+    return StreamingResponse(
+        event_gen(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-store",
+            "X-Accel-Buffering": "no",
+            "Referrer-Policy": "no-referrer",
+        },
+    )
 
 
 # --- Chef-Only Kitchen Endpoints (STRICTLY price-free) ---
@@ -653,11 +741,19 @@ def close_owner_order(
     except OrderValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
+    ensured_bill = None
+    if order.status == "closed":
+        ensured_bill = ensure_finalized_bill_for_order(
+            session,
+            restaurant_id=access.restaurant_id,
+            order_id=order.id,
+            actor_email=access.user.email,
+        )
     owner_payload = _attach_bill_summaries(
         session, access.restaurant_id, [serialize_owner_order(order)]
     )[0]
     session.commit()
-    if did_close:
+    if did_close or ensured_bill is not None:
         _get_broker(request).publish(
             access.restaurant_id,
             {"event": "order_updated", "order": owner_payload},

@@ -1289,3 +1289,26 @@ No commit, push or cloud deployment was made.
   tablist Y at 390, plus no Create-account shift on terms check.
 - Verified: tsc, lint, build pass; login-layout + import-ux-terms specs
   4 passed. Screenshots in workspace palate-design/login-layout-screenshots.
+
+## 2026-12-29 — Guest receipt on order close & Generate Bill (feat/guest-receipt-on-close)
+
+- **Branch & isolation:** Isolated worktree `feat/guest-receipt-on-close` off `origin/main` (`fe22eb2`). No Alembic or hosted DB migrations; primary checkout (`review/page.tsx`, `SLICE_A_SUBSCRIPTION_ENTITLEMENTS_DESIGN.md`) preserved untouched.
+- **Backend changes:**
+  - `backend/app/services/orders/service.py`: added `allow_closed: bool = False` to `_validate_order_session` so active-order lookups and close mutations keep rejecting closed orders with `401`, while read-only receipt and stream routes accept valid, non-expired, non-rejected session tokens bound to the matching `order_id` (`403` on mismatch). `close_order()` retains `customer_session_token_hash` and expiry for normally closed orders (still wipes them on `rejected`).
+  - `backend/app/services/billing/service.py` & `__init__.py`: added and exported `ensure_finalized_bill_for_order()` (auto-generates a finalized bill from `RestaurantBillingConfig` on close if none exists, finalizes a `draft` bill if present, leaves existing finalized/paid/refunded bills untouched, returns `None` for rejected/empty orders).
+  - `backend/app/api/routers/orders.py`: added `_filter_guest_order_payload()` (strips draft/void bill fields); `close_public_order` and `close_owner_order` auto-finalize bills and broadcast `order_updated` post-commit; added session-authenticated `GET /api/v1/public/restaurants/{slug}/orders/{order_id}/stream` SSE endpoint (`allow_closed=True`, scoped to `order_id`, `Cache-Control: no-cache, no-store`, `Referrer-Policy: no-referrer`). KDS `_strip_owner_fields` remains strictly price-free and bill-free.
+  - `backend/app/api/routers/billing.py`: `_resolve_guest_bill_for_order` passes `allow_closed=True` (keeping `draft`/`void` at `404`); added `_commit_and_publish_bill_order_event()` on `create_order_bill` (non-draft), `finalize_restaurant_bill`, `create_bill_payment`, `create_bill_refund`, and `configure_bill_split`.
+- **OpenAPI compatibility:** Regenerated `frontend/openapi.json` and `frontend/src/lib/api-types.ts`. Purely additive endpoint `GET /api/v1/public/restaurants/{slug}/orders/{order_id}/stream`; zero breaking schema changes.
+- **Frontend changes:**
+  - `frontend/src/lib/api-client.ts`: shared `_consumeSseStream` helper and `streamPublicOrderEvents()`.
+  - `frontend/src/components/billing/billing-utils.ts`: integer `JPY` formatting in `formatReceiptMinor()`.
+  - `frontend/src/components/CurrentOrdersPanel.tsx`: `mergeOwnerOrder()` preserves existing bill fields only when incoming SSE frames omit them (`undefined`).
+  - `frontend/src/components/customer/GuestReceiptModal.tsx`: new Modern Gastronomy guest receipt modal (Fraunces display, Manrope body/tabular numbers, Lucide icons, zero Carbon, `80mm`/`58mm`/`a4` print surface, authenticated PDF download, sticky mobile action bar).
+  - `frontend/src/components/customer/ShortlistSheet.tsx`: removed `closedOrderNumber` / `"Order Closed"` banner, replaced `onDownloadReceipt` with `onViewReceipt`, hides `Close Order` once closed.
+  - `frontend/src/app/m/[slug]/page.tsx`: wired guest SSE + existing 5s polling fallback + `401` receipt probe, server-ack-only auto-opening of `GuestReceiptModal` on order close (either side) or finalized bill generation, and responsive `Receipt` / `View Receipt` reopen pill (hides `palate.` badge on `<sm` to avoid title truncation).
+- **Tests & verification:**
+  - Added `tests/test_guest_receipt_on_close.py` (unit + CI PostgreSQL integration) and `frontend/tests/guest-receipt-on-close.spec.ts`.
+  - Backend: `pytest -q` → **151 passed, 43 skipped** (PostgreSQL tests skip locally without DB, run in CI), 0 failed.
+  - Frontend: `tsc --noEmit`, `eslint` (0 errors, 0 warnings), `node --test staging-gateway.test.mjs` (2/2), `npm run build` all passed.
+  - Playwright (local built server): `billing-payments-ui`, `receipts-and-kot-ui`, `orders-kitchen-manager-ui`, and `guest-receipt-on-close` all passed (**8/8** after scoping alert assertion to dialog and polishing 390px header). Screenshots visually inspected at 390px and 1440px (saved under gitignored `frontend/test-results/guest-receipt-screenshots/`).
+- **Known limitations:** Local run skips PostgreSQL integration tests (verified via GitHub Actions CI with Postgres 17). In-process `OrderEventBroker` is single-instance; multi-instance deployments fall back cleanly to the 5s polling loop and `401` receipt probe.

@@ -23,7 +23,7 @@ from backend.app.auth.dependencies import (
     get_db_session,
     require_restaurant_role,
 )
-from backend.app.db.models import Bill, Restaurant
+from backend.app.db.models import Bill, Order, Restaurant
 from backend.app.services.billing import (
     BillingConflictError,
     BillingNotFoundError,
@@ -42,6 +42,7 @@ from backend.app.services.billing import (
     update_billing_config,
     void_bill,
 )
+from backend.app.services.orders import serialize_owner_order
 from backend.app.services.orders.service import (
     OrderAuthError,
     OrderForbiddenError,
@@ -246,6 +247,35 @@ class BillingDashboardResponse(BaseModel):
     bills: list[BillDetailResponse]
 
 
+def _commit_and_publish_bill_order_event(
+    request: Request,
+    session: Session,
+    *,
+    restaurant_id: uuid.UUID,
+    order_id: uuid.UUID,
+    bill: Bill,
+) -> None:
+    """Commit bill mutation and publish order_updated so dashboards & guests sync immediately."""
+    order = session.scalar(
+        select(Order)
+        .options(selectinload(Order.items))
+        .where(Order.id == order_id, Order.restaurant_id == restaurant_id)
+    )
+    payload: dict | None = None
+    if order is not None:
+        payload = serialize_owner_order(order)
+        if bill.status != "void":
+            payload["bill_id"] = str(bill.id)
+            payload["bill_number"] = bill.bill_number
+            payload["bill_status"] = bill.status
+            payload["bill_grand_total_minor"] = bill.grand_total_minor
+            payload["bill_paid_minor"] = bill.paid_minor
+    session.commit()
+    broker = getattr(request.app.state, "order_broker", None)
+    if broker is not None and payload is not None:
+        broker.publish(restaurant_id, {"event": "order_updated", "order": payload})
+
+
 def _parse_iso_datetime(raw: str | None, *, end_of_day: bool = False) -> datetime | None:
     if not raw or not raw.strip():
         return None
@@ -336,6 +366,7 @@ def create_order_bill(
     restaurant_id: uuid.UUID,
     order_id: uuid.UUID,
     body: BillCreateRequest,
+    request: Request,
     response: Response,
     access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
     session: Session = Depends(get_db_session),
@@ -360,7 +391,16 @@ def create_order_bill(
 
     if not created:
         response.status_code = status.HTTP_200_OK
-    return serialize_bill_detail(bill)
+    serialized = serialize_bill_detail(bill)
+    if bill.status != "draft":
+        _commit_and_publish_bill_order_event(
+            request,
+            session,
+            restaurant_id=access.restaurant_id,
+            order_id=bill.order_id,
+            bill=bill,
+        )
+    return serialized
 
 
 @router.get(
@@ -414,6 +454,7 @@ def create_bill_payment(
     restaurant_id: uuid.UUID,
     bill_id: uuid.UUID,
     body: PaymentRecordCreateRequest,
+    request: Request,
     response: Response,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
@@ -442,7 +483,15 @@ def create_bill_payment(
 
     if not created:
         response.status_code = status.HTTP_200_OK
-    return serialize_bill_detail(bill)
+    serialized = serialize_bill_detail(bill)
+    _commit_and_publish_bill_order_event(
+        request,
+        session,
+        restaurant_id=access.restaurant_id,
+        order_id=bill.order_id,
+        bill=bill,
+    )
+    return serialized
 
 
 @router.post(
@@ -454,6 +503,7 @@ def create_bill_refund(
     restaurant_id: uuid.UUID,
     bill_id: uuid.UUID,
     body: RefundCreateRequest,
+    request: Request,
     response: Response,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
@@ -482,7 +532,15 @@ def create_bill_refund(
 
     if not created:
         response.status_code = status.HTTP_200_OK
-    return serialize_bill_detail(bill)
+    serialized = serialize_bill_detail(bill)
+    _commit_and_publish_bill_order_event(
+        request,
+        session,
+        restaurant_id=access.restaurant_id,
+        order_id=bill.order_id,
+        bill=bill,
+    )
+    return serialized
 
 
 @router.post(
@@ -576,6 +634,7 @@ def refresh_restaurant_draft_bill(
 def finalize_restaurant_bill(
     restaurant_id: uuid.UUID,
     bill_id: uuid.UUID,
+    request: Request,
     access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
     session: Session = Depends(get_db_session),
 ):
@@ -592,7 +651,15 @@ def finalize_restaurant_bill(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except BillingConflictError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    return serialize_bill_detail(bill)
+    serialized = serialize_bill_detail(bill)
+    _commit_and_publish_bill_order_event(
+        request,
+        session,
+        restaurant_id=access.restaurant_id,
+        order_id=bill.order_id,
+        bill=bill,
+    )
+    return serialized
 
 
 @router.post(
@@ -603,6 +670,7 @@ def configure_bill_split(
     restaurant_id: uuid.UUID,
     bill_id: uuid.UUID,
     body: BillSplitRequest,
+    request: Request,
     access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
     session: Session = Depends(get_db_session),
 ):
@@ -622,7 +690,16 @@ def configure_bill_split(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except BillingConflictError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    return serialize_bill_detail(bill)
+    serialized = serialize_bill_detail(bill)
+    if bill.status != "draft":
+        _commit_and_publish_bill_order_event(
+            request,
+            session,
+            restaurant_id=access.restaurant_id,
+            order_id=bill.order_id,
+            bill=bill,
+        )
+    return serialized
 
 
 @router.get(
@@ -692,6 +769,7 @@ def _resolve_guest_bill_for_order(
             restaurant_id=restaurant.id,
             session_token=order_session_token,
             expected_order_id=order_id,
+            allow_closed=True,
         )
     except OrderAuthError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc

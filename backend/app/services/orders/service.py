@@ -137,8 +137,14 @@ def _validate_order_session(
     session_token: str | None,
     expected_order_id: uuid.UUID | None = None,
     expected_table_key: str | None = None,
+    allow_closed: bool = False,
 ) -> Order:
-    """Validate a table-scoped customer order session token without exposing secrets."""
+    """Validate a table-scoped customer order session token without exposing secrets.
+
+    When allow_closed is False (active-order lookups and mutations), closed orders are
+    rejected with OrderAuthError (401). Read-only receipt/stream routes pass
+    allow_closed=True so guests can still view their finalized receipt until TTL expiry.
+    """
     if not session_token or not session_token.strip():
         raise OrderAuthError("Order session token is required.")
 
@@ -153,8 +159,11 @@ def _validate_order_session(
     )
     if (
         order is None
-        or order.closed_at is not None
-        or order.status in {OrderStatus.CLOSED.value, OrderStatus.REJECTED.value}
+        or order.status == OrderStatus.REJECTED.value
+        or (
+            not allow_closed
+            and (order.closed_at is not None or order.status == OrderStatus.CLOSED.value)
+        )
         or not hmac.compare_digest(order.customer_session_token_hash or "", digest)
     ):
         raise OrderAuthError("Invalid or expired order session.")
@@ -880,9 +889,11 @@ def close_order(
 ) -> tuple[Order, bool]:
     """Shared closure lifecycle used by both Customer and Restaurant Dashboard endpoints.
 
-    Preserves all OrderItem statuses and timestamps untouched, invalidates the customer
-    order session authorization, and releases the table so a subsequent customer submission
-    generates a new ORD-XXXX and a new session token.
+    Preserves all OrderItem statuses and timestamps untouched and releases the table so a
+    subsequent customer submission generates a new ORD-XXXX and a new session token.
+    For normally closed orders, the customer session token hash and expiry remain intact
+    for read-only receipt access (while active-order/close routes reject closed orders with
+    401 via allow_closed=False). Rejected orders always wipe session credentials.
     Returns (order, did_close).
     """
     _acquire_restaurant_order_lock(session, restaurant_id)
@@ -909,11 +920,6 @@ def close_order(
         raise OrderValidationError("Order does not belong to the specified table.")
 
     now = _utcnow()
-    if order.closed_at is not None or order.status == OrderStatus.CLOSED.value:
-        order.customer_session_token_hash = None
-        order.customer_session_expires_at = None
-        return order, False
-
     if order.status == OrderStatus.REJECTED.value:
         order.closed_at = order.rejected_at or now
         order.closed_by = order.closed_by or actor
@@ -922,12 +928,13 @@ def close_order(
         session.flush()
         return order, False
 
+    if order.closed_at is not None or order.status == OrderStatus.CLOSED.value:
+        return order, False
+
     previous_status = order.status
     order.status = OrderStatus.CLOSED.value
     order.closed_at = now
     order.closed_by = actor
-    order.customer_session_token_hash = None
-    order.customer_session_expires_at = None
     order.version = (order.version or 1) + 1
     order.updated_at = now
 
