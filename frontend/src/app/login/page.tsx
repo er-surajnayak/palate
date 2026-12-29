@@ -514,7 +514,15 @@ function LoginPageInner() {
                     className="mt-1 h-4 w-4 shrink-0 accent-paprika"
                   />
                   <span>
-                    I agree to the Terms and{' '}
+                    I agree to the{' '}
+                    <Link
+                      href="/terms"
+                      target="_blank"
+                      className="font-semibold text-paprika hover:text-paprika-dark"
+                    >
+                      Terms
+                    </Link>{' '}
+                    and{' '}
                     <Link
                       href="/privacy"
                       target="_blank"
