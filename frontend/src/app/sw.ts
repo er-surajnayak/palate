@@ -1,6 +1,12 @@
 /// <reference lib="webworker" />
 import type { PrecacheEntry, SerwistGlobalConfig } from 'serwist';
-import { CacheFirst, ExpirationPlugin, NetworkFirst, NetworkOnly, Serwist } from 'serwist';
+import {
+  CacheFirst,
+  ExpirationPlugin,
+  NetworkFirst,
+  Serwist,
+  disableNavigationPreload,
+} from 'serwist';
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -10,30 +16,42 @@ declare global {
 
 declare const self: ServiceWorkerGlobalScope;
 
+function isBypassedRequest(url: URL, request: Request): boolean {
+  return (
+    request.method !== 'GET' ||
+    request.headers.has('authorization') ||
+    url.pathname.startsWith('/api/v1/auth') ||
+    url.pathname.startsWith('/api/v1/restaurants') ||
+    url.pathname.startsWith('/api/v1/chef') ||
+    url.pathname.includes('/conversations') ||
+    url.pathname.includes('/orders') ||
+    url.pathname.includes('/bills') ||
+    url.pathname.includes('/payments') ||
+    url.pathname.includes('/analytics') ||
+    url.pathname.includes('/receipt') ||
+    url.pathname.includes('/kot') ||
+    url.pathname.includes('/export') ||
+    url.pathname.startsWith('/chef') ||
+    url.pathname.startsWith('/dashboard') ||
+    url.pathname.startsWith('/login')
+  );
+}
+
+// Disable navigation preload left enabled by earlier service worker versions so
+// bypassed routes (e.g. /dashboard/*) never trigger SW preload/no-response errors.
+disableNavigationPreload();
+
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
   skipWaiting: true,
   clientsClaim: true,
-  navigationPreload: true,
+  navigationPreload: false,
   runtimeCaching: [
-    // NEVER cache authenticated requests, auth endpoints, conversation sessions, private APIs, or dashboard routes
-    {
-      matcher: ({ url, request }) =>
-        request.headers.has('authorization') ||
-        url.pathname.startsWith('/api/v1/auth') ||
-        url.pathname.startsWith('/api/v1/restaurants') ||
-        url.pathname.startsWith('/api/v1/chef') ||
-        url.pathname.includes('/conversations') ||
-        url.pathname.includes('/orders') ||
-        url.pathname.startsWith('/chef') ||
-        url.pathname.startsWith('/dashboard') ||
-        url.pathname.startsWith('/login'),
-      handler: new NetworkOnly(),
-    },
     // Public published menus: NetworkFirst with bounded 24h cache for offline menu access
     {
       matcher: ({ url, request }) =>
-        request.method === 'GET' && url.pathname.startsWith('/api/v1/public/restaurants/'),
+        !isBypassedRequest(url, request) &&
+        url.pathname.startsWith('/api/v1/public/restaurants/'),
       handler: new NetworkFirst({
         cacheName: 'palate-public-menus-v1',
         networkTimeoutSeconds: 4,
@@ -48,7 +66,7 @@ const serwist = new Serwist({
     // Public menu pages (/m/[slug])
     {
       matcher: ({ url, request }) =>
-        request.method === 'GET' && url.pathname.startsWith('/m/'),
+        !isBypassedRequest(url, request) && url.pathname.startsWith('/m/'),
       handler: new NetworkFirst({
         cacheName: 'palate-public-pages-v1',
         networkTimeoutSeconds: 4,
@@ -63,7 +81,7 @@ const serwist = new Serwist({
     // Static Next.js chunks & PWA icons
     {
       matcher: ({ url, request }) =>
-        request.method === 'GET' &&
+        !isBypassedRequest(url, request) &&
         (url.pathname.startsWith('/_next/static/') ||
           url.pathname.startsWith('/icons/') ||
           url.pathname === '/manifest.webmanifest'),
@@ -76,11 +94,6 @@ const serwist = new Serwist({
           }),
         ],
       }),
-    },
-    // Default deny caching for anything else
-    {
-      matcher: () => true,
-      handler: new NetworkOnly(),
     },
   ],
 });
