@@ -778,7 +778,7 @@ def test_postgres_void_bill_sse_and_owner_reclose_does_not_regenerate_bill():
                 assert r_void.status_code == 200
                 assert r_void.json()["status"] == "void"
 
-                void_evt = q.get_nowait()
+                void_evt = await asyncio.wait_for(q.get(), timeout=2.0)
                 assert void_evt["event"] == "order_updated"
                 void_ord = void_evt["order"]
                 assert void_ord["id"] == order_id
@@ -801,6 +801,7 @@ def test_postgres_void_bill_sse_and_owner_reclose_does_not_regenerate_bill():
                 assert r_close2.status_code == 200
                 assert r_close2.json()["bill_id"] is None
                 assert r_close2.json()["bill_status"] is None
+                await asyncio.sleep(0.05)
                 assert q.empty() is True
                 assert client.get(
                     f"/api/v1/public/restaurants/{rest.slug}/orders/{order_id}/receipt",
@@ -824,7 +825,7 @@ def test_postgres_void_bill_sse_and_owner_reclose_does_not_regenerate_bill():
                 assert bill_2 != bill_1
                 assert r_gen.json()["status"] == "finalized"
 
-                gen_evt = q.get_nowait()
+                gen_evt = await asyncio.wait_for(q.get(), timeout=2.0)
                 assert gen_evt["event"] == "order_updated"
                 assert gen_evt["order"]["bill_id"] == bill_2
                 assert gen_evt["order"]["bill_status"] == "finalized"
