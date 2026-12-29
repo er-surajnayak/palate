@@ -6,7 +6,7 @@ limits remain TBD by Suraj and must be supplied through configuration.
 
 import pytest
 
-from backend.app.services.subscriptions import (
+from backend.app.services.subscriptions.entitlements import (
     AddOnEntitlements,
     PlanCode,
     PlanEntitlements,
@@ -142,7 +142,6 @@ from backend.app.db.models import (
     RestaurantMembership,
     RestaurantTable,
     SubscriptionAddOnCatalog,
-    SubscriptionEntitlementConfig,
     UserProfile,
 )
 
@@ -186,27 +185,13 @@ def _subscription_client():
                 RestaurantMembership(restaurant_id=ids["restaurant"], user_id=ids["staff"], role="staff"),
                 RestaurantMembership(restaurant_id=ids["restaurant"], user_id=ids["chef"], role="chef"),
                 RestaurantMembership(restaurant_id=ids["restaurant"], user_id=ids["admin"], role="owner"),
-                SubscriptionEntitlementConfig(
-                    plan_code="starter", version=1, included_tables=10, included_outlets=1,
-                    features=["qr_menu"], commission_bps=100, price_minor=None, currency=None,
-                ),
-                SubscriptionEntitlementConfig(
-                    plan_code="professional", version=1, included_tables=30, included_outlets=3,
-                    features=["qr_menu", "advanced_analytics"], commission_bps=0,
-                    price_minor=None, currency=None,
-                ),
-                SubscriptionEntitlementConfig(
-                    plan_code="enterprise", version=1, included_tables=None, included_outlets=None,
-                    features=["qr_menu", "advanced_analytics", "white_label"], commission_bps=0,
-                    price_minor=None, currency=None,
-                ),
                 SubscriptionAddOnCatalog(
                     code="extra_tables_5", name="Extra tables", extra_tables=5,
                     extra_outlets=0, features=[], price_minor=None, currency=None,
                 ),
             ]
         )
-        for index in range(12):
+        for index in range(17):
             session.add(
                 RestaurantTable(
                     restaurant_id=ids["restaurant"],
@@ -261,7 +246,8 @@ def test_subscription_api_trial_plan_addon_invoice_and_rbac():
     body = overview.json()
     assert body["subscription"]["plan_code"] == "starter"
     assert body["subscription"]["state"] == "trial"
-    assert body["usage"]["tables_used"] == 12
+    assert body["usage"]["tables_used"] == 17
+    assert body["trial_duration_days"] == 14
     assert body["usage"]["tables_excess"] == 2
     assert all(plan["price_minor"] is None for plan in body["plans"])
 
@@ -325,7 +311,7 @@ def test_subscription_api_trial_plan_addon_invoice_and_rbac():
     )
     assert activated.status_code == 200, activated.text
     assert activated.json()["status"] == "active"
-    assert client.get(base, headers=header("owner")).json()["usage"]["tables_allowance"] == 15
+    assert client.get(base, headers=header("owner")).json()["usage"]["tables_allowance"] == 20
 
     invoice = client.post(
         f"{base}/invoices",

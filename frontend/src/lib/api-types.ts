@@ -5472,6 +5472,8 @@ export interface components {
             plans: {
                 [key: string]: unknown;
             }[];
+            /** Trial Duration Days */
+            trial_duration_days: number;
             /** Usage */
             usage: {
                 [key: string]: unknown;

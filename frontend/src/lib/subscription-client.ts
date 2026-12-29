@@ -99,6 +99,7 @@ export interface SubscriptionOverview {
   restaurant_id: string;
   subscription: SubscriptionRecord | null;
   plans: PlanConfig[];
+  trial_duration_days: number;
   usage: SubscriptionUsage;
   add_ons: AddOnsPayload;
   pending_plan_change: PendingPlanChange | null;

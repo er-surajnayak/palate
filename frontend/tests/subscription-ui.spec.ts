@@ -89,7 +89,7 @@ function sub(planCode: string, state = 'active') {
     plan_code: planCode,
     state,
     trial_started_at: state === 'trial' ? '2026-12-29T00:00:00Z' : null,
-    trial_ends_at: state === 'trial' ? '2027-01-28T00:00:00Z' : null,
+    trial_ends_at: state === 'trial' ? '2027-01-12T00:00:00Z' : null,
     current_period_started_at: '2026-12-29T00:00:00Z',
     current_period_ends_at: '2027-01-28T00:00:00Z',
     cancelled_at: null,
@@ -175,6 +175,7 @@ async function setup(page: Page, overrides: Partial<MockState> = {}): Promise<Mo
     restaurant_id: restaurant.id,
     subscription: state.subscription,
     plans: state.plans,
+    trial_duration_days: 14,
     usage: state.usage,
     add_ons: { catalog, activations: state.activations },
     pending_plan_change: state.pending,
@@ -447,17 +448,17 @@ async function assertZeroCarbon(page: Page) {
   expect(hasCarbon).toBe(false);
 }
 
-test('owner: no subscription -> start 30-day Starter trial, overview, mobile, zero Carbon', async ({ page }) => {
+test('owner: no subscription -> start 14-day Starter trial, overview, mobile, zero Carbon', async ({ page }) => {
   await setup(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/dashboard/subscription');
   await expect(page.getByRole('heading', { name: 'Subscription', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Subscription' })).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByText('Start your 30-day Starter trial')).toBeVisible();
+  await expect(page.getByText('Start your 14-day Starter trial')).toBeVisible();
   await assertZeroCarbon(page);
   await page.screenshot({ path: path.join(screenshotDir, 'trial-start-1440.png'), fullPage: true });
 
-  await page.getByRole('button', { name: 'Start 30-day Starter trial' }).click();
+  await page.getByRole('button', { name: 'Start 14-day Starter trial' }).click();
   await expect(page.getByRole('heading', { name: 'Starter' })).toBeVisible();
   await expect(page.getByText(/Trial ends/)).toBeVisible();
   await expect(page.getByText('6 / 10')).toBeVisible();
@@ -582,7 +583,7 @@ for (const role of ['manager', 'staff']) {
     await page.goto('/dashboard/subscription');
     await expect(page.getByTestId('subscription-owner-required')).toBeVisible();
     await expect(page.getByText('Owner access required')).toBeVisible();
-    await expect(page.getByRole('button', { name: /Start 30-day/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Start 14-day/ })).toHaveCount(0);
     await expect(page.getByRole('tab', { name: 'Invoices' })).toHaveCount(0);
     await assertZeroCarbon(page);
     if (role === 'manager')

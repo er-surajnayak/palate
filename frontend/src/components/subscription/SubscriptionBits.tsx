@@ -134,7 +134,7 @@ export function SubscriptionSummaryCard({ variant = 'dashboard' }: { variant?: '
               </p>
             ) : !sub ? (
               <p className="mt-1 text-sm text-text-muted">
-                No subscription yet. Start the 30-day Starter trial when you are ready.
+                No subscription yet. Start the {data.trial_duration_days}-day Starter trial when you are ready.
               </p>
             ) : (
               <p className="mt-1 text-sm text-text-muted">

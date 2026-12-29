@@ -103,16 +103,15 @@ No subscription tables exist yet. Existing reusable tables include
 `restaurant_billing_configs`, `bills`, `payment_records`, and
 `refund_records`. Guest `bills` must not be reused as subscription invoices.
 
-Proposed migration `0013_subscription_lifecycle` (name/revision to confirm
-with Tara; Alembic revision IDs must stay within 32 chars):
+Implemented migration `0014_slice_d_lifecycle` on A1 `0013_subscriptions_entitlements`:
 
-1. **`subscription_entitlement_configs`**
+1. **A1 `account_subscriptions` + entitlement config/resolver/overrides/events (reused, not duplicated)**
    Versioned, config-driven plan matrix: `plan_code`
    (`starter|professional|enterprise`), `version`, effective dates,
    `included_tables`, `included_outlets`, `features` JSONB,
    `commission_bps`, nullable `price_minor`/`currency` until pricing is set,
    `is_active`. No Free plan row.
-2. **`restaurant_subscriptions`**
+2. **Slice D lifecycle tables referencing `account_subscriptions.id`**
    One current subscription per restaurant: `restaurant_id`, `plan_code`,
    `state` (`trial|active|past_due|cancelled`), trial start/end, current
    period start/end, entitlement config version/snapshot, cancellation

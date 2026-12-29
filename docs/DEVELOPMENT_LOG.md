@@ -1354,6 +1354,26 @@ No commit, push or cloud deployment was made.
   - `backend/app/api/routers/orders.py`: `close_owner_order()` and `close_public_order()` now gate `ensure_finalized_bill_for_order()` and SSE publishing strictly on `did_close`, so idempotent re-closing after voiding a bill never regenerates a finalized bill without an explicit Generate Bill request.
   - Added unit + CI PostgreSQL tests in `tests/test_guest_receipt_on_close.py` (`OPENAPI_UNCHANGED 118`; local `pytest -q` → **157 passed, 44 skipped**, 0 failed).
 
+## 2026-12-29 — Slice A1 subscription entitlements (feat/subscription-entitlements-a1)
+
+- **Branch & isolation:** Isolated worktree `E:\palate-subscription-entitlements-a1` on `feat/subscription-entitlements-a1` off `origin/main` (`582393f`). Primary checkout `E:\palate-person4` (including untracked `docs/architecture/SLICE_A_SUBSCRIPTION_ENTITLEMENTS_DESIGN.md`) preserved completely untouched. **No hosted Supabase migration run; no PR merge performed.**
+- **Frozen contract implemented (Slice A1 only — no routers, no UI, no OpenAPI changes):**
+  - Paid plans only: `starter` (`max_restaurants=1`), `professional` (`max_restaurants=5`), `enterprise` (`max_restaurants=null` / unlimited). **NO `free` plan** (rejected by DB `CHECK`, `PlanCode`, `Settings` validator, and fail-fast config loader).
+  - Pricing & credits strictly TBD (`pricing_status="tbd"`, `pricing_configured=false`, `currency=null`, `monthly_price_minor=null`, `annual_price_minor=null`, `credits_status="tbd"`, `credits_configured=false`, `included_credits_monthly=null`).
+  - Expiry posture: `trial_expired`, post-period `canceled`, and `suspended` enforce read-only + owner data export + plan selection allowed, zero deletion/archiving of existing restaurants/data, and structured `403` denial codes on gated writes/creation.
+- **Changed files:**
+  - `backend/app/config/plan_entitlements.json`: versioned default matrix (all 17 entitlement keys across `starter`, `professional`, `enterprise`).
+  - `backend/app/core/config.py` & `.env.example`: `PALATE_SUBSCRIPTION_TRIAL_DAYS`, `PALATE_SUBSCRIPTION_DEFAULT_TRIAL_PLAN` (rejects `free`), `PALATE_ENTITLEMENTS_CONFIG_PATH`, `PALATE_ENTITLEMENTS_JSON`.
+  - `backend/app/db/models.py` & `backend/app/db/__init__.py`: added `AccountSubscription`, `SubscriptionEntitlementOverride` (uses ANSI `length(trim(reason)) > 0` for SQLite + Postgres compatibility), `SubscriptionEvent`, and nullable `Restaurant.account_subscription_id`.
+  - `alembic/versions/0013_subscriptions_entitlements.py`: revision `0013_subscriptions_entitlements` (31 chars, `down_revision="0012_analytics_ai_bi"`), deny-all PostgREST RLS (`ALTER TABLE ... ENABLE ROW LEVEL SECURITY;` with zero `CREATE POLICY` statements), idempotent backfill + grandfathering override for pre-Slice-A multi-restaurant owners, and clean reversible `downgrade()`.
+  - `backend/app/services/subscriptions/{config.py,resolver.py,service.py,__init__.py}`: fail-fast Pydantic loader, pure deterministic `resolve_entitlements()` / `resolve_effective_status()` / `project_restaurant_entitlements()`, and transactional `SELECT ... FOR UPDATE` helpers (`ensure_owner_subscription`, `create_restaurant_under_subscription`, `unarchive_restaurant_under_subscription`, `change_subscription_plan`, `set_entitlement_override`, `resolve_restaurant_entitlements`, `backfill_subscriptions_for_existing_restaurants`).
+  - `backend/app/api/main.py`: startup fail-fast `app.state.entitlement_config = load_entitlement_config(cfg)`.
+  - `tests/test_subscription_entitlements_a1.py`: 25 unit/static tests + 5 live PostgreSQL integration tests (RLS deny-all, DB checks/no-free/partial-unique idempotency, limits/archive/unarchive/downgrade/expiry/isolation/chef/fail-closed, `ThreadPoolExecutor` concurrency race, idempotent backfill/grandfathering + reversible downgrade/re-upgrade).
+- **Local verification:**
+  - `pytest -q` → **182 passed, 49 skipped, 0 failed** (PostgreSQL tests run in GitHub Actions CI with Postgres 17).
+  - OpenAPI check → **`OPENAPI_IDENTICAL 118`** (zero schema/path drift vs `frontend/openapi.json`).
+- **DB handoff notes for Tara:** Migration `0013_subscriptions_entitlements` has NOT been applied to hosted Supabase. Once approved and merged, apply `alembic upgrade head`, verify `relrowsecurity=true` and `0` `pg_policies` on `account_subscriptions`, `subscription_entitlement_overrides`, and `subscription_events`, and confirm zero unlinked `restaurants.account_subscription_id` rows (and inspect any `grandfather_pre_slice_a_restaurants` overrides). Keep `0014_subscriptions_not_null` for a later approved follow-up.
+
 ## 2026-12-29 — Slice D subscription lifecycle foundation (Aakarsh/Albus)
 
 - **Branch:** `slice-d-subscription-lifecycle`, based on local `main`
@@ -1423,3 +1443,30 @@ No commit, push or cloud deployment was made.
   caps/pricing; trial-expiry, commission/tax/invoice legal rules, unlimited vs
   capped AI, manager/staff visibility, plan-held QR behaviour, canonical
   Figma access, platform-admin activation ownership.
+
+## 2026-12-29 — Slice D sequencing onto Slice A1 (PR #29)
+
+- **Base:** rebased Slice D onto `origin/main` `2861deb` (PR #30 Slice A1
+  merged/live; hosted head `0013_subscriptions_entitlements`).
+- **Schema overlap resolved:** removed duplicate Slice D
+  `subscription_entitlement_configs` and `restaurant_subscriptions`.
+  A1 `account_subscriptions`, entitlement config/resolver, overrides and
+  events are canonical. Slice D plan changes, add-on activations and
+  subscription invoices now reference `account_subscriptions.id` while
+  retaining `restaurant_id` context. Migration renumbered to
+  `0014_slice_d_lifecycle` (`down_revision=0013_subscriptions_entitlements`).
+- **Service split:** A1 `subscriptions/service.py` retained; Slice D moved to
+  `subscriptions/lifecycle.py`. Trial start uses A1
+  `ensure_owner_subscription`; plan apply uses A1 `change_subscription_plan`
+  with optimistic version/idempotency/events. Active extra-outlet add-ons sync
+  to A1 `max_restaurants` overrides; extra tables remain restaurant-local.
+- **Trial discrepancy:** A1 config/settings currently default to 14 days;
+  Slice D brief said 30 days. API/UI now read configured duration instead of
+  hard-coding either number. Suraj/Tara to confirm final duration.
+- **Verification:** backend subscription+A1 tests 32 passed, 5 skipped;
+  broader backend 189 passed, 35 skipped, 14 deselected. Frontend typecheck,
+  lint and build passed; OpenAPI regenerated (133 paths). Playwright
+  subscription UI 8 passed and screenshots refreshed under gitignored
+  `frontend/test-results/subscription-screenshots/`.
+- **Gate:** PR #29 remains draft. No merge/deploy/hosted migration by
+  Aakarsh/Albus; Tara verifies and Suraj gates hosted `0014` sequencing.

@@ -1,1031 +1,700 @@
-"""Slice D subscription lifecycle service (R147/R149/R150).
-
-Manual/offline first. Subscription invoices are distinct from guest-order
-bills; payment-method/outstanding validation reuses live billing primitives.
-No prices or production caps are invented here: entitlement/add-on rows are
-configuration supplied by Suraj/Tara, with nullable pricing while TBD.
-"""
+"""Transactional PostgreSQL domain helpers for Slice A1 SaaS subscriptions and entitlements."""
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from typing import Any
 import uuid
 
-from sqlalchemy import func, select, text
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
+from backend.app.core.config import Settings
 from backend.app.db.models import (
+    AccountSubscription,
     AuditLog,
     Restaurant,
     RestaurantMembership,
-    RestaurantSubscription,
-    RestaurantSubscriptionAddOn,
-    RestaurantTable,
-    SubscriptionAddOnCatalog,
-    SubscriptionEntitlementConfig,
-    SubscriptionInvoice,
-    SubscriptionInvoiceLineItem,
-    SubscriptionInvoicePayment,
-    SubscriptionPlanChange,
+    SubscriptionEntitlementOverride,
+    SubscriptionEvent,
+    UserProfile,
 )
-from backend.app.services.billing import (
-    BillingConflictError,
-    BillingValidationError,
-    validate_payment_submission,
-)
-from backend.app.services.subscriptions.entitlements import (
-    AddOnEntitlements,
+from backend.app.services.subscriptions.config import (
+    EntitlementConfig,
+    EntitlementErrorCode,
     PlanCode,
-    PlanEntitlements,
-    SubscriptionState,
-    SubscriptionValidationError,
+    SubscriptionStatus,
+    load_entitlement_config,
     parse_plan_code,
-    preview_plan_change,
+    validate_override_value,
+)
+from backend.app.services.subscriptions.resolver import (
+    EntitlementDeniedError,
+    ResolvedEntitlements,
+    RestaurantEntitlementProjection,
+    assert_quota_available,
+    is_status_entitled_for_writes,
+    project_restaurant_entitlements,
+    resolve_effective_status,
+    resolve_entitlements,
 )
 
 
-class SubscriptionNotFoundError(LookupError):
-    pass
-
-
-class SubscriptionConflictError(RuntimeError):
-    pass
-
-
-def _now() -> datetime:
+def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _iso(value: datetime | None) -> str | None:
-    return value.isoformat() if value else None
+def _normalize_utc(dt: datetime | None) -> datetime:
+    if dt is None:
+        return _utcnow()
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
 
 
-def _audit(session: Session, restaurant_id: uuid.UUID, action: str, actor_email: str, details: dict) -> None:
-    session.add(
-        AuditLog(
-            restaurant_id=restaurant_id,
-            action=action,
-            actor=actor_email,
-            details=details,
-        )
-    )
+class SubscriptionError(RuntimeError):
+    """Base error for transactional subscription operations."""
+
+    http_status: int = 400
+
+    def __init__(self, code: EntitlementErrorCode, detail: str) -> None:
+        super().__init__(detail)
+        self.code = code
+        self.detail = detail
 
 
-def active_configs(session: Session) -> list[SubscriptionEntitlementConfig]:
-    rows = list(
-        session.scalars(
-            select(SubscriptionEntitlementConfig)
-            .where(SubscriptionEntitlementConfig.is_active.is_(True))
-            .order_by(SubscriptionEntitlementConfig.plan_code, SubscriptionEntitlementConfig.version.desc())
-        )
-    )
-    latest: dict[str, SubscriptionEntitlementConfig] = {}
-    for row in rows:
-        latest.setdefault(row.plan_code, row)
-    order = {code.value: index for index, code in enumerate(PlanCode)}
-    return sorted(latest.values(), key=lambda row: order.get(row.plan_code, 99))
+class SubscriptionForbiddenError(SubscriptionError):
+    """Raised when an actor or subscription state is forbidden from performing an operation."""
+
+    http_status = 403
 
 
-def config_for(session: Session, plan: str | PlanCode) -> SubscriptionEntitlementConfig:
-    code = parse_plan_code(plan)
-    for row in active_configs(session):
-        if row.plan_code == code.value:
-            return row
-    raise SubscriptionValidationError(
-        f"No active entitlement configuration for plan {code.value!r}; "
-        "Suraj/Tara must seed configuration before this plan can be used"
-    )
+class SubscriptionMissingError(SubscriptionError):
+    """Fail-closed error raised when a restaurant has no linked account subscription."""
+
+    http_status = 403
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(EntitlementErrorCode.SUBSCRIPTION_REQUIRED, detail)
 
 
-def _entitlements(row: SubscriptionEntitlementConfig) -> PlanEntitlements:
-    return PlanEntitlements(
-        plan=parse_plan_code(row.plan_code),
-        included_tables=row.included_tables,
-        included_outlets=row.included_outlets,
-        features=frozenset(row.features or []),
-        commission_bps=row.commission_bps,
-    )
+class SubscriptionConflictError(SubscriptionError):
+    """Raised on optimistic concurrency mismatches or R144 downgrade capacity conflicts."""
+
+    http_status = 409
+
+    def __init__(
+        self,
+        code: EntitlementErrorCode,
+        detail: str,
+        *,
+        current_usage: int | None = None,
+        limit: int | None = None,
+    ) -> None:
+        super().__init__(code, detail)
+        self.current_usage = current_usage
+        self.limit = limit
 
 
-def current_subscription(session: Session, restaurant_id: uuid.UUID) -> RestaurantSubscription | None:
-    return session.scalar(
-        select(RestaurantSubscription)
-        .where(
-            RestaurantSubscription.restaurant_id == restaurant_id,
-            RestaurantSubscription.state.in_(["trial", "active", "past_due"]),
-        )
-        .order_by(RestaurantSubscription.created_at.desc())
-    )
-
-
-def _require_subscription(session: Session, restaurant_id: uuid.UUID) -> RestaurantSubscription:
-    subscription = current_subscription(session, restaurant_id)
-    if subscription is None:
-        raise SubscriptionNotFoundError("No current subscription for this restaurant")
-    return subscription
-
-
-def _active_add_ons(session: Session, restaurant_id: uuid.UUID) -> list[RestaurantSubscriptionAddOn]:
-    rows = list(
-        session.scalars(
-            select(RestaurantSubscriptionAddOn)
-            .options(selectinload(RestaurantSubscriptionAddOn.catalog))
-            .where(
-                RestaurantSubscriptionAddOn.restaurant_id == restaurant_id,
-                RestaurantSubscriptionAddOn.status == "active",
-            )
-            .order_by(RestaurantSubscriptionAddOn.created_at)
-        )
-    )
-    now = _now()
-    return [row for row in rows if row.ends_at is None or row.ends_at > now]
-
-
-def _add_on_entitlements(rows: list[RestaurantSubscriptionAddOn]) -> AddOnEntitlements:
-    return AddOnEntitlements(
-        extra_tables=sum((row.catalog.extra_tables or 0) * row.quantity for row in rows),
-        extra_outlets=sum((row.catalog.extra_outlets or 0) * row.quantity for row in rows),
-        features=frozenset(
-            feature for row in rows for feature in (row.catalog.features or [])
+def _redacted_subscription_state(sub: AccountSubscription) -> dict[str, Any]:
+    return {
+        "plan_code": sub.plan_code,
+        "status": sub.status,
+        "pricing_status": sub.pricing_status,
+        "version": sub.version,
+        "trial_ends_at": sub.trial_ends_at.isoformat() if sub.trial_ends_at else None,
+        "current_period_ends_at": (
+            sub.current_period_ends_at.isoformat() if sub.current_period_ends_at else None
         ),
-    )
+    }
 
 
-def _tables(session: Session, restaurant_id: uuid.UUID) -> list[RestaurantTable]:
+def get_owner_subscription(
+    session: Session, owner_user_id: uuid.UUID
+) -> AccountSubscription | None:
+    """Return the owner's AccountSubscription if present."""
+    return session.execute(
+        select(AccountSubscription).where(AccountSubscription.owner_user_id == owner_user_id)
+    ).scalar_one_or_none()
+
+
+def list_active_overrides(
+    session: Session, subscription_id: uuid.UUID
+) -> list[SubscriptionEntitlementOverride]:
+    """Return all override rows for a subscription (expiry filtering occurs in resolver)."""
     return list(
-        session.scalars(
-            select(RestaurantTable)
-            .where(
-                RestaurantTable.restaurant_id == restaurant_id,
-                RestaurantTable.is_archived.is_(False),
+        session.execute(
+            select(SubscriptionEntitlementOverride).where(
+                SubscriptionEntitlementOverride.subscription_id == subscription_id
             )
-            .order_by(RestaurantTable.sort_order, RestaurantTable.created_at, RestaurantTable.name)
         )
+        .scalars()
+        .all()
     )
 
 
-def _outlet_ids(session: Session, restaurant_id: uuid.UUID, actor_user_id: uuid.UUID | None) -> list[str]:
-    """Outlet usage for the acting owner; falls back to the current restaurant."""
-    if actor_user_id is not None:
-        ids = list(
-            session.scalars(
-                select(RestaurantMembership.restaurant_id).where(
-                    RestaurantMembership.user_id == actor_user_id,
-                    RestaurantMembership.role == "owner",
+def count_subscription_restaurants(
+    session: Session, subscription_id: uuid.UUID
+) -> tuple[int, int]:
+    """Return ``(active_count, archived_count)`` for restaurants under a subscription."""
+    rows = session.execute(
+        select(Restaurant.status, func.count(Restaurant.id))
+        .where(Restaurant.account_subscription_id == subscription_id)
+        .group_by(Restaurant.status)
+    ).all()
+    active_count = 0
+    archived_count = 0
+    for rest_status, count in rows:
+        if rest_status == "archived":
+            archived_count += int(count)
+        else:
+            active_count += int(count)
+    return active_count, archived_count
+
+
+def ensure_owner_subscription(
+    session: Session,
+    owner_user_id: uuid.UUID,
+    *,
+    config: EntitlementConfig | None = None,
+    settings: Settings | None = None,
+    now_utc: datetime | None = None,
+) -> tuple[AccountSubscription, bool]:
+    """Idempotently initialize a paid-tier ``trialing`` subscription for a non-chef owner."""
+    user = session.get(UserProfile, owner_user_id)
+    if user is None:
+        raise LookupError(f"UserProfile '{owner_user_id}' not found.")
+    if user.account_role == "chef":
+        raise SubscriptionForbiddenError(
+            EntitlementErrorCode.CHEF_FORBIDDEN,
+            "Kitchen manager (chef) accounts cannot own SaaS subscriptions.",
+        )
+
+    existing = get_owner_subscription(session, owner_user_id)
+    if existing is not None:
+        return existing, False
+
+    cfg = config or load_entitlement_config(settings)
+    if settings is not None:
+        trial_days = settings.palate_subscription_trial_days
+        default_plan = parse_plan_code(settings.palate_subscription_default_trial_plan)
+    else:
+        trial_days = cfg.trial_defaults.duration_days
+        default_plan = cfg.trial_defaults.default_plan_code
+
+    now = _normalize_utc(now_utc)
+    sub = AccountSubscription(
+        id=uuid.uuid4(),
+        owner_user_id=owner_user_id,
+        plan_code=default_plan.value,
+        status=SubscriptionStatus.TRIALING.value,
+        trial_started_at=now,
+        trial_ends_at=now + timedelta(days=trial_days),
+        pricing_status="tbd",
+        version=1,
+    )
+    try:
+        with session.begin_nested():
+            session.add(sub)
+            session.flush()
+            session.add(
+                SubscriptionEvent(
+                    id=uuid.uuid4(),
+                    subscription_id=sub.id,
+                    event_type="trial_started",
+                    actor_user_id=owner_user_id,
+                    actor_email=user.email,
+                    idempotency_key=f"trial_started_{sub.id}",
+                    previous_state={},
+                    new_state=_redacted_subscription_state(sub),
+                    reason="initial_trial_onboarding",
                 )
             )
-        )
-        if ids:
-            return [str(value) for value in ids]
-    return [str(restaurant_id)]
+            session.flush()
+        return sub, True
+    except IntegrityError:
+        existing_after_race = get_owner_subscription(session, owner_user_id)
+        if existing_after_race is None:
+            raise
+        return existing_after_race, False
 
 
-def serialize_config(row: SubscriptionEntitlementConfig) -> dict:
-    return {
-        "plan_code": row.plan_code,
-        "version": row.version,
-        "included_tables": row.included_tables,
-        "included_outlets": row.included_outlets,
-        "features": list(row.features or []),
-        "commission_bps": row.commission_bps,
-        "price_minor": row.price_minor,
-        "currency": row.currency,
-        "is_active": row.is_active,
-    }
+def lock_subscription_and_check_restaurant_capacity(
+    session: Session,
+    subscription_id: uuid.UUID,
+    *,
+    config: EntitlementConfig | None = None,
+    now_utc: datetime | None = None,
+) -> tuple[AccountSubscription, ResolvedEntitlements, int]:
+    """Acquire ``FOR UPDATE`` lock on subscription row and verify ``max_restaurants`` capacity."""
+    sub = session.execute(
+        select(AccountSubscription)
+        .where(AccountSubscription.id == subscription_id)
+        .with_for_update()
+    ).scalar_one_or_none()
+    if sub is None:
+        raise SubscriptionMissingError(f"AccountSubscription '{subscription_id}' not found.")
+
+    cfg = config or load_entitlement_config()
+    now = _normalize_utc(now_utc)
+    overrides = list_active_overrides(session, sub.id)
+    resolved = resolve_entitlements(sub, overrides, cfg, now)
+    active_count, _ = count_subscription_restaurants(session, sub.id)
+    assert_quota_available(resolved, "max_restaurants", active_count, increment=1)
+    return sub, resolved, active_count
 
 
-def serialize_subscription(row: RestaurantSubscription | None) -> dict | None:
-    if row is None:
-        return None
-    return {
-        "id": str(row.id),
-        "plan_code": row.plan_code,
-        "state": row.state,
-        "trial_started_at": _iso(row.trial_started_at),
-        "trial_ends_at": _iso(row.trial_ends_at),
-        "current_period_started_at": _iso(row.current_period_started_at),
-        "current_period_ends_at": _iso(row.current_period_ends_at),
-        "cancelled_at": _iso(row.cancelled_at),
-        "entitlement_snapshot": row.entitlement_snapshot or {},
-    }
-
-
-def serialize_plan_change(row: SubscriptionPlanChange) -> dict:
-    return {
-        "id": str(row.id),
-        "from_plan": row.from_plan,
-        "to_plan": row.to_plan,
-        "status": row.status,
-        "effective_at": _iso(row.effective_at),
-        "excess_snapshot": row.excess_snapshot or {},
-        "resolution": row.resolution or {},
-        "applied_at": _iso(row.applied_at),
-        "cancelled_at": _iso(row.cancelled_at),
-        "created_at": _iso(row.created_at),
-    }
-
-
-def serialize_catalog(row: SubscriptionAddOnCatalog) -> dict:
-    return {
-        "code": row.code,
-        "name": row.name,
-        "description": row.description,
-        "extra_tables": row.extra_tables,
-        "extra_outlets": row.extra_outlets,
-        "features": list(row.features or []),
-        "price_minor": row.price_minor,
-        "currency": row.currency,
-        "is_active": row.is_active,
-    }
-
-
-def serialize_add_on(row: RestaurantSubscriptionAddOn) -> dict:
-    return {
-        "id": str(row.id),
-        "catalog_code": row.catalog.code if row.catalog else None,
-        "quantity": row.quantity,
-        "status": row.status,
-        "requested_at": _iso(row.requested_at),
-        "activated_at": _iso(row.activated_at),
-        "ends_at": _iso(row.ends_at),
-        "note": row.note,
-    }
-
-
-def serialize_invoice(row: SubscriptionInvoice, *, detail: bool = False) -> dict:
-    data = {
-        "id": str(row.id),
-        "invoice_number": row.invoice_number,
-        "status": row.status,
-        "currency": row.currency,
-        "subtotal_minor": row.subtotal_minor,
-        "tax_total_minor": row.tax_total_minor,
-        "total_minor": row.total_minor,
-        "paid_minor": row.paid_minor,
-        "outstanding_minor": 0 if row.status == "void" else max(0, row.total_minor - row.paid_minor),
-        "period_started_at": _iso(row.period_started_at),
-        "period_ends_at": _iso(row.period_ends_at),
-        "issued_at": _iso(row.issued_at),
-        "due_at": _iso(row.due_at),
-        "paid_at": _iso(row.paid_at),
-        "voided_at": _iso(row.voided_at),
-        "notes": row.notes,
-        "created_at": _iso(row.created_at),
-        "line_items": [],
-        "payments": [],
-    }
-    if detail:
-        data["line_items"] = [
-            {
-                "id": str(item.id),
-                "description": item.description,
-                "quantity": item.quantity,
-                "unit_amount_minor": item.unit_amount_minor,
-                "tax_bps": item.tax_bps,
-                "tax_minor": item.tax_minor,
-                "total_minor": item.total_minor,
-            }
-            for item in row.line_items
-        ]
-        data["payments"] = [
-            {
-                "id": str(payment.id),
-                "method": payment.method,
-                "status": payment.status,
-                "amount_minor": payment.amount_minor,
-                "reference_code": payment.reference_code,
-                "notes": payment.notes,
-                "recorded_at": _iso(payment.recorded_at),
-                "recorded_by_email": payment.recorded_by_email,
-            }
-            for payment in row.payments
-        ]
-    return data
-
-
-def get_overview(
+def create_restaurant_under_subscription(
     session: Session,
     *,
-    restaurant_id: uuid.UUID,
-    actor_user_id: uuid.UUID | None = None,
-) -> dict:
-    subscription = current_subscription(session, restaurant_id)
-    configs = active_configs(session)
-    tables = _tables(session, restaurant_id)
-    outlets = _outlet_ids(session, restaurant_id, actor_user_id)
-    add_on_rows = _active_add_ons(session, restaurant_id)
-    add_ons = _add_on_entitlements(add_on_rows)
-
-    usage = {
-        "tables_used": len(tables),
-        "tables_allowance": None,
-        "tables_excess": 0,
-        "outlets_used": len(outlets),
-        "outlets_allowance": None,
-        "outlets_excess": 0,
-        "plan_held_table_ids": [str(table.id) for table in tables if table.plan_hold_at],
-    }
-    if subscription is not None:
-        try:
-            current = _entitlements(config_for(session, subscription.plan_code))
-        except SubscriptionValidationError:
-            current = None
-        if current is not None:
-            preview = preview_plan_change(
-                current=current,
-                target=current,
-                state=SubscriptionState(subscription.state),
-                table_ids=[str(table.id) for table in tables],
-                outlet_ids=outlets,
-                add_ons=add_ons,
-            )
-            usage.update(
-                tables_allowance=preview.tables.allowance,
-                tables_excess=preview.tables.excess,
-                outlets_allowance=preview.outlets.allowance,
-                outlets_excess=preview.outlets.excess,
-            )
-
-    pending = session.scalar(
-        select(SubscriptionPlanChange)
-        .where(
-            SubscriptionPlanChange.restaurant_id == restaurant_id,
-            SubscriptionPlanChange.status.in_(["scheduled", "blocked_excess"]),
-        )
-        .order_by(SubscriptionPlanChange.created_at.desc())
-    )
-    invoices = list(
-        session.scalars(
-            select(SubscriptionInvoice).where(
-                SubscriptionInvoice.restaurant_id == restaurant_id,
-                SubscriptionInvoice.status.in_(["issued", "partially_paid", "overdue"]),
-            )
-        )
-    )
-    return {
-        "restaurant_id": str(restaurant_id),
-        "subscription": serialize_subscription(subscription),
-        "plans": [serialize_config(row) for row in configs],
-        "usage": usage,
-        "add_ons": get_add_ons(session, restaurant_id=restaurant_id),
-        "pending_plan_change": serialize_plan_change(pending) if pending else None,
-        "invoices_summary": {
-            "open_count": len(invoices),
-            "overdue_count": sum(1 for row in invoices if row.status == "overdue"),
-            "outstanding_minor": sum(max(0, row.total_minor - row.paid_minor) for row in invoices),
-            "currency": invoices[0].currency if invoices else "INR",
-        },
-    }
-
-
-def start_trial(
-    session: Session,
-    *,
-    restaurant_id: uuid.UUID,
-    actor_user_id: uuid.UUID,
-    actor_email: str,
-) -> dict:
-    existing = current_subscription(session, restaurant_id)
-    if existing is not None:
-        return get_overview(session, restaurant_id=restaurant_id, actor_user_id=actor_user_id)
-    config = config_for(session, PlanCode.STARTER)
-    now = _now()
-    subscription = RestaurantSubscription(
-        restaurant_id=restaurant_id,
-        plan_code=PlanCode.STARTER.value,
-        state=SubscriptionState.TRIAL.value,
-        entitlement_config_id=config.id,
-        entitlement_snapshot=serialize_config(config),
-        trial_started_at=now,
-        trial_ends_at=now + timedelta(days=30),
-        current_period_started_at=now,
-        current_period_ends_at=now + timedelta(days=30),
-    )
-    session.add(subscription)
-    session.flush()
-    _audit(
-        session,
-        restaurant_id,
-        "subscription_trial_started",
-        actor_email,
-        {"subscription_id": str(subscription.id), "plan_code": "starter", "trial_days": 30},
-    )
-    return get_overview(session, restaurant_id=restaurant_id, actor_user_id=actor_user_id)
-
-
-def _preview(
-    session: Session,
-    *,
-    restaurant_id: uuid.UUID,
-    actor_user_id: uuid.UUID | None,
-    target_plan: str,
-):
-    subscription = _require_subscription(session, restaurant_id)
-    current_config = config_for(session, subscription.plan_code)
-    target_config = config_for(session, target_plan)
-    tables = _tables(session, restaurant_id)
-    preview = preview_plan_change(
-        current=_entitlements(current_config),
-        target=_entitlements(target_config),
-        state=SubscriptionState(subscription.state),
-        table_ids=[str(table.id) for table in tables],
-        outlet_ids=_outlet_ids(session, restaurant_id, actor_user_id),
-        add_ons=_add_on_entitlements(_active_add_ons(session, restaurant_id)),
-    )
-    return subscription, target_config, preview
-
-
-def preview_change(
-    session: Session,
-    *,
-    restaurant_id: uuid.UUID,
-    actor_user_id: uuid.UUID | None,
-    target_plan: str,
-) -> dict:
-    _, target_config, preview = _preview(
-        session,
-        restaurant_id=restaurant_id,
-        actor_user_id=actor_user_id,
-        target_plan=target_plan,
-    )
-
-    def resource(value) -> dict:
-        return {
-            "used": value.used,
-            "allowance": value.allowance,
-            "excess": value.excess,
-            "excess_ids": list(value.excess_ids),
-        }
-
-    return {
-        "current_plan": preview.current_plan.value,
-        "target_plan": preview.target_plan.value,
-        "state": preview.state.value,
-        "is_downgrade": preview.is_downgrade,
-        "requires_excess_resolution": preview.requires_excess_resolution,
-        "tables": resource(preview.tables),
-        "outlets": resource(preview.outlets),
-        "gained_features": sorted(preview.gained_features),
-        "lost_features": sorted(preview.lost_features),
-        "pricing_status": "configured" if target_config.price_minor is not None else "tbd",
-        "target_price_minor": target_config.price_minor,
-        "currency": target_config.currency,
-    }
-
-
-def _resolution_ids(resolution: dict | None) -> tuple[set[str], set[str]]:
-    resolution = resolution or {}
-    keep = {str(value) for value in resolution.get("keep_table_ids") or []}
-    hold = {str(value) for value in resolution.get("plan_hold_table_ids") or []}
-    if keep & hold:
-        raise SubscriptionValidationError("A table cannot be both kept active and plan-held")
-    return keep, hold
-
-
-def create_plan_change(
-    session: Session,
-    *,
-    restaurant_id: uuid.UUID,
-    actor_user_id: uuid.UUID,
-    actor_email: str,
-    target_plan: str,
-    effective_at: datetime | None = None,
-    excess_resolution: dict | None = None,
-    client_request_id: str | None = None,
-) -> SubscriptionPlanChange:
-    if client_request_id:
-        existing = session.scalar(
-            select(SubscriptionPlanChange).where(
-                SubscriptionPlanChange.restaurant_id == restaurant_id,
-                SubscriptionPlanChange.client_request_id == client_request_id,
-            )
-        )
-        if existing is not None:
-            return existing
-    subscription, _, preview = _preview(
-        session,
-        restaurant_id=restaurant_id,
-        actor_user_id=actor_user_id,
-        target_plan=target_plan,
-    )
-    keep, hold = _resolution_ids(excess_resolution)
-    excess_ids = set(preview.tables.excess_ids)
-    # Owner may choose any tables to hold, provided the held count covers the
-    # excess. Keeping a table explicitly means it must not be held.
-    resolved = preview.tables.excess == 0 or len(hold) >= preview.tables.excess
-    if preview.outlets.excess:
-        resolved = False
-    change = SubscriptionPlanChange(
-        restaurant_id=restaurant_id,
-        subscription_id=subscription.id,
-        from_plan=subscription.plan_code,
-        to_plan=preview.target_plan.value,
-        status="scheduled" if resolved else "blocked_excess",
-        effective_at=effective_at,
-        excess_snapshot={
-            "tables": {
-                "used": preview.tables.used,
-                "allowance": preview.tables.allowance,
-                "excess": preview.tables.excess,
-                "excess_ids": list(preview.tables.excess_ids),
-            },
-            "outlets": {
-                "used": preview.outlets.used,
-                "allowance": preview.outlets.allowance,
-                "excess": preview.outlets.excess,
-                "excess_ids": list(preview.outlets.excess_ids),
-            },
-            "suggested_excess_table_ids": sorted(excess_ids),
-        },
-        resolution={
-            "keep_table_ids": sorted(keep),
-            "plan_hold_table_ids": sorted(hold),
-        },
-        actor_user_id=actor_user_id,
-        actor_email=actor_email,
-        client_request_id=client_request_id,
-    )
-    session.add(change)
-    session.flush()
-    _audit(
-        session,
-        restaurant_id,
-        "subscription_plan_change_created",
-        actor_email,
-        {"plan_change_id": str(change.id), "from_plan": change.from_plan, "to_plan": change.to_plan, "status": change.status},
-    )
-    return change
-
-
-def _get_plan_change(session: Session, restaurant_id: uuid.UUID, change_id: uuid.UUID) -> SubscriptionPlanChange:
-    row = session.scalar(
-        select(SubscriptionPlanChange).where(
-            SubscriptionPlanChange.restaurant_id == restaurant_id,
-            SubscriptionPlanChange.id == change_id,
-        )
-    )
-    if row is None:
-        raise SubscriptionNotFoundError("Plan change not found")
-    return row
-
-
-def apply_plan_change(
-    session: Session,
-    *,
-    restaurant_id: uuid.UUID,
-    change_id: uuid.UUID,
-    actor_user_id: uuid.UUID,
-    actor_email: str,
-    excess_resolution: dict | None = None,
-) -> SubscriptionPlanChange:
-    change = _get_plan_change(session, restaurant_id, change_id)
-    if change.status == "applied":
-        return change
-    if change.status == "cancelled":
-        raise SubscriptionConflictError("Cancelled plan change cannot be applied")
-    if change.effective_at and change.effective_at > _now():
-        raise SubscriptionConflictError("Plan change is scheduled for a future effective date")
-    if excess_resolution:
-        keep, hold = _resolution_ids(excess_resolution)
-        change.resolution = {
-            "keep_table_ids": sorted(keep),
-            "plan_hold_table_ids": sorted(hold),
-        }
-    subscription = _require_subscription(session, restaurant_id)
-    if subscription.id != change.subscription_id:
-        raise SubscriptionConflictError("Plan change belongs to a previous subscription")
-    _, target_config, preview = _preview(
-        session,
-        restaurant_id=restaurant_id,
-        actor_user_id=actor_user_id,
-        target_plan=change.to_plan,
-    )
-    keep, hold = _resolution_ids(change.resolution)
-    if preview.outlets.excess:
-        change.status = "blocked_excess"
-        raise SubscriptionConflictError(
-            "Outlet excess must be resolved before applying this plan change"
-        )
-    if preview.tables.excess and len(hold) < preview.tables.excess:
-        change.status = "blocked_excess"
-        raise SubscriptionConflictError(
-            "Choose which excess tables to plan-hold before applying this downgrade"
-        )
-
-    now = _now()
-    tables = _tables(session, restaurant_id)
-    for table in tables:
-        if str(table.id) in hold:
-            table.plan_hold_at = now
-            table.plan_hold_reason = f"subscription_downgrade:{change.to_plan}"
-        elif str(table.id) in keep or preview.tables.excess == 0:
-            table.plan_hold_at = None
-            table.plan_hold_reason = None
-    subscription.plan_code = change.to_plan
-    subscription.entitlement_config_id = target_config.id
-    subscription.entitlement_snapshot = serialize_config(target_config)
-    if subscription.state == SubscriptionState.TRIAL.value and change.to_plan != PlanCode.STARTER.value:
-        subscription.state = SubscriptionState.ACTIVE.value
-    change.status = "applied"
-    change.applied_at = now
-    change.effective_at = change.effective_at or now
-    session.flush()
-    _audit(
-        session,
-        restaurant_id,
-        "subscription_plan_change_applied",
-        actor_email,
-        {
-            "plan_change_id": str(change.id),
-            "from_plan": change.from_plan,
-            "to_plan": change.to_plan,
-            "plan_hold_table_ids": sorted(hold),
-        },
-    )
-    return change
-
-
-def cancel_plan_change(
-    session: Session,
-    *,
-    restaurant_id: uuid.UUID,
-    change_id: uuid.UUID,
-    actor_email: str,
-) -> SubscriptionPlanChange:
-    change = _get_plan_change(session, restaurant_id, change_id)
-    if change.status == "applied":
-        raise SubscriptionConflictError("Applied plan change cannot be cancelled")
-    if change.status != "cancelled":
-        change.status = "cancelled"
-        change.cancelled_at = _now()
-        _audit(
-            session,
-            restaurant_id,
-            "subscription_plan_change_cancelled",
-            actor_email,
-            {"plan_change_id": str(change.id)},
-        )
-    return change
-
-
-def get_add_ons(session: Session, *, restaurant_id: uuid.UUID) -> dict:
-    catalog = list(
-        session.scalars(
-            select(SubscriptionAddOnCatalog)
-            .where(SubscriptionAddOnCatalog.is_active.is_(True))
-            .order_by(SubscriptionAddOnCatalog.name)
-        )
-    )
-    activations = list(
-        session.scalars(
-            select(RestaurantSubscriptionAddOn)
-            .options(selectinload(RestaurantSubscriptionAddOn.catalog))
-            .where(RestaurantSubscriptionAddOn.restaurant_id == restaurant_id)
-            .order_by(RestaurantSubscriptionAddOn.created_at.desc())
-        )
-    )
-    return {
-        "catalog": [serialize_catalog(row) for row in catalog],
-        "activations": [serialize_add_on(row) for row in activations],
-    }
-
-
-def request_add_on(
-    session: Session,
-    *,
-    restaurant_id: uuid.UUID,
-    actor_user_id: uuid.UUID,
-    actor_email: str,
-    catalog_code: str,
-    quantity: int,
-    note: str | None = None,
-    client_request_id: str | None = None,
-) -> RestaurantSubscriptionAddOn:
-    if quantity <= 0:
-        raise SubscriptionValidationError("Add-on quantity must be greater than zero")
-    if client_request_id:
-        existing = session.scalar(
-            select(RestaurantSubscriptionAddOn)
-            .options(selectinload(RestaurantSubscriptionAddOn.catalog))
-            .where(
-                RestaurantSubscriptionAddOn.restaurant_id == restaurant_id,
-                RestaurantSubscriptionAddOn.client_request_id == client_request_id,
-            )
-        )
-        if existing is not None:
-            return existing
-    subscription = _require_subscription(session, restaurant_id)
-    catalog = session.scalar(
-        select(SubscriptionAddOnCatalog).where(
-            SubscriptionAddOnCatalog.code == catalog_code,
-            SubscriptionAddOnCatalog.is_active.is_(True),
-        )
-    )
-    if catalog is None:
-        raise SubscriptionNotFoundError("Subscription add-on not found in catalog")
-    row = RestaurantSubscriptionAddOn(
-        restaurant_id=restaurant_id,
-        subscription_id=subscription.id,
-        catalog_id=catalog.id,
-        quantity=quantity,
-        status="requested",
-        note=note,
-        requested_by_user_id=actor_user_id,
-        requested_by_email=actor_email,
-        client_request_id=client_request_id,
-    )
-    session.add(row)
-    session.flush()
-    row.catalog = catalog
-    _audit(
-        session,
-        restaurant_id,
-        "subscription_add_on_requested",
-        actor_email,
-        {"add_on_id": str(row.id), "catalog_code": catalog.code, "quantity": quantity},
-    )
-    return row
-
-
-def _get_add_on(session: Session, restaurant_id: uuid.UUID, add_on_id: uuid.UUID) -> RestaurantSubscriptionAddOn:
-    row = session.scalar(
-        select(RestaurantSubscriptionAddOn)
-        .options(selectinload(RestaurantSubscriptionAddOn.catalog))
-        .where(
-            RestaurantSubscriptionAddOn.restaurant_id == restaurant_id,
-            RestaurantSubscriptionAddOn.id == add_on_id,
-        )
-    )
-    if row is None:
-        raise SubscriptionNotFoundError("Subscription add-on request not found")
-    return row
-
-
-def transition_add_on(
-    session: Session,
-    *,
-    restaurant_id: uuid.UUID,
-    add_on_id: uuid.UUID,
-    action: str,
-    actor_user_id: uuid.UUID,
-    actor_email: str,
-    reason: str | None = None,
-    ends_at: datetime | None = None,
-) -> RestaurantSubscriptionAddOn:
-    row = _get_add_on(session, restaurant_id, add_on_id)
-    now = _now()
-    if action == "activate":
-        if row.status not in {"requested", "active"}:
-            raise SubscriptionConflictError(f"Add-on in status {row.status} cannot be activated")
-        row.status = "active"
-        row.activated_at = row.activated_at or now
-        row.starts_at = row.starts_at or now
-        row.ends_at = ends_at or row.ends_at
-        row.activated_by_user_id = actor_user_id
-        row.activated_by_email = actor_email
-        row.activation_reason = reason
-    elif action == "reject":
-        if row.status != "requested":
-            raise SubscriptionConflictError("Only requested add-ons can be rejected")
-        row.status = "rejected"
-        row.activation_reason = reason
-        row.activated_by_user_id = actor_user_id
-        row.activated_by_email = actor_email
-    elif action == "cancel":
-        if row.status in {"rejected", "cancelled", "expired"}:
-            return row
-        row.status = "cancelled"
-        row.ends_at = now
-    else:
-        raise SubscriptionValidationError(f"Unsupported add-on action {action!r}")
-    session.flush()
-    _audit(
-        session,
-        restaurant_id,
-        f"subscription_add_on_{action}",
-        actor_email,
-        {"add_on_id": str(row.id), "status": row.status, "reason": reason},
-    )
-    return row
-
-
-def list_invoices(session: Session, *, restaurant_id: uuid.UUID) -> list[SubscriptionInvoice]:
-    return list(
-        session.scalars(
-            select(SubscriptionInvoice)
-            .where(SubscriptionInvoice.restaurant_id == restaurant_id)
-            .order_by(SubscriptionInvoice.created_at.desc())
-        )
-    )
-
-
-def get_invoice(session: Session, *, restaurant_id: uuid.UUID, invoice_id: uuid.UUID) -> SubscriptionInvoice:
-    row = session.scalar(
-        select(SubscriptionInvoice)
-        .options(
-            selectinload(SubscriptionInvoice.line_items),
-            selectinload(SubscriptionInvoice.payments),
-        )
-        .where(
-            SubscriptionInvoice.restaurant_id == restaurant_id,
-            SubscriptionInvoice.id == invoice_id,
-        )
-    )
-    if row is None:
-        raise SubscriptionNotFoundError("Subscription invoice not found")
-    return row
-
-
-def create_invoice(
-    session: Session,
-    *,
-    restaurant_id: uuid.UUID,
-    actor_user_id: uuid.UUID,
-    actor_email: str,
-    line_items: list[dict],
+    owner_user_id: uuid.UUID,
+    name: str,
+    slug: str,
     currency: str = "INR",
-    period_started_at: datetime | None = None,
-    period_ends_at: datetime | None = None,
-    due_at: datetime | None = None,
-    notes: str | None = None,
-    issue: bool = False,
-    client_request_id: str | None = None,
-) -> SubscriptionInvoice:
-    if not line_items:
-        raise SubscriptionValidationError("Subscription invoice needs at least one line item")
-    if client_request_id:
-        existing = session.scalar(
-            select(SubscriptionInvoice)
-            .options(
-                selectinload(SubscriptionInvoice.line_items),
-                selectinload(SubscriptionInvoice.payments),
-            )
-            .where(
-                SubscriptionInvoice.restaurant_id == restaurant_id,
-                SubscriptionInvoice.client_request_id == client_request_id,
-            )
+    timezone_name: str = "Asia/Kolkata",
+    actor: str = "system",
+    config: EntitlementConfig | None = None,
+    settings: Settings | None = None,
+    now_utc: datetime | None = None,
+) -> Restaurant:
+    """Create a restaurant linked to the owner's subscription under a concurrency-safe lock."""
+    cfg = config or load_entitlement_config(settings)
+    sub, _ = ensure_owner_subscription(
+        session,
+        owner_user_id,
+        config=cfg,
+        settings=settings,
+        now_utc=now_utc,
+    )
+    sub, _, _ = lock_subscription_and_check_restaurant_capacity(
+        session,
+        sub.id,
+        config=cfg,
+        now_utc=now_utc,
+    )
+
+    restaurant = Restaurant(
+        id=uuid.uuid4(),
+        account_subscription_id=sub.id,
+        name=name,
+        slug=slug,
+        currency=currency,
+        timezone=timezone_name,
+        status="active",
+    )
+    session.add(restaurant)
+    session.flush()
+    session.add(
+        RestaurantMembership(
+            id=uuid.uuid4(),
+            restaurant_id=restaurant.id,
+            user_id=owner_user_id,
+            role="owner",
         )
-        if existing is not None:
-            return existing
-    subscription = _require_subscription(session, restaurant_id)
+    )
+    session.add(
+        AuditLog(
+            id=uuid.uuid4(),
+            restaurant_id=restaurant.id,
+            action="restaurant_created",
+            actor=actor,
+            details={"slug": slug, "currency": currency},
+        )
+    )
+    session.flush()
+    return restaurant
+
+
+def unarchive_restaurant_under_subscription(
+    session: Session,
+    *,
+    restaurant_id: uuid.UUID,
+    config: EntitlementConfig | None = None,
+    now_utc: datetime | None = None,
+) -> Restaurant:
+    """Restore an archived restaurant after re-checking subscription expiry and quota under lock."""
     restaurant = session.get(Restaurant, restaurant_id)
-    if session.bind is not None and session.bind.dialect.name == "postgresql":
-        # Serialize manual invoice numbering per restaurant, mirroring billing.
-        session.execute(
-            text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
-            {"key": f"palate_subscription_invoice:{restaurant_id}"},
+    if restaurant is None:
+        raise LookupError(f"Restaurant '{restaurant_id}' not found.")
+    if restaurant.account_subscription_id is None:
+        raise SubscriptionMissingError(
+            "Restaurant is missing an account_subscription_id; failing closed."
         )
-    count = session.scalar(
-        select(func.count(SubscriptionInvoice.id)).where(
-            SubscriptionInvoice.restaurant_id == restaurant_id
-        )
-    ) or 0
-    now = _now()
-    invoice = SubscriptionInvoice(
-        restaurant_id=restaurant_id,
-        subscription_id=subscription.id,
-        invoice_number=f"SUB-{now:%Y%m}-{count + 1:04d}",
-        status="issued" if issue else "draft",
-        currency=(currency or "INR").upper(),
-        period_started_at=period_started_at,
-        period_ends_at=period_ends_at,
-        issued_at=now if issue else None,
-        due_at=due_at,
-        notes=notes,
-        client_request_id=client_request_id,
-        created_by_user_id=actor_user_id,
-        created_by_email=actor_email,
-        snapshot={
-            "restaurant_name": restaurant.name if restaurant else None,
-            "plan_code": subscription.plan_code,
-            "subscription_state": subscription.state,
-            "source": "manual_offline",
-        },
-    )
-    subtotal = 0
-    tax_total = 0
-    for raw in line_items:
-        quantity = int(raw.get("quantity") or 1)
-        unit = int(raw.get("unit_amount_minor") or 0)
-        tax_bps = int(raw.get("tax_bps") or 0)
-        if quantity <= 0 or unit < 0 or tax_bps < 0 or tax_bps > 10000:
-            raise SubscriptionValidationError("Invalid subscription invoice line item")
-        line_subtotal = quantity * unit
-        tax = (line_subtotal * tax_bps + 5000) // 10000
-        subtotal += line_subtotal
-        tax_total += tax
-        invoice.line_items.append(
-            SubscriptionInvoiceLineItem(
-                restaurant_id=restaurant_id,
-                description=str(raw.get("description") or "Subscription")[:255],
-                quantity=quantity,
-                unit_amount_minor=unit,
-                tax_bps=tax_bps,
-                tax_minor=tax,
-                total_minor=line_subtotal + tax,
-            )
-        )
-    invoice.subtotal_minor = subtotal
-    invoice.tax_total_minor = tax_total
-    invoice.total_minor = subtotal + tax_total
-    session.add(invoice)
-    session.flush()
-    _audit(
+    if restaurant.status != "archived":
+        return restaurant
+
+    lock_subscription_and_check_restaurant_capacity(
         session,
-        restaurant_id,
-        "subscription_invoice_created",
-        actor_email,
-        {"invoice_id": str(invoice.id), "invoice_number": invoice.invoice_number, "status": invoice.status},
+        restaurant.account_subscription_id,
+        config=config,
+        now_utc=now_utc,
     )
-    return get_invoice(session, restaurant_id=restaurant_id, invoice_id=invoice.id)
+    restaurant.status = "active"
+    session.flush()
+    return restaurant
 
 
-def record_invoice_payment(
+def change_subscription_plan(
     session: Session,
     *,
-    restaurant_id: uuid.UUID,
-    invoice_id: uuid.UUID,
-    actor_user_id: uuid.UUID,
-    actor_email: str,
-    method: str,
-    amount_minor: int,
-    reference_code: str | None = None,
-    notes: str | None = None,
-    client_request_id: str | None = None,
-) -> SubscriptionInvoice:
-    invoice = get_invoice(session, restaurant_id=restaurant_id, invoice_id=invoice_id)
-    if client_request_id and any(
-        payment.client_request_id == client_request_id for payment in invoice.payments
-    ):
-        return invoice
-    # Reuse live billing payment validation. Map invoice issued/overdue to the
-    # guest-bill finalized state; draft/paid/void remain blocked there.
-    mapped_status = {
-        "issued": "finalized",
-        "overdue": "finalized",
-        "partially_paid": "partially_paid",
-        "paid": "paid",
-        "void": "void",
-        "draft": "draft",
-    }[invoice.status]
-    try:
-        parsed_method = validate_payment_submission(
-            bill_status=mapped_status,
-            grand_total_minor=invoice.total_minor,
-            net_paid_minor=invoice.paid_minor,
-            amount_minor=amount_minor,
-            method=method,
-        )
-    except BillingConflictError as exc:
-        raise SubscriptionConflictError(str(exc)) from exc
-    except BillingValidationError as exc:
-        raise SubscriptionValidationError(str(exc)) from exc
-    payment = SubscriptionInvoicePayment(
-        restaurant_id=restaurant_id,
-        invoice_id=invoice.id,
-        method=parsed_method.value,
-        amount_minor=amount_minor,
-        reference_code=reference_code,
-        notes=notes,
-        client_request_id=client_request_id,
-        recorded_by_user_id=actor_user_id,
-        recorded_by_email=actor_email,
-    )
-    session.add(payment)
-    invoice.paid_minor += amount_minor
-    invoice.status = "paid" if invoice.paid_minor >= invoice.total_minor else "partially_paid"
-    invoice.paid_at = _now() if invoice.status == "paid" else None
-    session.flush()
-    _audit(
-        session,
-        restaurant_id,
-        "subscription_invoice_payment_recorded",
-        actor_email,
-        {"invoice_id": str(invoice.id), "amount_minor": amount_minor, "method": parsed_method.value},
-    )
-    return get_invoice(session, restaurant_id=restaurant_id, invoice_id=invoice.id)
-
-
-def void_invoice(
-    session: Session,
-    *,
-    restaurant_id: uuid.UUID,
-    invoice_id: uuid.UUID,
-    actor_email: str,
+    subscription_id: uuid.UUID,
+    target_plan_code: str | PlanCode,
+    expected_version: int,
+    actor_user_id: uuid.UUID | None = None,
+    actor_email: str = "system",
     reason: str | None = None,
-) -> SubscriptionInvoice:
-    invoice = get_invoice(session, restaurant_id=restaurant_id, invoice_id=invoice_id)
-    if invoice.status == "paid":
-        raise SubscriptionConflictError("Paid subscription invoice cannot be voided")
-    if invoice.status != "void":
-        invoice.status = "void"
-        invoice.voided_at = _now()
-        invoice.void_reason = reason
-        _audit(
-            session,
-            restaurant_id,
-            "subscription_invoice_voided",
-            actor_email,
-            {"invoice_id": str(invoice.id), "reason": reason},
+    idempotency_key: str | None = None,
+    config: EntitlementConfig | None = None,
+    now_utc: datetime | None = None,
+) -> AccountSubscription:
+    """Change a subscription's paid plan with idempotency, optimistic lock, and R144 guard."""
+    target = parse_plan_code(target_plan_code)
+
+    sub = session.execute(
+        select(AccountSubscription)
+        .where(AccountSubscription.id == subscription_id)
+        .with_for_update()
+    ).scalar_one_or_none()
+    if sub is None:
+        raise SubscriptionMissingError(f"AccountSubscription '{subscription_id}' not found.")
+
+    if idempotency_key:
+        prior_event = session.execute(
+            select(SubscriptionEvent).where(
+                SubscriptionEvent.subscription_id == sub.id,
+                SubscriptionEvent.idempotency_key == idempotency_key,
+            )
+        ).scalar_one_or_none()
+        if prior_event is not None:
+            return sub
+
+    if sub.version != expected_version:
+        raise SubscriptionConflictError(
+            EntitlementErrorCode.CONCURRENCY_CONFLICT,
+            f"Subscription version conflict: expected {expected_version}, found {sub.version}.",
         )
-    return invoice
+
+    now = _normalize_utc(now_utc)
+    effective_status = resolve_effective_status(sub, now)
+    if not is_status_entitled_for_writes(sub, effective_status, now):
+        raise SubscriptionForbiddenError(
+            EntitlementErrorCode.ACTIVATION_REQUIRES_OPERATOR,
+            "Reactivating an expired, canceled, or suspended subscription requires operator approval.",
+        )
+
+    cfg = config or load_entitlement_config()
+    overrides = list_active_overrides(session, sub.id)
+    target_limit: int | None = cfg.plans[target].entitlements.max_restaurants
+    for ov in overrides:
+        expires_at = _normalize_utc(ov.expires_at) if ov.expires_at is not None else None
+        if expires_at is not None and expires_at <= now:
+            continue
+        if ov.feature_key == "max_restaurants":
+            validated = validate_override_value(ov.feature_key, ov.value_json)
+            assert validated is None or (isinstance(validated, int) and not isinstance(validated, bool))
+            target_limit = validated
+
+    active_count, _ = count_subscription_restaurants(session, sub.id)
+    if target_limit is not None and active_count > target_limit:
+        raise SubscriptionConflictError(
+            EntitlementErrorCode.DOWNGRADE_EXCEEDS_RESTAURANT_LIMIT,
+            (
+                f"Cannot downgrade to '{target.value}' (max_restaurants={target_limit}) "
+                f"with {active_count} active restaurants. Archive excess locations first."
+            ),
+            current_usage=active_count,
+            limit=target_limit,
+        )
+
+    previous_state = _redacted_subscription_state(sub)
+    sub.plan_code = target.value
+    sub.version += 1
+    session.flush()
+    session.add(
+        SubscriptionEvent(
+            id=uuid.uuid4(),
+            subscription_id=sub.id,
+            event_type="plan_changed",
+            actor_user_id=actor_user_id,
+            actor_email=actor_email,
+            idempotency_key=idempotency_key,
+            previous_state=previous_state,
+            new_state=_redacted_subscription_state(sub),
+            reason=reason,
+        )
+    )
+    session.flush()
+    return sub
+
+
+def set_entitlement_override(
+    session: Session,
+    *,
+    subscription_id: uuid.UUID,
+    feature_key: str,
+    value: bool | int | None,
+    reason: str,
+    created_by_email: str,
+    created_by_user_id: uuid.UUID | None = None,
+    expires_at: datetime | None = None,
+) -> SubscriptionEntitlementOverride:
+    """Upsert a per-subscription entitlement override and record an audited event."""
+    validated_value = validate_override_value(feature_key, value)
+    cleaned_reason = (reason or "").strip()
+    if not cleaned_reason:
+        raise ValueError("Override reason must be non-empty.")
+
+    sub = session.execute(
+        select(AccountSubscription)
+        .where(AccountSubscription.id == subscription_id)
+        .with_for_update()
+    ).scalar_one_or_none()
+    if sub is None:
+        raise SubscriptionMissingError(f"AccountSubscription '{subscription_id}' not found.")
+
+    existing = session.execute(
+        select(SubscriptionEntitlementOverride).where(
+            SubscriptionEntitlementOverride.subscription_id == subscription_id,
+            SubscriptionEntitlementOverride.feature_key == feature_key,
+        )
+    ).scalar_one_or_none()
+
+    previous_state: dict[str, Any] = {}
+    if existing is not None:
+        previous_state = {
+            "feature_key": existing.feature_key,
+            "value": existing.value_json,
+            "expires_at": existing.expires_at.isoformat() if existing.expires_at else None,
+        }
+        existing.value_json = validated_value
+        existing.reason = cleaned_reason
+        existing.expires_at = expires_at
+        existing.created_by_user_id = created_by_user_id
+        existing.created_by_email = created_by_email
+        override = existing
+    else:
+        override = SubscriptionEntitlementOverride(
+            id=uuid.uuid4(),
+            subscription_id=subscription_id,
+            feature_key=feature_key,
+            value_json=validated_value,
+            reason=cleaned_reason,
+            expires_at=expires_at,
+            created_by_user_id=created_by_user_id,
+            created_by_email=created_by_email,
+        )
+        session.add(override)
+
+    session.flush()
+    session.add(
+        SubscriptionEvent(
+            id=uuid.uuid4(),
+            subscription_id=subscription_id,
+            event_type="override_set",
+            actor_user_id=created_by_user_id,
+            actor_email=created_by_email,
+            previous_state=previous_state,
+            new_state={
+                "feature_key": override.feature_key,
+                "value": override.value_json,
+                "expires_at": override.expires_at.isoformat() if override.expires_at else None,
+            },
+            reason=cleaned_reason,
+        )
+    )
+    session.flush()
+    return override
+
+
+def resolve_restaurant_entitlements(
+    session: Session,
+    *,
+    restaurant_id: uuid.UUID,
+    config: EntitlementConfig | None = None,
+    now_utc: datetime | None = None,
+) -> RestaurantEntitlementProjection:
+    """Resolve a restaurant's tenant-safe entitlement projection (fail-closed if unlinked)."""
+    restaurant = session.get(Restaurant, restaurant_id)
+    if restaurant is None:
+        raise LookupError(f"Restaurant '{restaurant_id}' not found.")
+    if restaurant.account_subscription_id is None:
+        raise SubscriptionMissingError(
+            "Restaurant is missing an account_subscription_id; failing closed."
+        )
+
+    sub = session.get(AccountSubscription, restaurant.account_subscription_id)
+    if sub is None:
+        raise SubscriptionMissingError(
+            "Linked account subscription not found; failing closed."
+        )
+
+    cfg = config or load_entitlement_config()
+    now = _normalize_utc(now_utc)
+    overrides = list_active_overrides(session, sub.id)
+    resolved = resolve_entitlements(sub, overrides, cfg, now)
+    return project_restaurant_entitlements(restaurant.id, sub, resolved)
+
+
+def backfill_subscriptions_for_existing_restaurants(
+    session: Session,
+    *,
+    default_plan_code: str | PlanCode = PlanCode.STARTER,
+    trial_days: int = 14,
+    config: EntitlementConfig | None = None,
+    now_utc: datetime | None = None,
+) -> dict[str, int]:
+    """Idempotently link unlinked restaurants to owner subscriptions with grandfathering."""
+    plan = parse_plan_code(default_plan_code)
+    if trial_days < 1:
+        raise ValueError("trial_days must be >= 1.")
+
+    cfg = config or load_entitlement_config()
+    default_limit = cfg.plans[plan].entitlements.max_restaurants
+    now = _normalize_utc(now_utc)
+
+    unlinked = (
+        session.execute(
+            select(Restaurant).where(Restaurant.account_subscription_id.is_(None))
+        )
+        .scalars()
+        .all()
+    )
+
+    owner_to_restaurants: dict[uuid.UUID, list[Restaurant]] = {}
+    for restaurant in unlinked:
+        owner_id = session.execute(
+            select(RestaurantMembership.user_id)
+            .join(UserProfile, UserProfile.id == RestaurantMembership.user_id)
+            .where(
+                RestaurantMembership.restaurant_id == restaurant.id,
+                RestaurantMembership.role == "owner",
+                UserProfile.account_role != "chef",
+            )
+            .order_by(RestaurantMembership.created_at.asc(), RestaurantMembership.id.asc())
+            .limit(1)
+        ).scalar_one_or_none()
+        if owner_id is None:
+            continue
+        owner_to_restaurants.setdefault(owner_id, []).append(restaurant)
+
+    subscriptions_created = 0
+    restaurants_linked = 0
+    overrides_created = 0
+
+    for owner_id, restaurants in owner_to_restaurants.items():
+        sub = get_owner_subscription(session, owner_id)
+        if sub is None:
+            sub = AccountSubscription(
+                id=uuid.uuid4(),
+                owner_user_id=owner_id,
+                plan_code=plan.value,
+                status=SubscriptionStatus.TRIALING.value,
+                trial_started_at=now,
+                trial_ends_at=now + timedelta(days=trial_days),
+                pricing_status="tbd",
+                version=1,
+            )
+            session.add(sub)
+            session.flush()
+            subscriptions_created += 1
+
+        for restaurant in restaurants:
+            restaurant.account_subscription_id = sub.id
+            restaurants_linked += 1
+        session.flush()
+
+        active_count, _ = count_subscription_restaurants(session, sub.id)
+        if default_limit is not None and active_count > default_limit:
+            existing_override = session.execute(
+                select(SubscriptionEntitlementOverride).where(
+                    SubscriptionEntitlementOverride.subscription_id == sub.id,
+                    SubscriptionEntitlementOverride.feature_key == "max_restaurants",
+                )
+            ).scalar_one_or_none()
+            if existing_override is None:
+                session.add(
+                    SubscriptionEntitlementOverride(
+                        id=uuid.uuid4(),
+                        subscription_id=sub.id,
+                        feature_key="max_restaurants",
+                        value_json=active_count,
+                        reason="grandfather_pre_slice_a_restaurants",
+                        expires_at=None,
+                        created_by_user_id=None,
+                        created_by_email="system",
+                    )
+                )
+                overrides_created += 1
+                session.add(
+                    SubscriptionEvent(
+                        id=uuid.uuid4(),
+                        subscription_id=sub.id,
+                        event_type="grandfathered",
+                        actor_user_id=None,
+                        actor_email="system",
+                        idempotency_key=f"backfill_grandfather_{sub.id}",
+                        previous_state={},
+                        new_state={
+                            "plan_code": sub.plan_code,
+                            "status": sub.status,
+                            "pricing_status": sub.pricing_status,
+                            "grandfathered_max_restaurants": active_count,
+                        },
+                        reason="grandfather_pre_slice_a_restaurants",
+                    )
+                )
+                session.flush()
+        else:
+            existing_init = session.execute(
+                select(SubscriptionEvent).where(
+                    SubscriptionEvent.subscription_id == sub.id,
+                    SubscriptionEvent.idempotency_key == f"backfill_init_{sub.id}",
+                )
+            ).scalar_one_or_none()
+            if existing_init is None:
+                session.add(
+                    SubscriptionEvent(
+                        id=uuid.uuid4(),
+                        subscription_id=sub.id,
+                        event_type="trial_started",
+                        actor_user_id=None,
+                        actor_email="system",
+                        idempotency_key=f"backfill_init_{sub.id}",
+                        previous_state={},
+                        new_state={
+                            "plan_code": sub.plan_code,
+                            "status": sub.status,
+                            "pricing_status": sub.pricing_status,
+                            "linked_restaurants": active_count,
+                        },
+                        reason="slice_a1_backfill_init",
+                    )
+                )
+                session.flush()
+
+    return {
+        "subscriptions_created": subscriptions_created,
+        "restaurants_linked": restaurants_linked,
+        "overrides_created": overrides_created,
+    }
+
+
+__all__ = [
+    "EntitlementDeniedError",
+    "SubscriptionConflictError",
+    "SubscriptionError",
+    "SubscriptionForbiddenError",
+    "SubscriptionMissingError",
+    "backfill_subscriptions_for_existing_restaurants",
+    "change_subscription_plan",
+    "count_subscription_restaurants",
+    "create_restaurant_under_subscription",
+    "ensure_owner_subscription",
+    "get_owner_subscription",
+    "list_active_overrides",
+    "lock_subscription_and_check_restaurant_capacity",
+    "resolve_restaurant_entitlements",
+    "set_entitlement_override",
+    "unarchive_restaurant_under_subscription",
+]

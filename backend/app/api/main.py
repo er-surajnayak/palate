@@ -43,6 +43,7 @@ from backend.app.core.config import Settings, get_settings
 from backend.app.db.session import create_db_engine, create_session_factory
 from backend.app.services.orders import OrderEventBroker
 from backend.app.services.persistence import ConcurrencyConflictError
+from backend.app.services.subscriptions import load_entitlement_config
 from backend.app.storage import LocalObjectStorage, ObjectStorage, StorageSecurityError, SupabaseObjectStorage
 
 logger = logging.getLogger(__name__)
@@ -92,6 +93,8 @@ def create_app(
         access_logger.addFilter(ConversationAccessLogFilter())
 
     app.state.settings = cfg
+    # Fail fast if entitlement config JSON or env override is invalid or introduces a free plan.
+    app.state.entitlement_config = load_entitlement_config(cfg)
     app.state.session_factory = session_factory
     app.state.ingest_rate_limiter = SlidingWindowRateLimiter(
         max_requests=cfg.palate_rate_limit_ingest_per_min, window_seconds=60

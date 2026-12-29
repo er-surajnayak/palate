@@ -33,8 +33,16 @@ def _utcnow() -> datetime:
 
 class Restaurant(Base):
     __tablename__ = "restaurants"
+    __table_args__ = (
+        Index("ix_restaurants_subscription_status", "account_subscription_id", "status"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    account_subscription_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("account_subscriptions.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     slug: Mapped[str] = mapped_column(String(120), nullable=False, unique=True, index=True)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="INR")
@@ -57,6 +65,9 @@ class Restaurant(Base):
         DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
     )
 
+    account_subscription: Mapped[AccountSubscription | None] = relationship(
+        back_populates="restaurants"
+    )
     menus: Mapped[list[Menu]] = relationship(back_populates="restaurant")
     tables: Mapped[list[RestaurantTable]] = relationship(back_populates="restaurant")
 
@@ -969,114 +980,141 @@ class ScheduledReportRun(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
 
 
+class AccountSubscription(Base):
+    """Account-level Palate SaaS subscription governing 1..N restaurants (paid plans only; pricing TBD)."""
 
-class SubscriptionEntitlementConfig(Base):
-    """Versioned, config-driven paid-plan matrix. Price/caps stay nullable/TBD."""
-
-    __tablename__ = "subscription_entitlement_configs"
+    __tablename__ = "account_subscriptions"
     __table_args__ = (
-        UniqueConstraint("plan_code", "version", name="uq_sub_config_plan_version"),
-        Index("ix_sub_config_plan_active", "plan_code", "is_active", "effective_from"),
+        UniqueConstraint("owner_user_id", name="uq_account_subs_owner_user"),
+        Index("ix_account_subs_status_trial_ends", "status", "trial_ends_at"),
         CheckConstraint(
             "plan_code IN ('starter', 'professional', 'enterprise')",
-            name="ck_sub_config_plan_code",
-        ),
-        CheckConstraint("version > 0", name="ck_sub_config_version_positive"),
-        CheckConstraint(
-            "included_tables IS NULL OR included_tables >= 0",
-            name="ck_sub_config_tables_nonneg",
+            name="ck_account_subs_plan_code",
         ),
         CheckConstraint(
-            "included_outlets IS NULL OR included_outlets >= 0",
-            name="ck_sub_config_outlets_nonneg",
+            "status IN ('trialing', 'active', 'past_due', 'trial_expired', 'canceled', 'suspended')",
+            name="ck_account_subs_status",
         ),
         CheckConstraint(
-            "commission_bps IS NULL OR (commission_bps >= 0 AND commission_bps <= 10000)",
-            name="ck_sub_config_commission_bps",
+            "trial_ends_at IS NULL OR trial_started_at IS NULL OR trial_ends_at > trial_started_at",
+            name="ck_account_subs_trial_window",
         ),
         CheckConstraint(
-            "price_minor IS NULL OR price_minor >= 0", name="ck_sub_config_price_nonneg"
+            "current_period_ends_at IS NULL OR current_period_starts_at IS NULL "
+            "OR current_period_ends_at > current_period_starts_at",
+            name="ck_account_subs_period_window",
         ),
+        CheckConstraint(
+            "pricing_status IN ('tbd', 'custom_quote', 'active_rate_card')",
+            name="ck_account_subs_pricing_status",
+        ),
+        CheckConstraint("version >= 1", name="ck_account_subs_version_pos"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    plan_code: Mapped[str] = mapped_column(String(32), nullable=False)
-    version: Mapped[int] = mapped_column(Integer, nullable=False)
-    effective_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    effective_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    included_tables: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    included_outlets: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    features: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
-    commission_bps: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    price_minor: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    currency: Mapped[str | None] = mapped_column(String(8), nullable=True)
-    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    owner_user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("user_profiles.id", ondelete="RESTRICT"), nullable=False
     )
-
-
-class RestaurantSubscription(Base):
-    """Current subscription for a restaurant; trial is a state, not a plan."""
-
-    __tablename__ = "restaurant_subscriptions"
-    __table_args__ = (
-        UniqueConstraint("restaurant_id", "id", name="uq_rest_sub_rest_id"),
-        Index("ix_rest_sub_rest_state", "restaurant_id", "state"),
-        Index(
-            "uq_rest_sub_current_per_restaurant",
-            "restaurant_id",
-            unique=True,
-            postgresql_where=text("state IN ('trial', 'active', 'past_due')"),
-        ),
-        CheckConstraint(
-            "plan_code IN ('starter', 'professional', 'enterprise')",
-            name="ck_rest_sub_plan_code",
-        ),
-        CheckConstraint(
-            "state IN ('trial', 'active', 'past_due', 'cancelled')",
-            name="ck_rest_sub_state",
-        ),
-    )
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    restaurant_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False
-    )
-    plan_code: Mapped[str] = mapped_column(String(32), nullable=False)
-    state: Mapped[str] = mapped_column(String(32), nullable=False, default="trial")
-    entitlement_config_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("subscription_entitlement_configs.id", ondelete="SET NULL"),
-        nullable=True,
-    )
-    entitlement_snapshot: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    plan_code: Mapped[str] = mapped_column(String(32), nullable=False, default="starter")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="trialing")
     trial_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    current_period_started_at: Mapped[datetime | None] = mapped_column(
+    current_period_starts_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
     current_period_ends_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
-    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    cancellation_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    grace_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    canceled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    pricing_status: Mapped[str] = mapped_column(String(32), nullable=False, default="tbd")
+    billing_reference: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
     )
 
+    restaurants: Mapped[list[Restaurant]] = relationship(back_populates="account_subscription")
+    overrides: Mapped[list[SubscriptionEntitlementOverride]] = relationship(
+        back_populates="subscription", cascade="all, delete-orphan"
+    )
+    events: Mapped[list[SubscriptionEvent]] = relationship(
+        back_populates="subscription", cascade="all, delete-orphan"
+    )
+
+
+class SubscriptionEntitlementOverride(Base):
+    """Per-subscription entitlement override (grandfathering, enterprise custom caps)."""
+
+    __tablename__ = "subscription_entitlement_overrides"
+    __table_args__ = (
+        UniqueConstraint("subscription_id", "feature_key", name="uq_sub_override_sub_feature"),
+        Index("ix_sub_override_sub_expires", "subscription_id", "expires_at"),
+        CheckConstraint("length(trim(reason)) > 0", name="ck_sub_override_reason_nonempty"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    subscription_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("account_subscriptions.id", ondelete="CASCADE"), nullable=False
+    )
+    feature_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    value_json: Mapped[bool | int | None] = mapped_column(JSONB(none_as_null=False), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("user_profiles.id", ondelete="SET NULL"), nullable=True
+    )
+    created_by_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+
+    subscription: Mapped[AccountSubscription] = relationship(back_populates="overrides")
+
+
+class SubscriptionEvent(Base):
+    """Append-only audit ledger for subscription lifecycle, overrides, and quota denials."""
+
+    __tablename__ = "subscription_events"
+    __table_args__ = (
+        CheckConstraint(
+            "event_type IN ('trial_started', 'trial_extended', 'trial_expired', 'plan_changed', "
+            "'status_changed', 'override_set', 'override_removed', 'grandfathered', 'limit_denied')",
+            name="ck_sub_events_type",
+        ),
+        Index(
+            "uq_sub_events_sub_idem",
+            "subscription_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
+        Index("ix_sub_events_sub_created", "subscription_id", text("created_at DESC")),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    subscription_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("account_subscriptions.id", ondelete="CASCADE"), nullable=False
+    )
+    event_type: Mapped[str] = mapped_column(String(48), nullable=False)
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("user_profiles.id", ondelete="SET NULL"), nullable=True
+    )
+    actor_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    previous_state: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    new_state: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+    subscription: Mapped[AccountSubscription] = relationship(back_populates="events")
+
 
 class SubscriptionPlanChange(Base):
     __tablename__ = "subscription_plan_changes"
     __table_args__ = (
-        ForeignKeyConstraint(
-            ["restaurant_id", "subscription_id"],
-            ["restaurant_subscriptions.restaurant_id", "restaurant_subscriptions.id"],
-            name="fk_sub_plan_change_rest_sub",
-            ondelete="CASCADE",
-        ),
         Index("ix_sub_plan_change_rest_status", "restaurant_id", "status", "created_at"),
         UniqueConstraint(
             "restaurant_id", "client_request_id", name="uq_sub_plan_change_client_request"
@@ -1099,7 +1137,9 @@ class SubscriptionPlanChange(Base):
     restaurant_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False
     )
-    subscription_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    subscription_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("account_subscriptions.id", ondelete="CASCADE"), nullable=False
+    )
     from_plan: Mapped[str] = mapped_column(String(32), nullable=False)
     to_plan: Mapped[str] = mapped_column(String(32), nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="scheduled")
@@ -1151,12 +1191,6 @@ class SubscriptionAddOnCatalog(Base):
 class RestaurantSubscriptionAddOn(Base):
     __tablename__ = "restaurant_subscription_add_ons"
     __table_args__ = (
-        ForeignKeyConstraint(
-            ["restaurant_id", "subscription_id"],
-            ["restaurant_subscriptions.restaurant_id", "restaurant_subscriptions.id"],
-            name="fk_rest_sub_addon_rest_sub",
-            ondelete="CASCADE",
-        ),
         Index("ix_rest_sub_addon_rest_status", "restaurant_id", "status", "created_at"),
         UniqueConstraint(
             "restaurant_id", "client_request_id", name="uq_rest_sub_addon_client_request"
@@ -1172,7 +1206,9 @@ class RestaurantSubscriptionAddOn(Base):
     restaurant_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False
     )
-    subscription_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    subscription_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("account_subscriptions.id", ondelete="CASCADE"), nullable=False
+    )
     catalog_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("subscription_add_on_catalog.id", ondelete="RESTRICT"),
@@ -1210,12 +1246,6 @@ class SubscriptionInvoice(Base):
 
     __tablename__ = "subscription_invoices"
     __table_args__ = (
-        ForeignKeyConstraint(
-            ["restaurant_id", "subscription_id"],
-            ["restaurant_subscriptions.restaurant_id", "restaurant_subscriptions.id"],
-            name="fk_sub_invoice_rest_sub",
-            ondelete="CASCADE",
-        ),
         UniqueConstraint("restaurant_id", "id", name="uq_sub_invoice_rest_id"),
         UniqueConstraint("restaurant_id", "invoice_number", name="uq_sub_invoice_rest_number"),
         UniqueConstraint(
@@ -1237,7 +1267,9 @@ class SubscriptionInvoice(Base):
     restaurant_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False
     )
-    subscription_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    subscription_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("account_subscriptions.id", ondelete="CASCADE"), nullable=False
+    )
     invoice_number: Mapped[str] = mapped_column(String(40), nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="draft")
     currency: Mapped[str] = mapped_column(String(8), nullable=False, default="INR")

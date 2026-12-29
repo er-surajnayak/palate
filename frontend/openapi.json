@@ -18494,6 +18494,10 @@
             "type": "array",
             "title": "Plans"
           },
+          "trial_duration_days": {
+            "type": "integer",
+            "title": "Trial Duration Days"
+          },
           "usage": {
             "additionalProperties": true,
             "type": "object",
@@ -18527,6 +18531,7 @@
           "restaurant_id",
           "subscription",
           "plans",
+          "trial_duration_days",
           "usage",
           "add_ons",
           "pending_plan_change",

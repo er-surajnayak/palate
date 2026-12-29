@@ -21,7 +21,7 @@ limits/credits, R154 usage dashboard, R155 support/help center.
 ## Confirmed rules
 
 - Plans are Starter, Professional, and Enterprise only. There is no Free
-  plan. A 30-day Starter-level trial is a trial state, not a plan.
+  plan. A Starter-level trial is a trial state, not a plan. Slice A1 config currently sets 14 days; Slice D brief said 30 days, so duration remains a Suraj/Tara decision and UI/API read A1 config.
 - Pricing is TBD by Suraj. Never invent prices; proposal-sheet prices are not
   final.
 - Entitlements are config-driven. Do not hard-code plan limits through the
@@ -53,7 +53,7 @@ limits/credits, R154 usage dashboard, R155 support/help center.
   - Config-supplied plan entitlements and manually activated add-on quantities.
   - Pure plan-change preview for tables/outlets and gained/lost features.
   - Excess resource IDs are reported in caller order for owner resolution.
-- DB models + Alembic migration `0013_subscription` for entitlement configs,
+- DB models + Alembic migration `0014_slice_d_lifecycle` on A1 `0013_subscriptions_entitlements`, reusing A1 account subscriptions/config/resolver/overrides/events for
   restaurant subscriptions, plan changes, add-on catalog/activations,
   subscription invoices/line items/manual payments, RLS enablement, tenant
   FKs/constraints/indexes, and reversible `restaurant_tables.plan_hold_*`.
@@ -73,7 +73,7 @@ limits/credits, R154 usage dashboard, R155 support/help center.
 1. Aakarsh frontend verification and approval.
 2. Commit/push/PR only after that approval.
 3. Tara verification; Suraj gate for merge/deploy/hosted migration.
-4. Seed entitlement/add-on configuration with Suraj-approved caps/pricing
+4. Seed add-on catalog and confirm A1 entitlement/pricing config with Suraj-approved caps/pricing
    before production use; nullable pricing remains TBD until then.
 
 ## Decisions still needed

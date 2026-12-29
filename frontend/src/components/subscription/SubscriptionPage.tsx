@@ -322,10 +322,10 @@ function OverviewTab({
         <section aria-labelledby="trial-heading" className={cardClass}>
           <p className="text-xs font-bold uppercase tracking-[0.14em] text-paprika">No subscription yet</p>
           <h2 id="trial-heading" className="mt-1 font-display text-2xl font-medium text-espresso">
-            Start your 30-day Starter trial
+            Start your {data.trial_duration_days}-day Starter trial
           </h2>
           <p className="mt-2 max-w-xl text-sm text-text-muted">
-            The trial gives Starter-level access for 30 days. It is a trial state, not a free plan.
+            The trial gives Starter-level access for {data.trial_duration_days} days. It is a trial state, not a free plan.
             Plan pricing is to be confirmed — starting the trial does not charge you.
           </p>
           <button
@@ -337,7 +337,7 @@ function OverviewTab({
             }
           >
             <Sparkles className="h-4 w-4" aria-hidden />
-            {busy === 'trial' ? 'Starting trial…' : 'Start 30-day Starter trial'}
+            {busy === 'trial' ? 'Starting trial…' : `Start ${data.trial_duration_days}-day Starter trial`}
           </button>
         </section>
       ) : (

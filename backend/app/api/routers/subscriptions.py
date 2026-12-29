@@ -22,7 +22,7 @@ from backend.app.auth.dependencies import (
     get_db_session,
     require_restaurant_role,
 )
-from backend.app.services.subscriptions import (
+from backend.app.services.subscriptions.lifecycle import (
     SubscriptionConflictError,
     SubscriptionNotFoundError,
     SubscriptionValidationError,
@@ -119,6 +119,7 @@ class SubscriptionOverviewResponse(BaseModel):
     restaurant_id: str
     subscription: dict | None
     plans: list[dict]
+    trial_duration_days: int
     usage: dict
     add_ons: dict
     pending_plan_change: dict | None
