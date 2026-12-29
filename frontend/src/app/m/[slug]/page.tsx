@@ -1,12 +1,13 @@
 'use client';
 
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   Mic,
+  ReceiptText,
   RefreshCw,
   Search,
   ShoppingBag,
@@ -19,10 +20,11 @@ import {
 import {
   ApiError,
   apiFetch,
-  apiFetchBlob,
+  streamPublicOrderEvents,
   type OwnerOrderResponse,
   type PublicOrderCreatePayload,
   type PublicTableResolutionResponse,
+  type ReceiptDocumentResponse,
 } from '@/lib/api-client';
 import {
   calculateUnitPriceMinor,
@@ -43,6 +45,10 @@ const DishDetailSheet = dynamic(
 );
 const ShortlistSheet = dynamic(
   () => import('@/components/customer/ShortlistSheet').then((m) => m.ShortlistSheet),
+  { ssr: false }
+);
+const GuestReceiptModal = dynamic(
+  () => import('@/components/customer/GuestReceiptModal').then((m) => m.GuestReceiptModal),
   { ssr: false }
 );
 const AskPalateView = dynamic(
@@ -258,6 +264,23 @@ function PublicMenuContent({
   const [rawShortlist, setRawShortlist] = useState<ShortlistEntry[] | null>(null);
 
   const orderTokenKey = `palate:order-session:${slug}`;
+  const orderMetaKey = `palate:order-meta:${slug}`;
+  const orderReceiptKey = `palate:order-receipt:${slug}`;
+
+  interface StoredOrderMeta {
+    orderId: string;
+    orderNumber: string;
+    tableNumber: string;
+  }
+
+  interface StoredReceiptAuth {
+    orderId: string;
+    orderNumber: string;
+    billNumber: string;
+    token: string;
+    orderClosed: boolean;
+  }
+
   const [orderSessionToken, setOrderSessionToken] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     try {
@@ -267,19 +290,176 @@ function PublicMenuContent({
     }
   });
 
-  const saveOrderSessionToken = (token: string | null) => {
-    setOrderSessionToken(token);
-    if (typeof window === 'undefined') return;
+  const [activeOrderMeta, setActiveOrderMeta] = useState<StoredOrderMeta | null>(() => {
+    if (typeof window === 'undefined') return null;
     try {
-      if (token) {
-        sessionStorage.setItem(orderTokenKey, token);
-      } else {
-        sessionStorage.removeItem(orderTokenKey);
-      }
+      const raw = sessionStorage.getItem(orderMetaKey);
+      return raw ? (JSON.parse(raw) as StoredOrderMeta) : null;
     } catch {
-      // ignore storage quota errors
+      return null;
     }
-  };
+  });
+
+  const [receiptAuth, setReceiptAuth] = useState<StoredReceiptAuth | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = sessionStorage.getItem(orderReceiptKey);
+      return raw ? (JSON.parse(raw) as StoredReceiptAuth) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const [guestReceipt, setGuestReceipt] = useState<ReceiptDocumentResponse | null>(null);
+  const [receiptModalOpen, setReceiptModalOpen] = useState(false);
+
+  const autoOpenedBillIdRef = useRef<string | null>(null);
+  const autoOpenedClosedOrderIdRef = useRef<string | null>(null);
+  const activeOrderMetaRef = useRef<StoredOrderMeta | null>(activeOrderMeta);
+  const inFlightReceiptRef = useRef<Map<string, Promise<ReceiptDocumentResponse | null>>>(new Map());
+
+  useEffect(() => {
+    activeOrderMetaRef.current = activeOrderMeta;
+  }, [activeOrderMeta]);
+
+  const saveOrderSessionToken = useCallback(
+    (token: string | null) => {
+      setOrderSessionToken(token);
+      if (typeof window === 'undefined') return;
+      try {
+        if (token) {
+          sessionStorage.setItem(orderTokenKey, token);
+        } else {
+          sessionStorage.removeItem(orderTokenKey);
+        }
+      } catch {
+        // ignore storage quota errors
+      }
+    },
+    [orderTokenKey]
+  );
+
+  const saveActiveOrderMeta = useCallback(
+    (meta: StoredOrderMeta | null) => {
+      activeOrderMetaRef.current = meta;
+      setActiveOrderMeta(meta);
+      if (typeof window === 'undefined') return;
+      try {
+        if (meta) {
+          sessionStorage.setItem(orderMetaKey, JSON.stringify(meta));
+        } else {
+          sessionStorage.removeItem(orderMetaKey);
+        }
+      } catch {
+        // ignore storage quota errors
+      }
+    },
+    [orderMetaKey]
+  );
+
+  const saveReceiptAuth = useCallback(
+    (auth: StoredReceiptAuth | null) => {
+      setReceiptAuth(auth);
+      if (typeof window === 'undefined') return;
+      try {
+        if (auth) {
+          sessionStorage.setItem(orderReceiptKey, JSON.stringify(auth));
+        } else {
+          sessionStorage.removeItem(orderReceiptKey);
+        }
+      } catch {
+        // ignore storage quota errors
+      }
+    },
+    [orderReceiptKey]
+  );
+
+  const clearActiveSession = useCallback(
+    (tokenUsed: string | null) => {
+      if (tokenUsed) {
+        queryClient.setQueryData(['public-active-order', slug, tokenUsed], null);
+      }
+      saveOrderSessionToken(null);
+      saveActiveOrderMeta(null);
+    },
+    [queryClient, saveActiveOrderMeta, saveOrderSessionToken, slug]
+  );
+
+  const fetchAndPresentGuestReceipt = useCallback(
+    async ({
+      orderId,
+      token,
+      orderClosed,
+      trigger,
+    }: {
+      orderId: string;
+      token: string;
+      orderClosed: boolean;
+      trigger: 'order_closed' | 'bill_generated' | 'manual';
+    }): Promise<ReceiptDocumentResponse | null> => {
+      if (!slug || !orderId || !token) return null;
+
+      const dedupeKey = `${orderId}:${orderClosed ? 'c' : 'o'}`;
+      const existingPromise = inFlightReceiptRef.current.get(dedupeKey);
+      let docPromise = existingPromise;
+      if (!docPromise) {
+        docPromise = apiFetch<ReceiptDocumentResponse>(
+          `/api/v1/public/restaurants/${encodeURIComponent(slug)}/orders/${encodeURIComponent(orderId)}/receipt`,
+          {
+            skipAuth: true,
+            headers: { 'X-Palate-Order-Session': token },
+          }
+        )
+          .catch((err) => {
+            if (err instanceof ApiError && (err.status === 401 || err.status === 403 || err.status === 404)) {
+              if (orderClosed && (err.status === 401 || err.status === 403)) {
+                clearActiveSession(token);
+              }
+              return null;
+            }
+            return null;
+          })
+          .finally(() => {
+            inFlightReceiptRef.current.delete(dedupeKey);
+          });
+        inFlightReceiptRef.current.set(dedupeKey, docPromise);
+      }
+
+      const doc = await docPromise;
+      if (!doc) return null;
+
+      setGuestReceipt(doc);
+      saveReceiptAuth({
+        orderId,
+        orderNumber: doc.order_number,
+        billNumber: doc.bill_number,
+        token,
+        orderClosed,
+      });
+
+      if (orderClosed) {
+        clearActiveSession(token);
+        setShortlistOpen(false);
+        autoOpenedBillIdRef.current = doc.bill_id;
+        if (autoOpenedClosedOrderIdRef.current !== orderId || trigger === 'manual') {
+          autoOpenedClosedOrderIdRef.current = orderId;
+          setReceiptModalOpen(true);
+        }
+      } else if (trigger === 'bill_generated') {
+        if (autoOpenedBillIdRef.current !== doc.bill_id) {
+          autoOpenedBillIdRef.current = doc.bill_id;
+          setShortlistOpen(false);
+          setReceiptModalOpen(true);
+        }
+      } else if (trigger === 'manual') {
+        setShortlistOpen(false);
+        setReceiptModalOpen(true);
+      }
+
+      return doc;
+    },
+    [clearActiveSession, saveReceiptAuth, slug]
+  );
 
   const verifiedTableCode =
     tableCode && resolvedTable?.status === 'active' ? tableCode : undefined;
@@ -299,7 +479,7 @@ function PublicMenuContent({
       }
       const qs = params.toString();
       try {
-        return await apiFetch<OwnerOrderResponse | null>(
+        const ord = await apiFetch<OwnerOrderResponse | null>(
           `/api/v1/public/restaurants/${slug}/orders/active${qs ? `?${qs}` : ''}`,
           {
             skipAuth: true,
@@ -307,9 +487,27 @@ function PublicMenuContent({
             headers: { 'X-Palate-Order-Session': orderSessionToken },
           }
         );
+        if (ord?.is_active) {
+          saveActiveOrderMeta({
+            orderId: ord.id,
+            orderNumber: ord.order_number,
+            tableNumber: ord.table_number,
+          });
+        }
+        return ord;
       } catch (err) {
         if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-          saveOrderSessionToken(null);
+          const lastOrderId = activeOrderMetaRef.current?.orderId;
+          if (err.status === 401 && lastOrderId) {
+            const doc = await fetchAndPresentGuestReceipt({
+              orderId: lastOrderId,
+              token: orderSessionToken,
+              orderClosed: true,
+              trigger: 'order_closed',
+            });
+            if (doc) return null;
+          }
+          clearActiveSession(orderSessionToken);
           return null;
         }
         throw err;
@@ -317,7 +515,135 @@ function PublicMenuContent({
     },
   });
 
-  const activeOrder = activeOrderQuery.data?.is_active ? activeOrderQuery.data : null;
+  const activeOrder =
+    activeOrderQuery.data?.is_active &&
+    activeOrderQuery.data.status !== 'closed' &&
+    !activeOrderQuery.data.closed_at
+      ? activeOrderQuery.data
+      : null;
+
+  // Fallback polling auto-open when a finalized bill appears on the active order
+  useEffect(() => {
+    if (!activeOrder || !orderSessionToken) return;
+    if (
+      activeOrder.bill_id &&
+      activeOrder.bill_status !== 'draft' &&
+      activeOrder.bill_status !== 'void' &&
+      autoOpenedBillIdRef.current !== activeOrder.bill_id
+    ) {
+      void fetchAndPresentGuestReceipt({
+        orderId: activeOrder.id,
+        token: orderSessionToken,
+        orderClosed: false,
+        trigger: 'bill_generated',
+      });
+    }
+  }, [activeOrder, fetchAndPresentGuestReceipt, orderSessionToken]);
+
+  // Real-time guest SSE stream (session-authenticated, scoped to the single orderId)
+  const streamOrderId = activeOrder?.id ?? activeOrderMeta?.orderId ?? null;
+  useEffect(() => {
+    if (!slug || !orderSessionToken || !streamOrderId) return;
+
+    let cancelled = false;
+    let closedByServer = false;
+    let authStopped = false;
+    let reconnectTimer: number | null = null;
+    let attempt = 0;
+    const controller = new AbortController();
+
+    const connect = async () => {
+      if (cancelled || closedByServer || authStopped) return;
+      try {
+        await streamPublicOrderEvents(
+          slug,
+          streamOrderId,
+          orderSessionToken,
+          (eventName, payload) => {
+            if (cancelled || !payload || typeof payload !== 'object') return;
+            if (eventName !== 'snapshot' && eventName !== 'order_updated') return;
+            const ord = (payload as { order?: OwnerOrderResponse }).order;
+            if (!ord || ord.id !== streamOrderId) return;
+            attempt = 0;
+
+            if (ord.status === 'rejected') {
+              closedByServer = true;
+              clearActiveSession(orderSessionToken);
+              controller.abort();
+              return;
+            }
+            if (ord.status === 'closed' || Boolean(ord.closed_at) || !ord.is_active) {
+              closedByServer = true;
+              void fetchAndPresentGuestReceipt({
+                orderId: ord.id,
+                token: orderSessionToken,
+                orderClosed: true,
+                trigger: 'order_closed',
+              });
+              controller.abort();
+              return;
+            }
+
+            queryClient.setQueryData(['public-active-order', slug, orderSessionToken], ord);
+            saveActiveOrderMeta({
+              orderId: ord.id,
+              orderNumber: ord.order_number,
+              tableNumber: ord.table_number,
+            });
+            if (ord.bill_id && ord.bill_status !== 'draft' && ord.bill_status !== 'void') {
+              void fetchAndPresentGuestReceipt({
+                orderId: ord.id,
+                token: orderSessionToken,
+                orderClosed: false,
+                trigger: 'bill_generated',
+              });
+            }
+          },
+          controller.signal
+        );
+      } catch (err) {
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          authStopped = true;
+          const doc = await fetchAndPresentGuestReceipt({
+            orderId: streamOrderId,
+            token: orderSessionToken,
+            orderClosed: true,
+            trigger: 'order_closed',
+          });
+          if (!doc) {
+            clearActiveSession(orderSessionToken);
+          }
+          return;
+        }
+      } finally {
+        if (!cancelled && !closedByServer && !authStopped) {
+          attempt += 1;
+          const delayMs = Math.min(10_000, 2_000 * 2 ** Math.min(attempt - 1, 2));
+          reconnectTimer = window.setTimeout(() => {
+            void connect();
+          }, delayMs);
+        }
+      }
+    };
+
+    void connect();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+      }
+    };
+  }, [
+    clearActiveSession,
+    fetchAndPresentGuestReceipt,
+    orderSessionToken,
+    queryClient,
+    saveActiveOrderMeta,
+    slug,
+    streamOrderId,
+  ]);
 
   // Register Serwist service worker in production
   useEffect(() => {
@@ -698,6 +1024,29 @@ function PublicMenuContent({
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
+              {receiptAuth && !receiptModalOpen && (
+                <button
+                  type="button"
+                  data-testid="guest-reopen-receipt-btn"
+                  onClick={() => {
+                    if (guestReceipt && guestReceipt.bill_number === receiptAuth.billNumber) {
+                      setReceiptModalOpen(true);
+                    } else {
+                      void fetchAndPresentGuestReceipt({
+                        orderId: receiptAuth.orderId,
+                        token: receiptAuth.token,
+                        orderClosed: receiptAuth.orderClosed,
+                        trigger: 'manual',
+                      });
+                    }
+                  }}
+                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#A83F28]/35 bg-[#FFFFFF] px-3 py-1.5 text-xs font-semibold text-[#A83F28] transition hover:bg-[#A83F28]/10"
+                >
+                  <ReceiptText className="h-3.5 w-3.5" aria-hidden />
+                  <span className="sm:hidden">Receipt</span>
+                  <span className="hidden sm:inline">View Receipt</span>
+                </button>
+              )}
               {(shortlistCount > 0 || activeOrder) && (
                 <button
                   type="button"
@@ -710,7 +1059,13 @@ function PublicMenuContent({
                     : `Active · ${activeOrder!.order_number}`}
                 </button>
               )}
-              <span className="shrink-0 rounded-full bg-[var(--palate-surface-muted)] px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-[var(--palate-ink)]">palate.</span>
+              <span
+                className={`shrink-0 rounded-full bg-[var(--palate-surface-muted)] px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-[var(--palate-ink)] ${
+                  receiptAuth && !receiptModalOpen ? 'hidden sm:inline-block' : ''
+                }`}
+              >
+                palate.
+              </span>
             </div>
           </div>
 
@@ -1036,20 +1391,14 @@ function PublicMenuContent({
         tableNumber={effectiveTableLabel}
         tableLocked={Boolean(verifiedTableCode)}
         activeOrder={activeOrder}
-        onDownloadReceipt={async (orderForReceipt) => {
+        onViewReceipt={(orderForReceipt) => {
           if (!orderSessionToken) return;
-          const blob = await apiFetchBlob(
-            `/api/v1/public/restaurants/${slug}/orders/${orderForReceipt.id}/receipt.pdf?paper=80mm`,
-            { skipAuth: true, headers: { 'X-Palate-Order-Session': orderSessionToken } }
-          );
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `receipt-${orderForReceipt.bill_number || orderForReceipt.order_number}.pdf`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+          void fetchAndPresentGuestReceipt({
+            orderId: orderForReceipt.id,
+            token: orderSessionToken,
+            orderClosed: false,
+            trigger: 'manual',
+          });
         }}
         onUpdateQuantity={handleUpdateQuantity}
         onRemove={(key) => saveShortlist(shortlist.filter((x) => x.key !== key))}
@@ -1097,9 +1446,21 @@ function PublicMenuContent({
             }
           );
           const nextToken = issuedToken ?? orderSessionToken;
+          if (receiptAuth && receiptAuth.orderId !== created.id) {
+            saveReceiptAuth(null);
+            setGuestReceipt(null);
+            setReceiptModalOpen(false);
+            autoOpenedBillIdRef.current = null;
+            autoOpenedClosedOrderIdRef.current = null;
+          }
           if (issuedToken) {
             saveOrderSessionToken(issuedToken);
           }
+          saveActiveOrderMeta({
+            orderId: created.id,
+            orderNumber: created.order_number,
+            tableNumber: created.table_number,
+          });
           if (nextToken) {
             queryClient.setQueryData(['public-active-order', slug, nextToken], created);
           }
@@ -1116,7 +1477,7 @@ function PublicMenuContent({
             throw new Error('Missing order session token.');
           }
           try {
-            await apiFetch<OwnerOrderResponse>(
+            const closed = await apiFetch<OwnerOrderResponse>(
               `/api/v1/public/restaurants/${slug}/orders/${orderToClose.id}/close`,
               {
                 method: 'POST',
@@ -1128,16 +1489,44 @@ function PublicMenuContent({
                 }),
               }
             );
-            queryClient.setQueryData(['public-active-order', slug, orderSessionToken], null);
-            saveOrderSessionToken(null);
+            const doc = await fetchAndPresentGuestReceipt({
+              orderId: closed.id,
+              token: orderSessionToken,
+              orderClosed: true,
+              trigger: 'order_closed',
+            });
+            if (!doc) {
+              clearActiveSession(orderSessionToken);
+            }
           } catch (err) {
-            if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-              queryClient.setQueryData(['public-active-order', slug, orderSessionToken], null);
-              saveOrderSessionToken(null);
+            if (err instanceof ApiError && err.status === 401) {
+              const doc = await fetchAndPresentGuestReceipt({
+                orderId: orderToClose.id,
+                token: orderSessionToken,
+                orderClosed: true,
+                trigger: 'order_closed',
+              });
+              if (doc) return;
+              clearActiveSession(orderSessionToken);
+            } else if (err instanceof ApiError && err.status === 403) {
+              clearActiveSession(orderSessionToken);
             }
             throw err;
           }
         }}
+      />
+
+      <GuestReceiptModal
+        open={receiptModalOpen}
+        receipt={guestReceipt}
+        orderClosed={Boolean(receiptAuth?.orderClosed)}
+        pdfEndpoint={
+          receiptAuth
+            ? `/api/v1/public/restaurants/${encodeURIComponent(slug)}/orders/${encodeURIComponent(receiptAuth.orderId)}/receipt.pdf`
+            : null
+        }
+        orderSessionToken={receiptAuth?.token ?? null}
+        onClose={() => setReceiptModalOpen(false)}
       />
     </div>
   );

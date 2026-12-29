@@ -854,6 +854,63 @@ def finalize_draft_bill(
     return bill
 
 
+def ensure_finalized_bill_for_order(
+    session: Session,
+    *,
+    restaurant_id: uuid.UUID,
+    order_id: uuid.UUID,
+    actor_email: str,
+) -> Bill | None:
+    """Ensure a finalized Bill exists for an order being closed.
+
+    - Returns None for missing, rejected, or itemless orders.
+    - If a draft Bill exists, finalizes it (locking snapshot, taxes, and totals).
+    - If a finalized/partially_paid/paid/refunded Bill already exists, returns it untouched
+      (preserving existing discounts, splits, payments, and frozen receipt snapshot).
+    - Otherwise generates a new finalized Bill using RestaurantBillingConfig.
+    """
+    _acquire_billing_lock(session, restaurant_id)
+
+    order = session.scalar(
+        select(Order)
+        .options(selectinload(Order.items))
+        .where(Order.id == order_id, Order.restaurant_id == restaurant_id)
+    )
+    if order is None or order.status == "rejected":
+        return None
+    live_items = [it for it in order.items if it.status != "rejected"]
+    if not live_items:
+        return None
+
+    existing = session.scalar(
+        select(Bill)
+        .options(selectinload(Bill.payments), selectinload(Bill.refunds))
+        .where(
+            Bill.restaurant_id == restaurant_id,
+            Bill.order_id == order_id,
+            Bill.status != BillStatus.VOID.value,
+        )
+    )
+    if existing is not None:
+        if existing.status == BillStatus.DRAFT.value:
+            return finalize_draft_bill(
+                session,
+                restaurant_id=restaurant_id,
+                bill_id=existing.id,
+                actor_email=actor_email,
+            )
+        return existing
+
+    bill, _ = generate_bill_for_order(
+        session,
+        restaurant_id=restaurant_id,
+        order_id=order_id,
+        actor_email=actor_email,
+        as_draft=False,
+    )
+    return bill
+
+
 def compute_bill_split(
     *,
     bill: Bill,
