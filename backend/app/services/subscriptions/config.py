@@ -204,6 +204,78 @@ class PlanDefinition(BaseModel):
     entitlements: EntitlementValues
 
 
+class CreditConversionRates(BaseModel):
+    """Configurable unit-to-credit conversion rates (strictly null/TBD by default)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    credits_per_1k_input_tokens: float | None = None
+    credits_per_1k_output_tokens: float | None = None
+    credits_per_embedding_item: float | None = None
+    credits_per_stt_second: float | None = None
+    credits_per_extraction_page: float | None = None
+
+    @field_validator(
+        "credits_per_1k_input_tokens",
+        "credits_per_1k_output_tokens",
+        "credits_per_embedding_item",
+        "credits_per_stt_second",
+        "credits_per_extraction_page",
+        mode="before",
+    )
+    @classmethod
+    def _validate_rate(cls, v: Any) -> float | None:
+        if v is None:
+            return None
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            raise ValueError("Credit conversion rate must be a non-negative number or null.")
+        if v < 0:
+            raise ValueError("Credit conversion rate must be >= 0 or null.")
+        return float(v)
+
+
+class CreditMeteringConfig(BaseModel):
+    """Config-driven AI credit metering and enforcement policy (conversion TBD by default)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    conversion_status: Literal["tbd", "configured"] = "tbd"
+    conversion_configured: bool = False
+    charge_on_failure: bool = False
+    soft_warn_threshold_ratio: float = 0.8
+    hard_stop_when_credits_configured: bool = True
+    rates: CreditConversionRates = Field(default_factory=CreditConversionRates)
+
+    @field_validator("conversion_configured", "charge_on_failure", "hard_stop_when_credits_configured", mode="before")
+    @classmethod
+    def _strict_bool(cls, v: Any) -> bool:
+        if not isinstance(v, bool):
+            raise ValueError("Credit metering boolean flags must be true or false.")
+        return v
+
+    @field_validator("soft_warn_threshold_ratio", mode="before")
+    @classmethod
+    def _validate_ratio(cls, v: Any) -> float:
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            raise ValueError("soft_warn_threshold_ratio must be a number in (0, 1].")
+        val = float(v)
+        if val <= 0.0 or val > 1.0:
+            raise ValueError("soft_warn_threshold_ratio must be > 0.0 and <= 1.0.")
+        return val
+
+    @model_validator(mode="after")
+    def _validate_tbd_consistency(self) -> "CreditMeteringConfig":
+        if self.conversion_status == "tbd":
+            if self.conversion_configured:
+                raise ValueError("conversion_configured must be false when conversion_status is 'tbd'.")
+            rate_values = self.rates.model_dump().values()
+            if any(rate is not None for rate in rate_values):
+                raise ValueError("All conversion rates must be null when conversion_status is 'tbd'.")
+        elif not self.conversion_configured:
+            raise ValueError("conversion_configured must be true when conversion_status is 'configured'.")
+        return self
+
+
 class EntitlementConfig(BaseModel):
     """Top-level validated subscription entitlement configuration."""
 
@@ -212,6 +284,7 @@ class EntitlementConfig(BaseModel):
     schema_version: str = Field(min_length=1, max_length=32)
     pricing_status: Literal["tbd"]
     credits_status: Literal["tbd"]
+    credit_metering: CreditMeteringConfig = Field(default_factory=CreditMeteringConfig)
     trial_defaults: TrialDefaults
     plans: dict[PlanCode, PlanDefinition]
 
