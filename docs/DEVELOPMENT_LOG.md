@@ -1289,3 +1289,27 @@ No commit, push or cloud deployment was made.
   tablist Y at 390, plus no Create-account shift on terms check.
 - Verified: tsc, lint, build pass; login-layout + import-ux-terms specs
   4 passed. Screenshots in workspace palate-design/login-layout-screenshots.
+
+## 2026-12-29 — Reset-password landing page
+
+- New `/reset-password` (Modern Gastronomy, login shell, zero Carbon,
+  registered in navigation-boundary): parses Supabase email-link hash
+  (`type=recovery` → setSession → new+confirm password, min 8 matching
+  signup → `auth.updateUser` → sign out → `/login?tab=signin`),
+  `type=signup` → email-confirmed state, `?code=` PKCE exchange, and
+  expired/invalid link state linking to `/login?tab=recover`.
+  AuthProvider no longer consumes the hash on this route.
+- Backend: optional `redirect_to` on signup/recover requests, forwarded
+  to GoTrue only when origin is in `PALATE_CORS_ORIGINS` and path is
+  `/reset-password` or `/login` (otherwise omitted, Supabase Site URL
+  fallback — no open redirect). Frontend sends
+  `{origin}/reset-password` for recovery, `{origin}/login` for signup.
+  OpenAPI + api-types regenerated (117 paths).
+- Supabase dashboard config still needed: Authentication → URL
+  Configuration allowlist `https://palate-staging.nayaklabs-ai.workers.dev/reset-password`
+  and `.../login` (+ localhost equivalents for local dev); ensure
+  `PALATE_CORS_ORIGINS` on Render includes the staging origin.
+- Tests: backend `tests/test_auth_recover_redirect.py` 4 passed;
+  Playwright `frontend/tests/reset-password.spec.ts` 3 passed (mocked
+  GoTrue, real shapes); tsc/lint/build pass. Screenshots in workspace
+  palate-design/reset-password-screenshots.
