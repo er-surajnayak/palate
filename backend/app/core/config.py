@@ -60,7 +60,7 @@ class Settings(BaseSettings):
     palate_max_retries: int = Field(default=3, alias="PALATE_MAX_RETRIES")
 
     # Subscription entitlements (Slice A1 — pricing/credits TBD, no free plan)
-    palate_subscription_trial_days: int = Field(default=14, alias="PALATE_SUBSCRIPTION_TRIAL_DAYS")
+    palate_subscription_trial_days: int = Field(default=30, alias="PALATE_SUBSCRIPTION_TRIAL_DAYS")
     palate_subscription_default_trial_plan: str = Field(
         default="starter", alias="PALATE_SUBSCRIPTION_DEFAULT_TRIAL_PLAN"
     )

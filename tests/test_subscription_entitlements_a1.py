@@ -96,7 +96,7 @@ def test_default_config_frozen_contract_and_no_free_plan() -> None:
     }
     assert "free" not in {p.value for p in cfg.plans.keys()}
     assert cfg.trial_defaults.enabled is True
-    assert cfg.trial_defaults.duration_days == 14
+    assert cfg.trial_defaults.duration_days == 30
     assert cfg.trial_defaults.default_plan_code == PlanCode.STARTER
 
     assert cfg.plans[PlanCode.STARTER].entitlements.max_restaurants == 1

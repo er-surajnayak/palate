@@ -514,7 +514,15 @@ function LoginPageInner() {
                     className="mt-1 h-4 w-4 shrink-0 accent-paprika"
                   />
                   <span>
-                    I agree to the Terms and{' '}
+                    I agree to the{' '}
+                    <Link
+                      href="/terms"
+                      target="_blank"
+                      className="font-semibold text-paprika hover:text-paprika-dark"
+                    >
+                      Terms
+                    </Link>{' '}
+                    and{' '}
                     <Link
                       href="/privacy"
                       target="_blank"
@@ -588,6 +596,12 @@ function LoginPageInner() {
             </span>
             <Link href="/privacy" className="font-medium hover:text-paprika">
               Privacy Policy
+            </Link>
+            <span className="mx-2 text-border" aria-hidden>
+              ·
+            </span>
+            <Link href="/help" className="font-medium hover:text-paprika">
+              Help Center
             </Link>
           </p>
         </div>

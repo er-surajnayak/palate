@@ -2,9 +2,23 @@
   "schema_version": "1.0",
   "pricing_status": "tbd",
   "credits_status": "tbd",
+  "credit_metering": {
+    "conversion_status": "tbd",
+    "conversion_configured": false,
+    "charge_on_failure": false,
+    "soft_warn_threshold_ratio": 0.8,
+    "hard_stop_when_credits_configured": true,
+    "rates": {
+      "credits_per_1k_input_tokens": null,
+      "credits_per_1k_output_tokens": null,
+      "credits_per_embedding_item": null,
+      "credits_per_stt_second": null,
+      "credits_per_extraction_page": null
+    }
+  },
   "trial_defaults": {
     "enabled": true,
-    "duration_days": 14,
+    "duration_days": 30,
     "default_plan_code": "starter"
   },
   "plans": {

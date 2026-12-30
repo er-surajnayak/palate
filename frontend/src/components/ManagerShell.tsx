@@ -9,6 +9,7 @@ import {
   CreditCard,
   Crown,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Menu,
   QrCode,
@@ -54,6 +55,7 @@ const ACTIVE_NAV_ITEMS: NavItem[] = [
   { label: 'Billing', href: '/dashboard/billing', icon: CreditCard },
   { label: 'Subscription', href: '/dashboard/subscription', icon: Crown },
   { label: 'Settings', href: '/dashboard/settings', icon: Settings },
+  { label: 'Help', href: '/dashboard/help', icon: LifeBuoy },
 ];
 
 const SOON_NAV_ITEMS: Array<{

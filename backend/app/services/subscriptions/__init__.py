@@ -1,10 +1,12 @@
-"""Slice A1 SaaS subscription plans, entitlements config, pure resolver, and domain helpers."""
+"""Slice A1 SaaS subscription plans, entitlements config, pure resolver, and credit metering helpers."""
 
 from backend.app.services.subscriptions.config import (
     ALL_FEATURE_KEYS,
     BOOLEAN_FEATURE_KEYS,
     DEFAULT_ENTITLEMENTS_PATH,
     QUOTA_FEATURE_KEYS,
+    CreditConversionRates,
+    CreditMeteringConfig,
     EntitlementConfig,
     EntitlementConfigError,
     EntitlementErrorCode,
@@ -17,6 +19,15 @@ from backend.app.services.subscriptions.config import (
     load_entitlement_config,
     parse_plan_code,
     validate_override_value,
+)
+from backend.app.services.subscriptions.credits import (
+    CreditBudgetDecision,
+    CreditDecisionOutcome,
+    MeteredCreditsResult,
+    UsageUnits,
+    evaluate_credit_budget,
+    meter_usage,
+    usage_from_intelligence_telemetry,
 )
 from backend.app.services.subscriptions.resolver import (
     EntitlementDeniedError,
@@ -31,34 +42,51 @@ from backend.app.services.subscriptions.resolver import (
     resolve_entitlements,
     status_denial_code,
 )
-from backend.app.services.subscriptions.service import (
-    SubscriptionConflictError,
-    SubscriptionError,
-    SubscriptionForbiddenError,
-    SubscriptionMissingError,
-    backfill_subscriptions_for_existing_restaurants,
-    change_subscription_plan,
-    count_subscription_restaurants,
-    create_restaurant_under_subscription,
-    ensure_owner_subscription,
-    get_owner_subscription,
-    list_active_overrides,
-    lock_subscription_and_check_restaurant_capacity,
-    resolve_restaurant_entitlements,
-    set_entitlement_override,
-    unarchive_restaurant_under_subscription,
+
+_SERVICE_EXPORTS = frozenset(
+    {
+        "SubscriptionConflictError",
+        "SubscriptionError",
+        "SubscriptionForbiddenError",
+        "SubscriptionMissingError",
+        "backfill_subscriptions_for_existing_restaurants",
+        "change_subscription_plan",
+        "count_subscription_restaurants",
+        "create_restaurant_under_subscription",
+        "ensure_owner_subscription",
+        "get_owner_subscription",
+        "list_active_overrides",
+        "lock_subscription_and_check_restaurant_capacity",
+        "resolve_restaurant_entitlements",
+        "set_entitlement_override",
+        "unarchive_restaurant_under_subscription",
+    }
 )
+
+
+def __getattr__(name: str):
+    if name in _SERVICE_EXPORTS:
+        from backend.app.services.subscriptions import service as _service
+
+        return getattr(_service, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 __all__ = [
     "ALL_FEATURE_KEYS",
     "BOOLEAN_FEATURE_KEYS",
     "DEFAULT_ENTITLEMENTS_PATH",
     "QUOTA_FEATURE_KEYS",
+    "CreditBudgetDecision",
+    "CreditConversionRates",
+    "CreditDecisionOutcome",
+    "CreditMeteringConfig",
     "EntitlementConfig",
     "EntitlementConfigError",
     "EntitlementDeniedError",
     "EntitlementErrorCode",
     "EntitlementValues",
+    "MeteredCreditsResult",
     "PlanCode",
     "PlanDefinition",
     "PricingStatus",
@@ -71,6 +99,7 @@ __all__ = [
     "SubscriptionMissingError",
     "SubscriptionStatus",
     "TrialDefaults",
+    "UsageUnits",
     "assert_feature_entitled",
     "assert_quota_available",
     "backfill_subscriptions_for_existing_restaurants",
@@ -78,11 +107,13 @@ __all__ = [
     "count_subscription_restaurants",
     "create_restaurant_under_subscription",
     "ensure_owner_subscription",
+    "evaluate_credit_budget",
     "get_owner_subscription",
     "is_status_entitled_for_writes",
     "list_active_overrides",
     "load_entitlement_config",
     "lock_subscription_and_check_restaurant_capacity",
+    "meter_usage",
     "parse_plan_code",
     "project_restaurant_entitlements",
     "resolve_effective_status",
@@ -91,5 +122,6 @@ __all__ = [
     "set_entitlement_override",
     "status_denial_code",
     "unarchive_restaurant_under_subscription",
+    "usage_from_intelligence_telemetry",
     "validate_override_value",
 ]
