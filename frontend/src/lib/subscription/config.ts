@@ -27,7 +27,7 @@ export interface SubscriptionPlan {
   /** Display price. Pricing is TBD — never invent amounts. */
   priceLabel: string;
   recommended?: boolean;
-  /** Commission on orders, percent. Confirmed 1 / 0 / 0. */
+  /** Commission on orders, percent. Sheet values 1 / 0 / 0 — NOT yet confirmed by Suraj. */
   commissionPercent: number;
   entitlements: PlanEntitlements;
 }
@@ -46,7 +46,7 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
       analytics: 'Basic analytics',
       crm: 'Basic guest insights',
       kitchen: 'Basic KDS',
-      aiAgent: 'Not included',
+      aiAgent: 'Trial credits included',
       support: 'Standard support',
     },
   },
@@ -62,7 +62,7 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
       analytics: 'Advanced analytics',
       crm: 'CRM included',
       kitchen: 'Station routing',
-      aiAgent: 'Read + owner-approved edits',
+      aiAgent: 'Monthly credits · owner-approved edits',
       support: 'Priority support',
     },
   },
@@ -77,7 +77,7 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
       analytics: 'Enterprise analytics',
       crm: 'Enterprise CRM',
       kitchen: 'Multi-station / POS',
-      aiAgent: 'Full workflows',
+      aiAgent: 'Highest monthly credits · full workflows',
       support: 'Dedicated support',
     },
   },

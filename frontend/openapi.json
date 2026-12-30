@@ -8111,6 +8111,173 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/agent/credits": {
+      "get": {
+        "tags": [
+          "palate-agent"
+        ],
+        "summary": "Get Agent Credits",
+        "description": "Current monthly agent credit state for the FAB/panel meter.",
+        "operationId": "get_agent_credits_api_v1_restaurants__restaurant_id__agent_credits_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentCreditsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/agent/chat": {
+      "post": {
+        "tags": [
+          "palate-agent"
+        ],
+        "summary": "Agent Chat",
+        "description": "One grounded agent turn; credits charged only on a successful AI answer.",
+        "operationId": "agent_chat_api_v1_restaurants__restaurant_id__agent_chat_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentChatRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentChatResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/agent/actions/execute": {
+      "post": {
+        "tags": [
+          "palate-agent"
+        ],
+        "summary": "Agent Execute Action",
+        "description": "Execute one owner-confirmed safe action via the existing availability service.",
+        "operationId": "agent_execute_action_api_v1_restaurants__restaurant_id__agent_actions_execute_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentActionExecuteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentActionExecuteResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/public/restaurants/{slug}/conversations": {
       "post": {
         "tags": [
@@ -8994,6 +9161,422 @@
         ],
         "title": "AddOnOption",
         "description": "An optional or surchargeable modifier.\n\n`price_delta=None` indicates an unknown/unstated charge;\n`price_delta=Decimal(\"0\")` indicates an explicitly free add-on."
+      },
+      "AgentActionExecuteRequest": {
+        "properties": {
+          "action_type": {
+            "type": "string",
+            "enum": [
+              "mark_sold_out",
+              "mark_available"
+            ],
+            "title": "Action Type"
+          },
+          "menu_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Id"
+          },
+          "item_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Item Id"
+          },
+          "item_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Name"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "title": "Confirmed",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "action_type",
+          "menu_id",
+          "item_id"
+        ],
+        "title": "AgentActionExecuteRequest"
+      },
+      "AgentActionExecuteResponse": {
+        "properties": {
+          "executed": {
+            "type": "boolean",
+            "title": "Executed"
+          },
+          "action_type": {
+            "type": "string",
+            "title": "Action Type"
+          },
+          "item_id": {
+            "type": "string",
+            "title": "Item Id"
+          },
+          "item_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Name"
+          },
+          "availability": {
+            "type": "string",
+            "title": "Availability"
+          },
+          "credits_used": {
+            "type": "integer",
+            "title": "Credits Used"
+          },
+          "credits_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits Remaining"
+          },
+          "credits_allowance": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits Allowance"
+          },
+          "soft_warning": {
+            "type": "boolean",
+            "title": "Soft Warning"
+          }
+        },
+        "type": "object",
+        "required": [
+          "executed",
+          "action_type",
+          "item_id",
+          "item_name",
+          "availability",
+          "credits_used",
+          "credits_remaining",
+          "credits_allowance",
+          "soft_warning"
+        ],
+        "title": "AgentActionExecuteResponse"
+      },
+      "AgentChatRequest": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Message"
+          },
+          "input_mode": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "voice_chat",
+              "insight"
+            ],
+            "title": "Input Mode",
+            "default": "chat"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/AgentHistoryTurn"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "History"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "AgentChatRequest"
+      },
+      "AgentChatResponse": {
+        "properties": {
+          "answer": {
+            "type": "string",
+            "title": "Answer"
+          },
+          "suggested_actions": {
+            "items": {
+              "$ref": "#/components/schemas/AgentSuggestedAction"
+            },
+            "type": "array",
+            "title": "Suggested Actions"
+          },
+          "credits_used": {
+            "type": "integer",
+            "title": "Credits Used"
+          },
+          "credits_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits Remaining"
+          },
+          "credits_allowance": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits Allowance"
+          },
+          "soft_warning": {
+            "type": "boolean",
+            "title": "Soft Warning"
+          },
+          "plan_code": {
+            "type": "string",
+            "title": "Plan Code"
+          },
+          "model_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answer",
+          "suggested_actions",
+          "credits_used",
+          "credits_remaining",
+          "credits_allowance",
+          "soft_warning",
+          "plan_code"
+        ],
+        "title": "AgentChatResponse"
+      },
+      "AgentCreditWeightsResponse": {
+        "properties": {
+          "chat": {
+            "type": "integer",
+            "title": "Chat"
+          },
+          "voice_chat": {
+            "type": "integer",
+            "title": "Voice Chat"
+          },
+          "insight": {
+            "type": "integer",
+            "title": "Insight"
+          },
+          "action_execute": {
+            "type": "integer",
+            "title": "Action Execute"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chat",
+          "voice_chat",
+          "insight",
+          "action_execute"
+        ],
+        "title": "AgentCreditWeightsResponse"
+      },
+      "AgentCreditsResponse": {
+        "properties": {
+          "plan_code": {
+            "type": "string",
+            "title": "Plan Code"
+          },
+          "allowance": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowance"
+          },
+          "used": {
+            "type": "integer",
+            "title": "Used"
+          },
+          "remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining"
+          },
+          "soft_warning": {
+            "type": "boolean",
+            "title": "Soft Warning"
+          },
+          "exhausted": {
+            "type": "boolean",
+            "title": "Exhausted"
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Period Start"
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Period End"
+          },
+          "weights": {
+            "$ref": "#/components/schemas/AgentCreditWeightsResponse"
+          },
+          "credits_status": {
+            "type": "string",
+            "title": "Credits Status"
+          },
+          "metering": {
+            "type": "string",
+            "title": "Metering",
+            "default": "telemetry_stub_until_credits_ledger"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan_code",
+          "allowance",
+          "used",
+          "remaining",
+          "soft_warning",
+          "exhausted",
+          "period_start",
+          "period_end",
+          "weights",
+          "credits_status"
+        ],
+        "title": "AgentCreditsResponse"
+      },
+      "AgentHistoryTurn": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "text"
+        ],
+        "title": "AgentHistoryTurn"
+      },
+      "AgentSuggestedAction": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "mark_sold_out",
+              "mark_available",
+              "open_analytics",
+              "open_menu_studio",
+              "none"
+            ],
+            "title": "Type",
+            "default": "none"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Label",
+            "default": ""
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "menu_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Menu Id"
+          },
+          "item_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Name"
+          }
+        },
+        "type": "object",
+        "title": "AgentSuggestedAction",
+        "description": "Proposal only \u2014 execution requires explicit owner confirmation via the API."
       },
       "AiInsightsRequest": {
         "properties": {

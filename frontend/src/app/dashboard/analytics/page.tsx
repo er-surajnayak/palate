@@ -7,6 +7,7 @@ import {
   BarChart3,
   Building2,
   Eye,
+  Lock,
   QrCode,
   Sparkles,
   Table2,
@@ -21,6 +22,8 @@ import { ReportsBiTab } from '@/components/analytics/ReportsBiTab';
 import { RevenueTab } from '@/components/analytics/RevenueTab';
 import { TablesTab } from '@/components/analytics/TablesTab';
 import { useAuth } from '@/context/AuthContext';
+import { LockedFeature, ProBadge } from '@/components/subscription/LockedFeature';
+import { useRestaurantEntitlements } from '@/lib/subscription/use-entitlements';
 import { apiFetch, type RestaurantAnalyticsSummaryResponse } from '@/lib/api-client';
 
 const WINDOWS = [7, 30, 90] as const;
@@ -47,7 +50,17 @@ function AnalyticsContent() {
   const [rangeMode, setRangeMode] = useState<'preset' | 'custom'>('preset');
   const [customFrom, setCustomFrom] = useState<string>(() => isoDayOffset(-29));
   const [customTo, setCustomTo] = useState<string>(() => isoDayOffset(0));
-  const [tab, setTab] = useState<AnalyticsTab>('engagement');
+  const [tab, setTab] = useState<AnalyticsTab>(() => {
+    if (typeof window !== 'undefined') {
+      const requested = new URLSearchParams(window.location.search).get('tab');
+      if (requested === 'reports-bi') return 'reports-bi';
+    }
+    return 'engagement';
+  });
+  const { hasFeature, isError: entitlementsError } = useRestaurantEntitlements(
+    activeRestaurant?.id
+  );
+  const biLocked = hasFeature('bi_menu_engineering_forecasting') === false;
   const activeDateFrom = rangeMode === 'custom' ? customFrom : undefined;
   const activeDateTo = rangeMode === 'custom' ? customTo : undefined;
   const restaurantId = activeRestaurant?.id;
@@ -176,6 +189,7 @@ function AnalyticsContent() {
             >
               <Icon className={`h-3.5 w-3.5 ${ai && tab !== id ? 'text-[#B87710]' : ''}`} aria-hidden />
               {label}
+              {id === 'reports-bi' && biLocked && <ProBadge />}
             </button>
           ))}
         </div>
@@ -200,7 +214,39 @@ function AnalyticsContent() {
       ) : tab === 'ask-palate' && restaurantId ? (
         <AskPalateTab restaurantId={restaurantId} days={days} dateFrom={activeDateFrom} dateTo={activeDateTo} />
       ) : tab === 'reports-bi' && restaurantId ? (
-        <ReportsBiTab restaurantId={restaurantId} days={days} dateFrom={activeDateFrom} dateTo={activeDateTo} currency={activeRestaurant.currency || 'INR'} />
+        biLocked ? (
+          <LockedFeature
+            title="BI Forecasting is a premium feature"
+            description="Demand forecasting, menu engineering and margin analysis are visible on Starter and unlocked on Professional & Enterprise."
+            locked
+            testId="bi-locked-feature"
+          >
+            <div className="min-h-64 p-6 sm:p-8" aria-hidden>
+              <p className="text-xs font-bold tracking-[0.14em] text-text-muted uppercase">
+                BI Forecasting
+              </p>
+              <p className="mt-2 font-display text-3xl font-medium text-espresso">
+                Demand forecast
+              </p>
+              <p className="mt-2 max-w-md text-sm text-text-muted">
+                Weekend demand, suggested prep, margin and menu-engineering insight for
+                your restaurant.
+              </p>
+              <p className="mt-8 text-4xl tracking-widest text-paprika">▂▅▃▇▆█</p>
+            </div>
+          </LockedFeature>
+        ) : (
+          <>
+            {entitlementsError && (
+              <p role="note" className="mb-4 flex gap-2 rounded-2xl border border-border bg-surface px-4 py-3 text-xs font-semibold text-text-muted">
+                <Lock className="h-4 w-4 shrink-0" aria-hidden />
+                Couldn&apos;t verify your plan just now — showing Reports &amp; BI; access is
+                still enforced by the server.
+              </p>
+            )}
+            <ReportsBiTab restaurantId={restaurantId} days={days} dateFrom={activeDateFrom} dateTo={activeDateTo} currency={activeRestaurant.currency || 'INR'} />
+          </>
+        )
       ) : (
         <>
           <div className="flex gap-3 rounded-2xl border border-herb/25 bg-herb/5 px-4 py-3 text-sm text-espresso" role="note">
