@@ -1377,3 +1377,14 @@ No commit, push or cloud deployment was made.
 ## 2026-12-30 — Trial duration 14 → 30 days (fix/trial-30-days)
 
 - Suraj decision: 30-day Starter-level trial everywhere. Updated plan_entitlements.json duration_days, PALATE_SUBSCRIPTION_TRIAL_DAYS default (.env.example + config), ensure_owner_subscription default, 0013 backfill default (fresh installs), and A1 test assertion. Forecasting 14-day order-history requirement is unrelated and unchanged. Existing hosted trials already created keep their stored end dates unless extended separately.
+
+## 2026-12-30 — K12 new-order sound (feat/k12-new-order-sound)
+
+- **Scope:** Kitchen Display only (`/chef`); no backend/DB/API change, no manager-panel sound.
+- **Changed files:**
+  - `frontend/src/lib/order-sound.ts` (new): WebAudio two-tone chime (A5 → E6, sine + gain envelope, no audio asset), `playNewOrderSound()`, `unlockOrderSound()` (create/resume AudioContext on user gesture), mute preference in localStorage `palate.kitchen.sound` (`on`/`off`, default on).
+  - `frontend/src/app/chef/page.tsx`: chime on SSE `order_created` only (never `snapshot`/`order_updated`), deduped by order id seeded from REST/SSE snapshots (reconnect catch-up stays silent), header Volume2/VolumeX toggle with "Tap to enable sound" state until audio unlocks, confirmation chime on enable, first-gesture unlock anywhere on the KDS (toggle excluded so its click doesn't read as mute).
+  - `frontend/src/app/chef/kitchen.css`: sound-toggle styles mirroring sign-out button, paprika attention state while locked.
+  - `frontend/tests/chef-order-sound.spec.ts` (new): mocked AudioContext counting oscillator starts; asserts tap-to-enable, one chime per genuinely new order despite duplicate/known replays + snapshot + `order_updated`, mute persists across reload.
+- **Verification:** `tsc --noEmit` OK, `eslint` on changed files OK (0 errors/warnings), `npm run build` OK, Playwright `chef-order-sound` 1/1 passed against local built server. Zero Carbon imports in changed files.
+- **Limitations:** Browsers block audio until first user gesture, so a freshly loaded KDS shows "Tap to enable sound" and cannot chime before any tap/click/keypress. Real-device speaker audibility not tested.
