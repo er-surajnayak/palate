@@ -6956,7 +6956,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/RevenueAnalyticsResponse"
+                }
               }
             }
           },
@@ -7069,7 +7071,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/DishAnalyticsResponse"
+                }
               }
             }
           },
@@ -7159,7 +7163,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/TableAnalyticsResponse"
+                }
               }
             }
           },
@@ -7239,7 +7245,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioAnalyticsResponse"
+                }
               }
             }
           },
@@ -7329,7 +7337,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AskPalateAnalyticsResponse"
+                }
               }
             }
           },
@@ -7375,7 +7385,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/DishCostsListResponse"
+                }
               }
             }
           },
@@ -7440,7 +7452,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/DishCostItemResponse"
+                }
               }
             }
           },
@@ -7493,7 +7507,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/DishCostDeleteResponse"
+                }
               }
             }
           },
@@ -7583,7 +7599,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/MenuEngineeringResponse"
+                }
               }
             }
           },
@@ -7641,7 +7659,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ForecastAnalyticsResponse"
+                }
               }
             }
           },
@@ -7697,7 +7717,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AiInsightsResponse"
+                }
               }
             }
           },
@@ -7864,7 +7886,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledReportsListResponse"
+                }
               }
             }
           },
@@ -7918,7 +7942,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledReportConfigResponse"
+                }
               }
             }
           },
@@ -7984,7 +8010,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledReportConfigResponse"
+                }
               }
             }
           },
@@ -8038,7 +8066,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledReportDeleteResponse"
+                }
               }
             }
           },
@@ -8094,7 +8124,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledReportRunResponse"
+                }
               }
             }
           },
@@ -9030,6 +9062,12 @@
         "type": "object",
         "title": "AiInsightsRequest"
       },
+      "AiInsightsResponse": {
+        "properties": {},
+        "additionalProperties": true,
+        "type": "object",
+        "title": "AiInsightsResponse"
+      },
       "AllergenInfo": {
         "properties": {
           "status": {
@@ -9178,6 +9216,12 @@
           "item_id"
         ],
         "title": "ArchiveItemOp"
+      },
+      "AskPalateAnalyticsResponse": {
+        "properties": {},
+        "additionalProperties": true,
+        "type": "object",
+        "title": "AskPalateAnalyticsResponse"
       },
       "AuditLogResponse": {
         "properties": {
@@ -11600,6 +11644,12 @@
         "title": "DiningPreferences",
         "description": "Persistent structured dining constraints retained across conversation turns."
       },
+      "DishAnalyticsResponse": {
+        "properties": {},
+        "additionalProperties": true,
+        "type": "object",
+        "title": "DishAnalyticsResponse"
+      },
       "DishComparisonCard": {
         "properties": {
           "title": {
@@ -11619,6 +11669,30 @@
           "title"
         ],
         "title": "DishComparisonCard"
+      },
+      "DishCostDeleteResponse": {
+        "properties": {
+          "deleted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "DishCostDeleteResponse"
+      },
+      "DishCostItemResponse": {
+        "properties": {},
+        "additionalProperties": true,
+        "type": "object",
+        "title": "DishCostItemResponse"
       },
       "DishCostUpsertRequest": {
         "properties": {
@@ -11652,6 +11726,12 @@
           "ingredient_cost_minor"
         ],
         "title": "DishCostUpsertRequest"
+      },
+      "DishCostsListResponse": {
+        "properties": {},
+        "additionalProperties": true,
+        "type": "object",
+        "title": "DishCostsListResponse"
       },
       "DuplicateCandidate": {
         "properties": {
@@ -11896,6 +11976,12 @@
         "type": "object",
         "title": "FieldProvenance",
         "description": "Field-level provenance and verification state."
+      },
+      "ForecastAnalyticsResponse": {
+        "properties": {},
+        "additionalProperties": true,
+        "type": "object",
+        "title": "ForecastAnalyticsResponse"
       },
       "HTTPValidationError": {
         "properties": {
@@ -12723,6 +12809,12 @@
           "name"
         ],
         "title": "MenuCreateRequest"
+      },
+      "MenuEngineeringResponse": {
+        "properties": {},
+        "additionalProperties": true,
+        "type": "object",
+        "title": "MenuEngineeringResponse"
       },
       "MenuItem-Input": {
         "properties": {
@@ -13845,6 +13937,12 @@
         ],
         "title": "PlanCode",
         "description": "Canonical paid-only Palate SaaS subscription tiers (NO free tier)."
+      },
+      "PortfolioAnalyticsResponse": {
+        "properties": {},
+        "additionalProperties": true,
+        "type": "object",
+        "title": "PortfolioAnalyticsResponse"
       },
       "PriceVariant-Input": {
         "properties": {
@@ -16466,6 +16564,12 @@
         ],
         "title": "RestoreItemOp"
       },
+      "RevenueAnalyticsResponse": {
+        "properties": {},
+        "additionalProperties": true,
+        "type": "object",
+        "title": "RevenueAnalyticsResponse"
+      },
       "ReviewApproveRequest": {
         "properties": {
           "allow_unresolved_ambiguities": {
@@ -16628,6 +16732,193 @@
         ],
         "title": "RollbackRequest"
       },
+      "ScheduledReportConfigResponse": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "restaurant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restaurant Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "report_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Category"
+          },
+          "export_format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Export Format"
+          },
+          "cadence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cadence"
+          },
+          "window_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window Days"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          },
+          "delivery_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Mode"
+          },
+          "recipient_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Label"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
+          "next_run_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Run At"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "recent_runs": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recent Runs"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "ScheduledReportConfigResponse"
+      },
       "ScheduledReportCreateRequest": {
         "properties": {
           "name": {
@@ -16692,6 +16983,142 @@
           "cadence"
         ],
         "title": "ScheduledReportCreateRequest"
+      },
+      "ScheduledReportDeleteResponse": {
+        "properties": {
+          "deleted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "ScheduledReportDeleteResponse"
+      },
+      "ScheduledReportRunResponse": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "config_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Id"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "report_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Category"
+          },
+          "export_format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Export Format"
+          },
+          "row_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row Count"
+          },
+          "summary_payload": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Payload"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "ScheduledReportRunResponse"
       },
       "ScheduledReportUpdateRequest": {
         "properties": {
@@ -16796,6 +17223,12 @@
         },
         "type": "object",
         "title": "ScheduledReportUpdateRequest"
+      },
+      "ScheduledReportsListResponse": {
+        "properties": {},
+        "additionalProperties": true,
+        "type": "object",
+        "title": "ScheduledReportsListResponse"
       },
       "ScopedAvailabilityPublishRequest": {
         "properties": {
@@ -17579,6 +18012,12 @@
           "max_restaurants"
         ],
         "title": "SubscriptionUsageResponse"
+      },
+      "TableAnalyticsResponse": {
+        "properties": {},
+        "additionalProperties": true,
+        "type": "object",
+        "title": "TableAnalyticsResponse"
       },
       "TableAnalyticsSummary": {
         "properties": {
