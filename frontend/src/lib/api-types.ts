@@ -2048,6 +2048,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/agent/credits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Agent Credits
+         * @description Current monthly agent credit state for the FAB/panel meter.
+         */
+        get: operations["get_agent_credits_api_v1_restaurants__restaurant_id__agent_credits_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/agent/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Agent Chat
+         * @description One grounded agent turn; credits charged only on a successful AI answer.
+         */
+        post: operations["agent_chat_api_v1_restaurants__restaurant_id__agent_chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/agent/actions/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Agent Execute Action
+         * @description Execute one owner-confirmed safe action via the existing availability service.
+         */
+        post: operations["agent_execute_action_api_v1_restaurants__restaurant_id__agent_actions_execute_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/restaurants/{slug}/conversations": {
         parameters: {
             query?: never;
@@ -2297,6 +2357,158 @@ export interface components {
             dietary_type: components["schemas"]["DietaryType"];
             /** @default unknown */
             availability: components["schemas"]["AvailabilityStatus"];
+        };
+        /** AgentActionExecuteRequest */
+        AgentActionExecuteRequest: {
+            /**
+             * Action Type
+             * @enum {string}
+             */
+            action_type: "mark_sold_out" | "mark_available";
+            /**
+             * Menu Id
+             * Format: uuid
+             */
+            menu_id: string;
+            /** Item Id */
+            item_id: string;
+            /** Item Name */
+            item_name?: string | null;
+            /**
+             * Confirmed
+             * @default false
+             */
+            confirmed: boolean;
+        };
+        /** AgentActionExecuteResponse */
+        AgentActionExecuteResponse: {
+            /** Executed */
+            executed: boolean;
+            /** Action Type */
+            action_type: string;
+            /** Item Id */
+            item_id: string;
+            /** Item Name */
+            item_name: string | null;
+            /** Availability */
+            availability: string;
+            /** Credits Used */
+            credits_used: number;
+            /** Credits Remaining */
+            credits_remaining: number | null;
+            /** Credits Allowance */
+            credits_allowance: number | null;
+            /** Soft Warning */
+            soft_warning: boolean;
+        };
+        /** AgentChatRequest */
+        AgentChatRequest: {
+            /** Message */
+            message: string;
+            /**
+             * Input Mode
+             * @default chat
+             * @enum {string}
+             */
+            input_mode: "chat" | "voice_chat" | "insight";
+            /** History */
+            history?: components["schemas"]["AgentHistoryTurn"][];
+        };
+        /** AgentChatResponse */
+        AgentChatResponse: {
+            /** Answer */
+            answer: string;
+            /** Suggested Actions */
+            suggested_actions: components["schemas"]["AgentSuggestedAction"][];
+            /** Credits Used */
+            credits_used: number;
+            /** Credits Remaining */
+            credits_remaining: number | null;
+            /** Credits Allowance */
+            credits_allowance: number | null;
+            /** Soft Warning */
+            soft_warning: boolean;
+            /** Plan Code */
+            plan_code: string;
+            /** Model Name */
+            model_name?: string | null;
+        };
+        /** AgentCreditWeightsResponse */
+        AgentCreditWeightsResponse: {
+            /** Chat */
+            chat: number;
+            /** Voice Chat */
+            voice_chat: number;
+            /** Insight */
+            insight: number;
+            /** Action Execute */
+            action_execute: number;
+        };
+        /** AgentCreditsResponse */
+        AgentCreditsResponse: {
+            /** Plan Code */
+            plan_code: string;
+            /** Allowance */
+            allowance: number | null;
+            /** Used */
+            used: number;
+            /** Remaining */
+            remaining: number | null;
+            /** Soft Warning */
+            soft_warning: boolean;
+            /** Exhausted */
+            exhausted: boolean;
+            /**
+             * Period Start
+             * Format: date-time
+             */
+            period_start: string;
+            /**
+             * Period End
+             * Format: date-time
+             */
+            period_end: string;
+            weights: components["schemas"]["AgentCreditWeightsResponse"];
+            /** Credits Status */
+            credits_status: string;
+            /**
+             * Metering
+             * @default telemetry_stub_until_credits_ledger
+             */
+            metering: string;
+        };
+        /** AgentHistoryTurn */
+        AgentHistoryTurn: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Text */
+            text: string;
+        };
+        /**
+         * AgentSuggestedAction
+         * @description Proposal only — execution requires explicit owner confirmation via the API.
+         */
+        AgentSuggestedAction: {
+            /**
+             * Type
+             * @default none
+             * @enum {string}
+             */
+            type: "mark_sold_out" | "mark_available" | "open_analytics" | "open_menu_studio" | "none";
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /** Item Id */
+            item_id?: string | null;
+            /** Menu Id */
+            menu_id?: string | null;
+            /** Item Name */
+            item_name?: string | null;
         };
         /** AiInsightsRequest */
         AiInsightsRequest: {
@@ -10045,6 +10257,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScheduledReportRunResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_agent_credits_api_v1_restaurants__restaurant_id__agent_credits_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentCreditsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_chat_api_v1_restaurants__restaurant_id__agent_chat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentChatRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentChatResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_execute_action_api_v1_restaurants__restaurant_id__agent_actions_execute_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentActionExecuteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentActionExecuteResponse"];
                 };
             };
             /** @description Validation Error */

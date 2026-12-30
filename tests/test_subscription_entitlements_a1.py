@@ -123,8 +123,8 @@ def test_default_config_frozen_contract_and_no_free_plan() -> None:
         assert plan.credits_configured is False
         assert plan.included_credits_monthly is None
         assert set(plan.entitlements.model_dump().keys()) == ALL_FEATURE_KEYS
-        assert len(QUOTA_FEATURE_KEYS) == 5
-        assert len(BOOLEAN_FEATURE_KEYS) == 12
+        assert len(QUOTA_FEATURE_KEYS) == 6  # + agent_credits_monthly (AI Agent v1)
+        assert len(BOOLEAN_FEATURE_KEYS) == 13  # + palate_ai_agent (AI Agent v1)
 
 
 @pytest.mark.parametrize("bad_plan", ["free", "FREE", "Free", " free ", "basic", "plus"])

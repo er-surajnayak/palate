@@ -52,6 +52,7 @@ class EntitlementErrorCode(str, Enum):
     CONCURRENCY_CONFLICT = "CONCURRENCY_CONFLICT"
     SUBSCRIPTION_REQUIRED = "SUBSCRIPTION_REQUIRED"
     CHEF_FORBIDDEN = "CHEF_FORBIDDEN"
+    CREDITS_EXHAUSTED = "CREDITS_EXHAUSTED"
 
 
 QUOTA_FEATURE_KEYS: frozenset[str] = frozenset(
@@ -61,6 +62,7 @@ QUOTA_FEATURE_KEYS: frozenset[str] = frozenset(
         "max_kitchen_managers_per_restaurant",
         "max_scheduled_reports_per_restaurant",
         "max_ai_insights_per_hour",
+        "agent_credits_monthly",
     }
 )
 
@@ -71,6 +73,7 @@ BOOLEAN_FEATURE_KEYS: frozenset[str] = frozenset(
         "offline_billing_receipts_kot",
         "ai_menu_studio_voice",
         "ask_palate_ai_concierge",
+        "palate_ai_agent",
         "analytics_core",
         "analytics_ask_palate_telemetry",
         "bi_menu_engineering_forecasting",
@@ -131,6 +134,8 @@ class EntitlementValues(BaseModel):
     max_kitchen_managers_per_restaurant: int | None
     max_scheduled_reports_per_restaurant: int | None
     max_ai_insights_per_hour: int | None
+    # Palate AI Agent monthly credit allowance (config default; final numbers TBD).
+    agent_credits_monthly: int | None
 
     # Boolean feature flags
     menu_management: bool
@@ -138,6 +143,7 @@ class EntitlementValues(BaseModel):
     offline_billing_receipts_kot: bool
     ai_menu_studio_voice: bool
     ask_palate_ai_concierge: bool
+    palate_ai_agent: bool
     analytics_core: bool
     analytics_ask_palate_telemetry: bool
     bi_menu_engineering_forecasting: bool
@@ -152,6 +158,7 @@ class EntitlementValues(BaseModel):
         "max_kitchen_managers_per_restaurant",
         "max_scheduled_reports_per_restaurant",
         "max_ai_insights_per_hour",
+        "agent_credits_monthly",
         mode="before",
     )
     @classmethod
@@ -170,6 +177,7 @@ class EntitlementValues(BaseModel):
         "offline_billing_receipts_kot",
         "ai_menu_studio_voice",
         "ask_palate_ai_concierge",
+        "palate_ai_agent",
         "analytics_core",
         "analytics_ask_palate_telemetry",
         "bi_menu_engineering_forecasting",
@@ -234,6 +242,20 @@ class CreditConversionRates(BaseModel):
         return float(v)
 
 
+class AgentActionWeights(BaseModel):
+    """Palate AI Agent credit cost per action type (config defaults; final numbers TBD).
+
+    Usage is credit-based, never per-question: heavier actions cost more credits.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    chat: int = Field(default=3, ge=0)
+    voice_chat: int = Field(default=5, ge=0)
+    insight: int = Field(default=8, ge=0)
+    action_execute: int = Field(default=2, ge=0)
+
+
 class CreditMeteringConfig(BaseModel):
     """Config-driven AI credit metering and enforcement policy (conversion TBD by default)."""
 
@@ -244,6 +266,9 @@ class CreditMeteringConfig(BaseModel):
     charge_on_failure: bool = False
     soft_warn_threshold_ratio: float = 0.8
     hard_stop_when_credits_configured: bool = True
+    # Agent credit allowances/weights are config defaults until Suraj finalises numbers.
+    agent_credits_status: Literal["config_default_tbd", "configured"] = "config_default_tbd"
+    agent_action_weights: AgentActionWeights = Field(default_factory=AgentActionWeights)
     rates: CreditConversionRates = Field(default_factory=CreditConversionRates)
 
     @field_validator("conversion_configured", "charge_on_failure", "hard_stop_when_credits_configured", mode="before")
