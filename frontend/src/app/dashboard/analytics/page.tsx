@@ -153,30 +153,36 @@ function AnalyticsContent() {
       </div>
 
       {/* Navigation Tabs */}
-      <div
-        role="tablist"
-        aria-label="Analytics sections"
-        className="flex gap-1.5 overflow-x-auto rounded-2xl border border-border bg-surface p-1.5"
-      >
-        {tabs.map(({ id, label, Icon, ai }) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => setTab(id)}
-            className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition ${
-              tab === id
-                ? ai
-                  ? 'bg-[#F2A93B]/20 text-espresso ring-1 ring-[#F2A93B]/50'
-                  : 'bg-paprika text-white'
-                : 'text-espresso hover:bg-oat'
-            }`}
-          >
-            <Icon className={`h-3.5 w-3.5 ${ai && tab !== id ? 'text-[#B87710]' : ''}`} aria-hidden />
-            {label}
-          </button>
-        ))}
+      <div className="relative">
+        <div
+          role="tablist"
+          aria-label="Analytics sections"
+          className="flex snap-x snap-mandatory scroll-px-1.5 gap-1.5 overflow-x-auto rounded-2xl border border-border bg-surface p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {tabs.map(({ id, label, Icon, ai }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => setTab(id)}
+              className={`inline-flex min-h-9 shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition ${
+                tab === id
+                  ? ai
+                    ? 'bg-[#F2A93B]/20 text-espresso ring-1 ring-[#F2A93B]/50'
+                    : 'bg-paprika text-white'
+                  : 'text-espresso hover:bg-oat'
+              }`}
+            >
+              <Icon className={`h-3.5 w-3.5 ${ai && tab !== id ? 'text-[#B87710]' : ''}`} aria-hidden />
+              {label}
+            </button>
+          ))}
+        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-px right-px w-8 rounded-r-2xl bg-gradient-to-l from-surface to-transparent sm:hidden"
+        />
       </div>
 
       {!activeRestaurant ? (

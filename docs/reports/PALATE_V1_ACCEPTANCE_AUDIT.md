@@ -215,7 +215,7 @@ Measured locally via `generate_v1_artifacts_and_benchmarks.py` against the seede
 
 ## 9. Final Recommendation
 
-The branch **`feat/billing-offline-payments`** is **READY FOR DATABASE INTEGRATION HANDOFF** using [`POSTGRES_SUPABASE_MIGRATION_HANDOFF.md`](file:///e:/palate-person4/POSTGRES_SUPABASE_MIGRATION_HANDOFF.md) and **READY FOR COMBINED PR REVIEW** once:
+The branch **`feat/billing-offline-payments`** is **READY FOR DATABASE INTEGRATION HANDOFF** using [`POSTGRES_SUPABASE_MIGRATION_HANDOFF.md`](./POSTGRES_SUPABASE_MIGRATION_HANDOFF.md) and **READY FOR COMBINED PR REVIEW** once:
 1. GitHub Actions CI passes all 17 PostgreSQL-backed integration tests on Postgres 17.
 2. Hosted Supabase migrations `0010 → 0011 → 0012` are coordinated and verified.
 3. The live Gemini HTTP 400 response is reviewed by the credential owner (non-blocking for deterministic features thanks to clean fallback).

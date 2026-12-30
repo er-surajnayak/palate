@@ -247,8 +247,8 @@ export function DishEditorDrawer({
               </div>
             </div>
 
-            {/* Spice chips (flagged schema gap — not silently dropped) */}
-            <div>
+            {/* Spice chips (hidden until backend menu schema supports spice level) */}
+            <div className="hidden" aria-hidden="true">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-espresso">Spice level</p>
                 <span className="rounded-full bg-oat px-2 py-0.5 text-[10px] font-semibold text-text-muted">

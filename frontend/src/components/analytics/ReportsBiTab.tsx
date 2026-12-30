@@ -212,7 +212,7 @@ export function ReportsBiTab({
                 <ul className="space-y-1.5 text-xs text-espresso">
                   {insights.observations.map((o, i) => (
                     <li key={i} className="rounded-lg bg-white px-3 py-2">
-                      {o.statement} <span className="font-mono text-[10px] text-text-muted">({o.metric_key}={o.metric_value})</span>
+                      {o.statement}
                     </li>
                   ))}
                 </ul>
