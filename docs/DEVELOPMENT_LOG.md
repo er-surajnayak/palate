@@ -1405,3 +1405,21 @@ No commit, push or cloud deployment was made.
   - `frontend/tests/chef-order-sound.spec.ts` (new): mocked AudioContext counting oscillator starts; asserts tap-to-enable, one chime per genuinely new order despite duplicate/known replays + snapshot + `order_updated`, mute persists across reload.
 - **Verification:** `tsc --noEmit` OK, `eslint` on changed files OK (0 errors/warnings), `npm run build` OK, Playwright `chef-order-sound` 1/1 passed against local built server. Zero Carbon imports in changed files.
 - **Limitations:** Browsers block audio until first user gesture, so a freshly loaded KDS shows "Tap to enable sound" and cannot chime before any tap/click/keypress. Real-device speaker audibility not tested.
+
+## 2026-12-30 — Production unified worker & scheduled-report runner (feat/worker-scheduled-runner)
+
+- **Scope:** Code only (no spend, no Render dashboard changes, no deploy, no merge, no DB migration required). Did not touch subscription slices A2/B/C/D.
+- **Audit findings:**
+  - `render.yaml` only defined one `free` web service (`palate-staging-api`) and no background worker, so `backend/app/workers/ingestion_worker.py` never ran in production.
+  - `backend/app/services/analytics/scheduled_reports.py` supported CRUD + manual run-now (`execute_scheduled_report_run`) but had no due-report claim/runner loop.
+  - Reused existing `IngestionJobWorker` (`FOR UPDATE SKIP LOCKED` claim + lease recovery) and `execute_scheduled_report_run()`. No new migration needed (`scheduled_report_configs` already has `is_active` and `next_run_at`).
+- **Changed files:**
+  - `backend/app/services/analytics/scheduled_reports.py`: added optional `cfg` and `failure_backoff_seconds` parameters to `execute_scheduled_report_run()`; added `claim_next_due_scheduled_report()` (`FOR UPDATE SKIP LOCKED`, active + due) and `run_next_due_scheduled_report()` (advances `next_run_at` on success, applies backoff on failure, deactivates orphaned missing-restaurant configs).
+  - `backend/app/workers/runner.py`: new single-process entrypoint `python -m backend.app.workers.runner` running both `IngestionJobWorker` and due scheduled reports with graceful `SIGTERM`/`SIGINT` shutdown, structured JSON logs, and per-iteration error isolation.
+  - `render.yaml`: added `palate-staging-worker` (`type: worker`, `plan: starter` placeholder) with explicit comments noting that Render Background Workers have **no free tier** and require Suraj's cost/plan approval before applying or deploying. Left `palate-staging-api` (`plan: free`) unchanged.
+  - `tests/test_worker_and_scheduled_runner.py`: 6 unit tests covering due-report selection (`FOR UPDATE SKIP LOCKED` compiled with PostgreSQL dialect), claim idempotency, failure backoff, missing-restaurant deactivation, poll interval + graceful shutdown, and error survival.
+- **Worker env vars:** `PALATE_WORKER_ID` (optional), `PALATE_WORKER_POLL_SECONDS` (default `2.0`), `PALATE_WORKER_REPORT_POLL_SECONDS` (default `30.0`), `PALATE_WORKER_LEASE_SECONDS` (default `120`), `PALATE_WORKER_FAILURE_BACKOFF_SECONDS` (default `900`).
+- **Verification:** `.venv/bin/pytest -q tests/test_worker_and_scheduled_runner.py` → **6 passed** in 0.75s.
+- **Launch runbook note (migration head-check downtime sequence):**
+  - `scripts/start_staging.py` fails closed on Alembic head mismatch (`current != expected`), so every release that adds a migration must follow: **(1) apply hosted Supabase migration (`alembic upgrade head`) → (2) immediately merge → (3) deploy web (and worker once approved) → (4) live-check `/ready` and worker logs.**
+  - Do not start `palate-staging-worker` against an unmigrated database or before Suraj approves the paid Render worker plan (or an alternative operator/cron runner).

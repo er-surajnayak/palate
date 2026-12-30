@@ -47,3 +47,56 @@ services:
         sync: false
       - key: GROQ_API_KEY
         sync: false
+
+  # NOTE: Render Background Workers (type: worker) do NOT have a free tier.
+  # Do NOT deploy or apply this service in the Render dashboard until Suraj
+  # approves the plan/cost (or chooses an alternative operator/cron runner).
+  - type: worker
+    name: palate-staging-worker
+    runtime: python
+    # PLAN DECISION REQUIRED: Render requires a paid plan (e.g. starter) for
+    # background workers. Left as 'starter' placeholder; not deployed.
+    plan: starter
+    branch: main
+    autoDeployTrigger: checksPass
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m backend.app.workers.runner
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.12
+      - key: PALATE_ENV
+        value: production
+      - key: PALATE_STORAGE_BACKEND
+        value: supabase
+      - key: PALATE_LOCAL_STORAGE_DIR
+        value: /tmp/palate/uploads
+      - key: PALATE_CACHE_DIR
+        value: /tmp/palate/cache
+      - key: PALATE_MAX_FILE_SIZE_MB
+        value: "8"
+      - key: PALATE_DATABASE_POOL_SIZE
+        value: "1"
+      - key: PALATE_DATABASE_MAX_OVERFLOW
+        value: "1"
+      - key: PALATE_WORKER_POLL_SECONDS
+        value: "2.0"
+      - key: PALATE_WORKER_REPORT_POLL_SECONDS
+        value: "30.0"
+      - key: PALATE_WORKER_LEASE_SECONDS
+        value: "120"
+      - key: PALATE_WORKER_FAILURE_BACKOFF_SECONDS
+        value: "900"
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_PROJECT_REF
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
