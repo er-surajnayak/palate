@@ -1,87 +1,20 @@
 /**
- * Slice B subscription entitlements (R154 / R143 / R147 + trial banners).
+ * A3 subscription display helpers.
  *
- * Config-driven on purpose: pricing is TBD (Suraj decides) and the feature
- * matrix may change, so plans/entitlements live here, not in components.
- * When Slice A's entitlement contract freezes, replace FIXTURE_SUBSCRIPTION
- * with the contract response; the shapes below are the frontend contract.
- * There is no free plan. The 30-day Starter-level trial is a state/banner,
- * never a plan.
+ * Plan/entitlement values now come from the real backend
+ * (GET /api/v1/plans + GET /api/v1/subscription); this file only holds
+ * labels/formatting. Pricing is TBD (never invent amounts), there is no
+ * free plan, and the 30-day Starter-level trial is a state, not a plan.
  */
 
 export type PlanId = 'starter' | 'professional' | 'enterprise';
 
-export interface PlanEntitlements {
-  outlets: string;
-  tablesQr: string;
-  analytics: string;
-  crm: string;
-  kitchen: string;
-  aiAgent: string;
-  support: string;
+export const PLAN_ORDER: PlanId[] = ['starter', 'professional', 'enterprise'];
+
+export function planRank(id: string): number {
+  const rank = PLAN_ORDER.indexOf(id as PlanId);
+  return rank === -1 ? 0 : rank;
 }
-
-export interface SubscriptionPlan {
-  id: PlanId;
-  name: string;
-  /** Display price. Pricing is TBD — never invent amounts. */
-  priceLabel: string;
-  recommended?: boolean;
-  /** Commission on orders, percent. Sheet values 1 / 0 / 0 — NOT yet confirmed by Suraj. */
-  commissionPercent: number;
-  entitlements: PlanEntitlements;
-}
-
-export const TRIAL_DAYS = 30;
-
-export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
-  {
-    id: 'starter',
-    name: 'Starter',
-    priceLabel: 'Pricing TBD',
-    commissionPercent: 1,
-    entitlements: {
-      outlets: '1 outlet',
-      tablesQr: 'Table cap + paid extras (TBD)',
-      analytics: 'Basic analytics',
-      crm: 'Basic guest insights',
-      kitchen: 'Basic KDS',
-      aiAgent: 'Trial credits included',
-      support: 'Standard support',
-    },
-  },
-  {
-    id: 'professional',
-    name: 'Professional',
-    priceLabel: 'Pricing TBD',
-    recommended: true,
-    commissionPercent: 0,
-    entitlements: {
-      outlets: 'Multiple outlets (paid extras)',
-      tablesQr: 'Higher table cap + paid extras (TBD)',
-      analytics: 'Advanced analytics',
-      crm: 'CRM included',
-      kitchen: 'Station routing',
-      aiAgent: 'Monthly credits · owner-approved edits',
-      support: 'Priority support',
-    },
-  },
-  {
-    id: 'enterprise',
-    name: 'Enterprise',
-    priceLabel: 'Custom quote',
-    commissionPercent: 0,
-    entitlements: {
-      outlets: 'Custom outlets',
-      tablesQr: 'Custom table cap',
-      analytics: 'Enterprise analytics',
-      crm: 'Enterprise CRM',
-      kitchen: 'Multi-station / POS',
-      aiAgent: 'Highest monthly credits · full workflows',
-      support: 'Dedicated support',
-    },
-  },
-];
 
 /** Included on every plan (Master Subscription Draft direction). */
 export const INCLUDED_EVERYWHERE = [
@@ -90,41 +23,57 @@ export const INCLUDED_EVERYWHERE = [
   'AI Menu Studio (fair-use safeguards)',
 ] as const;
 
-export type TrialState = 'active' | 'ending' | 'expired' | 'none';
-
-export interface SubscriptionUsage {
-  planId: PlanId;
-  trialState: TrialState;
-  trialDaysLeft: number;
-  renewalLabel: string;
-  outletsUsed: number;
-  outletsCap: number | null;
-  tablesUsed: number;
-  tablesCap: number | null;
-  /** Insight only — Ask Palate search is unlimited, never capped here. */
-  askPalateSearchesThisMonth: number;
-}
-
-/**
- * Fixture data (labelled in the UI) until Slice A's entitlement contract
- * freezes. Do not treat these numbers as real account data.
- */
-export const FIXTURE_SUBSCRIPTION: SubscriptionUsage = {
-  planId: 'starter',
-  trialState: 'active',
-  trialDaysLeft: 18,
-  renewalLabel: 'Trial ends in 18 days (fixture)',
-  outletsUsed: 1,
-  outletsCap: 1,
-  tablesUsed: 12,
-  tablesCap: 20,
-  askPalateSearchesThisMonth: 1240,
+/** Human labels for backend entitlement keys (plan_entitlements.json). */
+export const ENTITLEMENT_LABELS: Record<string, string> = {
+  max_restaurants: 'Outlets',
+  max_tables_per_restaurant: 'Tables & QR per outlet',
+  max_kitchen_managers_per_restaurant: 'Kitchen managers per outlet',
+  max_scheduled_reports_per_restaurant: 'Scheduled reports',
+  max_ai_insights_per_hour: 'AI insights / hour',
+  agent_credits_monthly: 'AI agent credits / month',
+  menu_management: 'Menu management',
+  live_guest_ordering_kds: 'Live guest ordering + KDS',
+  offline_billing_receipts_kot: 'Billing, receipts & KOT',
+  ai_menu_studio_voice: 'AI Menu Studio voice',
+  ask_palate_ai_concierge: 'Ask Palate AI search',
+  palate_ai_agent: 'Palate AI agent',
+  analytics_core: 'Core analytics',
+  analytics_ask_palate_telemetry: 'Ask Palate analytics',
+  bi_menu_engineering_forecasting: 'BI forecasting',
+  bi_exports_and_scheduled_reports: 'BI exports & scheduled reports',
+  multi_restaurant_portfolio: 'Multi-outlet portfolio',
+  custom_branding_white_label: 'Custom branding',
+  priority_support_sla: 'Priority support',
 };
 
-export function planById(id: PlanId): SubscriptionPlan {
-  return SUBSCRIPTION_PLANS.find((p) => p.id === id) ?? SUBSCRIPTION_PLANS[0];
+/** Rows shown in plan cards / comparison, in display order. */
+export const ENTITLEMENT_ROW_KEYS = [
+  'max_restaurants',
+  'max_tables_per_restaurant',
+  'agent_credits_monthly',
+  'analytics_core',
+  'bi_menu_engineering_forecasting',
+  'bi_exports_and_scheduled_reports',
+  'multi_restaurant_portfolio',
+  'custom_branding_white_label',
+  'priority_support_sla',
+] as const;
+
+export function formatEntitlementValue(value: boolean | number | null | undefined): string {
+  if (value === null || value === undefined) return 'Unlimited';
+  if (typeof value === 'boolean') return value ? 'Included' : 'Not included';
+  return value.toLocaleString('en-IN');
 }
 
-export function planRank(id: PlanId): number {
-  return SUBSCRIPTION_PLANS.findIndex((p) => p.id === id);
+export function priceLabel(plan: {
+  plan_code: string;
+  pricing_configured: boolean;
+  currency?: string | null;
+  monthly_price_minor?: number | null;
+}): string {
+  if (plan.pricing_configured && plan.monthly_price_minor != null) {
+    const amount = (plan.monthly_price_minor / 100).toLocaleString('en-IN');
+    return `${plan.currency ?? ''} ${amount}/month`.trim();
+  }
+  return plan.plan_code === 'enterprise' ? 'Custom quote' : 'Pricing TBD';
 }

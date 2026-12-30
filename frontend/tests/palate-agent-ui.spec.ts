@@ -44,6 +44,41 @@ async function mockApi(page: Page, credits: Record<string, unknown>) {
       });
     }
     if (pathname === '/api/v1/restaurants') return json([restaurant]);
+    // A3: subscription page now loads the real catalog/subscription/events.
+    if (pathname === '/api/v1/plans') {
+      const entry = (plan_code: string, display_name: string) => ({
+        plan_code, display_name, pricing_status: 'tbd', pricing_configured: false,
+        currency: null, monthly_price_minor: null, annual_price_minor: null,
+        credits_status: 'tbd', credits_configured: false, included_credits_monthly: null,
+        entitlements: { max_restaurants: 1, max_tables_per_restaurant: 15, agent_credits_monthly: 100 },
+      });
+      return json({
+        schema_version: '1.0', pricing_status: 'tbd', credits_status: 'tbd',
+        trial_defaults: { enabled: true, duration_days: 30, default_plan_code: 'starter' },
+        plans: [entry('starter', 'Starter'), entry('professional', 'Professional'), entry('enterprise', 'Enterprise')],
+      });
+    }
+    if (pathname === '/api/v1/subscription') {
+      return json({
+        id: 'sub-1', plan_code: 'starter', status: 'trialing', effective_status: 'trialing',
+        is_entitled_for_writes: true, read_only_access: true, data_export_allowed: true,
+        plan_selection_allowed: true, trial_started_at: '2026-12-18T00:00:00Z',
+        trial_ends_at: '2027-01-17T00:00:00Z', trial_days_remaining: 18,
+        current_period_starts_at: null, current_period_ends_at: null, grace_ends_at: null,
+        canceled_at: null, pricing_status: 'tbd', pricing_configured: false,
+        credits_status: 'tbd', credits_configured: false, version: 1,
+        usage: { active_restaurants: 1, archived_restaurants: 0, max_restaurants: 1 },
+        entitlements: {
+          max_restaurants: 1, max_tables_per_restaurant: 15, agent_credits_monthly: 100,
+          ask_palate_ai_concierge: true, palate_ai_agent: true,
+          bi_menu_engineering_forecasting: false,
+        },
+        active_overrides: [],
+      });
+    }
+    if (pathname === '/api/v1/subscription/events') {
+      return json({ total: 0, limit: 10, offset: 0, items: [] });
+    }
     if (pathname.endsWith('/entitlements')) {
       return json({
         restaurant_id: restaurant.id, plan_code: 'starter', effective_status: 'trialing',
