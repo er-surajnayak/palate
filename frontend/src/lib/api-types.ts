@@ -2465,6 +2465,15 @@ export interface components {
              * @default 80
              */
             paper_width_mm: number;
+            /** Upi Id */
+            upi_id?: string | null;
+            /** Upi Payee Name */
+            upi_payee_name?: string | null;
+            /**
+             * Accept Upi Payments
+             * @default false
+             */
+            accept_upi_payments: boolean;
             /** Updated At */
             updated_at?: string | null;
         };
@@ -2506,6 +2515,12 @@ export interface components {
             show_receipt_qr?: boolean | null;
             /** Paper Width Mm */
             paper_width_mm?: (58 | 80 | 210) | null;
+            /** Upi Id */
+            upi_id?: string | null;
+            /** Upi Payee Name */
+            upi_payee_name?: string | null;
+            /** Accept Upi Payments */
+            accept_upi_payments?: boolean | null;
         };
         /** BillingDashboardResponse */
         BillingDashboardResponse: {
@@ -4196,6 +4211,7 @@ export interface components {
             split_shares?: components["schemas"]["ReceiptSplitShare"][];
             /** Receipt Qr Url */
             receipt_qr_url?: string | null;
+            upi_payment?: components["schemas"]["ReceiptUpiPayment"] | null;
         };
         /** ReceiptLineItem */
         ReceiptLineItem: {
@@ -4296,6 +4312,27 @@ export interface components {
             bps: number;
             /** Amount Minor */
             amount_minor: number;
+        };
+        /**
+         * ReceiptUpiPayment
+         * @description Direct-to-owner UPI details for a session-scoped bill/receipt.
+         *
+         *     Present only when the owner enabled ``accept_upi_payments`` and set a
+         *     UPI ID. The guest pays the restaurant directly; Palate does not process
+         *     or verify the payment. Never included in public menu payloads.
+         */
+        ReceiptUpiPayment: {
+            /** Upi Id */
+            upi_id: string;
+            /** Payee Name */
+            payee_name?: string | null;
+            /** Amount Minor */
+            amount_minor: number;
+            /**
+             * Currency
+             * @default INR
+             */
+            currency: string;
         };
         /** RecommendationCard */
         RecommendationCard: {

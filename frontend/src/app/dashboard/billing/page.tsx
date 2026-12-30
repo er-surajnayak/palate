@@ -34,6 +34,8 @@ import { BillDetailsModal } from '@/components/billing/BillDetailsModal';
 import { ReceiptModal } from '@/components/billing/ReceiptModal';
 import { RecordPaymentModal } from '@/components/billing/RecordPaymentModal';
 import { SplitBillModal } from '@/components/billing/SplitBillModal';
+import { UpiPaymentSettings } from '@/components/billing/UpiPaymentSettings';
+import { isValidUpiId } from '@/lib/upi';
 
 type DatePreset = 'today' | 'yesterday' | '7d' | '30d' | 'custom';
 type BillingTab = 'transactions' | 'settings' | 'templates';
@@ -116,6 +118,11 @@ function BillingContent() {
   const [kotHeaderOverride, setKotHeaderOverride] = useState<string | null>(null);
   const [showQrOverride, setShowQrOverride] = useState<boolean | null>(null);
   const [taxesOverride, setTaxesOverride] = useState<TaxComponent[] | null>(null);
+  const [upiOverride, setUpiOverride] = useState<{
+    acceptUpiPayments: boolean;
+    upiId: string;
+    upiPayeeName: string;
+  } | null>(null);
   const [savingConfig, setSavingConfig] = useState(false);
 
   const cfg = configQuery.data;
@@ -137,6 +144,9 @@ function BillingContent() {
   const kotHeader = kotHeaderOverride ?? cfg?.kot_header ?? '';
   const showReceiptQr = showQrOverride ?? cfg?.show_receipt_qr ?? false;
   const taxComponents = taxesOverride ?? cfg?.tax_components ?? [];
+  const acceptUpiPayments = upiOverride?.acceptUpiPayments ?? cfg?.accept_upi_payments ?? false;
+  const upiId = upiOverride?.upiId ?? cfg?.upi_id ?? '';
+  const upiPayeeName = upiOverride?.upiPayeeName ?? cfg?.upi_payee_name ?? '';
 
   const handleBillUpdated = (updated: BillDetailResponse) => {
     void queryClient.invalidateQueries({ queryKey: ['billing-dashboard', restId] });
@@ -150,6 +160,14 @@ function BillingContent() {
     const svcNum = Number(servicePct);
     if (Number.isNaN(svcNum) || svcNum < 0 || svcNum > 50) {
       notify('error', 'Service charge must be between 0% and 50%');
+      return;
+    }
+    if (upiId.trim() && !isValidUpiId(upiId)) {
+      notify('error', 'Enter a valid UPI ID, for example restaurant@okhdfcbank');
+      return;
+    }
+    if (acceptUpiPayments && !upiId.trim()) {
+      notify('error', 'Add a UPI ID before accepting direct UPI payments');
       return;
     }
     setSavingConfig(true);
@@ -177,6 +195,9 @@ function BillingContent() {
           receipt_return_message: receiptReturnMessage.trim() || null,
           kot_header: kotHeader.trim() || null,
           show_receipt_qr: showReceiptQr,
+          upi_id: upiId.trim() || null,
+          upi_payee_name: upiPayeeName.trim() || null,
+          accept_upi_payments: acceptUpiPayments,
         }),
       });
       await queryClient.invalidateQueries({ queryKey: ['billing-config', restId] });
@@ -899,6 +920,14 @@ function BillingContent() {
               />
             </label>
           </div>
+
+          <UpiPaymentSettings
+            acceptUpiPayments={acceptUpiPayments}
+            upiId={upiId}
+            upiPayeeName={upiPayeeName}
+            disabled={!canManageSettings}
+            onChange={setUpiOverride}
+          />
 
           {canManageSettings && (
             <button

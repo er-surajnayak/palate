@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from backend.app.db.models import Bill, Order
+from backend.app.db.models import Bill, Order, RestaurantBillingConfig
 from backend.app.services.receipts.receipt_schema import (
     KotDocument,
     KotLineItem,
@@ -15,6 +15,7 @@ from backend.app.services.receipts.receipt_schema import (
     ReceiptRestaurantInfo,
     ReceiptSplitShare,
     ReceiptTaxLine,
+    ReceiptUpiPayment,
 )
 
 _STATUS_LABELS = {
@@ -108,8 +109,14 @@ def build_receipt_document(
     bill: Bill,
     *,
     menu_base_url: str | None = None,
+    billing_config: RestaurantBillingConfig | None = None,
 ) -> ReceiptDocument:
-    """Build an immutable ReceiptDocument strictly from bill.receipt_snapshot."""
+    """Build a ReceiptDocument from bill.receipt_snapshot.
+
+    ``billing_config`` is the live config, used only to attach direct-to-owner
+    UPI payment details when the owner enabled them and a balance is due.
+    Callers must only pass it for session/role-scoped receipt responses.
+    """
     snap = bill.receipt_snapshot or {}
     rest_snap = snap.get("restaurant") or {}
     tz_name = str(snap.get("timezone") or "Asia/Kolkata")
@@ -207,6 +214,21 @@ def build_receipt_document(
 
     branch_label = rest_snap.get("city") or None
 
+    upi_payment: ReceiptUpiPayment | None = None
+    if (
+        billing_config is not None
+        and bool(billing_config.accept_upi_payments)
+        and billing_config.upi_id
+        and outstanding > 0
+        and bill.status not in {"draft", "void", "refunded", "paid"}
+    ):
+        upi_payment = ReceiptUpiPayment(
+            upi_id=billing_config.upi_id,
+            payee_name=billing_config.upi_payee_name or restaurant.legal_name,
+            amount_minor=outstanding,
+            currency=currency,
+        )
+
     return ReceiptDocument(
         bill_id=str(bill.id),
         bill_number=str(snap.get("bill_number") or bill.bill_number),
@@ -245,6 +267,7 @@ def build_receipt_document(
         split_mode=split_mode,
         split_shares=split_shares,
         receipt_qr_url=receipt_qr_url,
+        upi_payment=upi_payment,
     )
 
 
