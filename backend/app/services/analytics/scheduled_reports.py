@@ -174,13 +174,16 @@ def execute_scheduled_report_run(
     *,
     restaurant: Restaurant,
     config_id: uuid.UUID,
+    cfg: ScheduledReportConfig | None = None,
+    failure_backoff_seconds: int | None = None,
 ) -> dict[str, Any] | None:
-    cfg = session.scalar(
-        select(ScheduledReportConfig).where(
-            ScheduledReportConfig.id == config_id,
-            ScheduledReportConfig.restaurant_id == restaurant.id,
+    if cfg is None:
+        cfg = session.scalar(
+            select(ScheduledReportConfig).where(
+                ScheduledReportConfig.id == config_id,
+                ScheduledReportConfig.restaurant_id == restaurant.id,
+            )
         )
-    )
     if cfg is None:
         return None
 
@@ -223,9 +226,12 @@ def execute_scheduled_report_run(
             cfg.last_run_at = completed
             cfg.next_run_at = _next_run(cfg.cadence, completed)
     except Exception as exc:
+        failed_at = datetime.now(timezone.utc)
         run.status = "failed"
         run.error_message = str(exc)[:500]
-        run.completed_at = datetime.now(timezone.utc)
+        run.completed_at = failed_at
+        if failure_backoff_seconds is not None and failure_backoff_seconds > 0:
+            cfg.next_run_at = failed_at + timedelta(seconds=failure_backoff_seconds)
 
     session.flush()
     return {
@@ -240,3 +246,54 @@ def execute_scheduled_report_run(
         "started_at": run.started_at.isoformat() if run.started_at else None,
         "completed_at": run.completed_at.isoformat() if run.completed_at else None,
     }
+
+
+def claim_next_due_scheduled_report(
+    session: Session,
+    *,
+    now: datetime | None = None,
+) -> ScheduledReportConfig | None:
+    """Atomically claim one due active scheduled report config via FOR UPDATE SKIP LOCKED."""
+    current = now or datetime.now(timezone.utc)
+    stmt = (
+        select(ScheduledReportConfig)
+        .where(
+            ScheduledReportConfig.is_active.is_(True),
+            ScheduledReportConfig.next_run_at.is_not(None),
+            ScheduledReportConfig.next_run_at <= current,
+        )
+        .order_by(ScheduledReportConfig.next_run_at.asc())
+        .limit(1)
+        .with_for_update(skip_locked=True)
+    )
+    return session.scalar(stmt)
+
+
+def run_next_due_scheduled_report(
+    session: Session,
+    *,
+    now: datetime | None = None,
+    failure_backoff_seconds: int = 900,
+) -> dict[str, Any] | None:
+    """Claim and execute at most one due scheduled report. Safe for concurrent workers."""
+    cfg = claim_next_due_scheduled_report(session, now=now)
+    if cfg is None:
+        return None
+    restaurant = session.get(Restaurant, cfg.restaurant_id)
+    if restaurant is None:
+        failed_at = now or datetime.now(timezone.utc)
+        cfg.is_active = False
+        cfg.updated_at = failed_at
+        session.flush()
+        return {
+            "config_id": str(cfg.id),
+            "status": "failed",
+            "error_message": f"Restaurant '{cfg.restaurant_id}' not found.",
+        }
+    return execute_scheduled_report_run(
+        session,
+        restaurant=restaurant,
+        config_id=cfg.id,
+        cfg=cfg,
+        failure_backoff_seconds=failure_backoff_seconds,
+    )
