@@ -135,7 +135,12 @@ export default function PrivacyPage() {
             </span>{" "}
             A NayakLabs product
           </p>
-          <p>@nayaklabs.si</p>
+          <div className="flex items-center gap-6">
+            <Link href="/help" className="font-medium hover:text-paprika">
+              Help
+            </Link>
+            <p>@nayaklabs.si</p>
+          </div>
         </div>
       </footer>
     </main>
