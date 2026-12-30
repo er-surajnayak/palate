@@ -25,6 +25,7 @@ from backend.app.services.billing.service import (
     update_billing_config,
     validate_payment_submission,
     validate_refund_submission,
+    validate_upi_id,
     void_bill,
 )
 
@@ -53,5 +54,6 @@ __all__ = [
     "update_billing_config",
     "validate_payment_submission",
     "validate_refund_submission",
+    "validate_upi_id",
     "void_bill",
 ]

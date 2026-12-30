@@ -632,6 +632,10 @@ class RestaurantBillingConfig(Base):
             "paper_width_mm IN (58, 80, 210)",
             name="ck_billing_config_paper_width",
         ),
+        CheckConstraint(
+            "accept_upi_payments = false OR upi_id IS NOT NULL",
+            name="ck_billing_config_upi_requires_id",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -656,6 +660,11 @@ class RestaurantBillingConfig(Base):
     kot_header: Mapped[str | None] = mapped_column(Text, nullable=True)
     show_receipt_qr: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     paper_width_mm: Mapped[int] = mapped_column(Integer, nullable=False, default=80)
+    # Direct-to-owner UPI: guests pay this UPI ID directly; Palate never
+    # processes or verifies the payment. No bank account details stored.
+    upi_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    upi_payee_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    accept_upi_payments: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow

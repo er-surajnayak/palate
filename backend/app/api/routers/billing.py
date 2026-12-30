@@ -87,6 +87,9 @@ class BillingConfigResponse(BaseModel):
     kot_header: str | None = None
     show_receipt_qr: bool = False
     paper_width_mm: int = 80
+    upi_id: str | None = None
+    upi_payee_name: str | None = None
+    accept_upi_payments: bool = False
     updated_at: str | None = None
 
 
@@ -109,6 +112,9 @@ class BillingConfigUpdateRequest(BaseModel):
     kot_header: str | None = Field(default=None, max_length=500)
     show_receipt_qr: bool | None = None
     paper_width_mm: Literal[58, 80, 210] | None = None
+    upi_id: str | None = Field(default=None, max_length=255)
+    upi_payee_name: str | None = Field(default=None, max_length=255)
+    accept_upi_payments: bool | None = None
 
 
 class BillCreateRequest(BaseModel):
@@ -356,6 +362,9 @@ def save_billing_config(
             kot_header=body.kot_header,
             show_receipt_qr=body.show_receipt_qr,
             paper_width_mm=body.paper_width_mm,
+            upi_id=body.upi_id,
+            upi_payee_name=body.upi_payee_name,
+            accept_upi_payments=body.accept_upi_payments,
             fields_set=set(body.model_fields_set),
         )
     except BillingValidationError as exc:
@@ -735,7 +744,11 @@ def read_bill_receipt_json(
         bill = get_bill_detail(session, restaurant_id=access.restaurant_id, bill_id=bill_id)
     except BillingNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    return build_receipt_document(bill, menu_base_url=_menu_base_url(request))
+    return build_receipt_document(
+        bill,
+        menu_base_url=_menu_base_url(request),
+        billing_config=get_billing_config(session, restaurant_id=access.restaurant_id),
+    )
 
 
 @router.get("/restaurants/{restaurant_id}/bills/{bill_id}/receipt.pdf")
@@ -751,7 +764,11 @@ def download_bill_receipt_pdf(
         bill = get_bill_detail(session, restaurant_id=access.restaurant_id, bill_id=bill_id)
     except BillingNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    doc = build_receipt_document(bill, menu_base_url=_menu_base_url(request))
+    doc = build_receipt_document(
+        bill,
+        menu_base_url=_menu_base_url(request),
+        billing_config=get_billing_config(session, restaurant_id=bill.restaurant_id),
+    )
     logo_bytes = _load_logo_bytes_safe(request, session, access.restaurant_id) if doc.restaurant.has_logo else None
     pdf_bytes = render_receipt_pdf(doc, paper=paper, logo_bytes=logo_bytes)
     filename = f"receipt-{bill.bill_number}-{paper}.pdf"
@@ -822,7 +839,11 @@ def read_public_order_receipt(
     bill = _resolve_guest_bill_for_order(
         session, slug=slug, order_id=order_id, order_session_token=x_palate_order_session
     )
-    return build_receipt_document(bill, menu_base_url=_menu_base_url(request))
+    return build_receipt_document(
+        bill,
+        menu_base_url=_menu_base_url(request),
+        billing_config=get_billing_config(session, restaurant_id=bill.restaurant_id),
+    )
 
 
 @router.get("/public/restaurants/{slug}/orders/{order_id}/receipt.pdf")
@@ -837,7 +858,11 @@ def download_public_order_receipt_pdf(
     bill = _resolve_guest_bill_for_order(
         session, slug=slug, order_id=order_id, order_session_token=x_palate_order_session
     )
-    doc = build_receipt_document(bill, menu_base_url=_menu_base_url(request))
+    doc = build_receipt_document(
+        bill,
+        menu_base_url=_menu_base_url(request),
+        billing_config=get_billing_config(session, restaurant_id=bill.restaurant_id),
+    )
     logo_bytes = _load_logo_bytes_safe(request, session, bill.restaurant_id) if doc.restaurant.has_logo else None
     pdf_bytes = render_receipt_pdf(doc, paper=paper, logo_bytes=logo_bytes)
     return Response(

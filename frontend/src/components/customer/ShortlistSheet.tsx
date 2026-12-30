@@ -201,7 +201,7 @@ export function ShortlistSheet({
               </span>
             </p>
             <p className="text-[11px] text-[var(--palate-ink-muted)]">
-              Pay at your table or counter — no online payment is taken here.
+              Pay at your table or counter, or via the restaurant&apos;s UPI on your bill — no payment is taken in this app.
             </p>
           </div>
         )}
@@ -452,7 +452,7 @@ export function ShortlistSheet({
               </div>
               <p className="text-xs leading-relaxed text-[var(--palate-ink-muted)]">
                 Final prices are confirmed from the published menu when your order is sent to the
-                kitchen. Pay at your table or counter — no online payment is taken here.
+                kitchen. Pay at your table or counter, or via the restaurant&apos;s UPI on your bill — no payment is taken in this app.
               </p>
             </div>
 
