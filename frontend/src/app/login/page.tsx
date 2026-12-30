@@ -597,6 +597,12 @@ function LoginPageInner() {
             <Link href="/privacy" className="font-medium hover:text-paprika">
               Privacy Policy
             </Link>
+            <span className="mx-2 text-border" aria-hidden>
+              ·
+            </span>
+            <Link href="/help" className="font-medium hover:text-paprika">
+              Help Center
+            </Link>
           </p>
         </div>
       </section>

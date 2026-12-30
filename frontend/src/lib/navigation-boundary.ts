@@ -35,10 +35,11 @@ const NON_CARBON_DASHBOARD_ROUTES = [
   '/dashboard/orders',
   '/dashboard/staff',
   '/dashboard/billing',
+  '/dashboard/help',
 ];
 
 // Redesigned routes outside the dashboard.
-const NON_CARBON_PUBLIC_ROUTES = ['/', '/login', '/privacy', '/terms', '/reset-password'];
+const NON_CARBON_PUBLIC_ROUTES = ['/', '/login', '/privacy', '/terms', '/reset-password', '/help'];
 
 function stripQueryAndHash(path: string): string {
   return path.split(/[?#]/)[0] || '/';

@@ -175,6 +175,7 @@ export default function HomePage() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 text-sm text-text-muted sm:px-8">
           <p><span className="font-display text-xl font-semibold text-espresso">palate.</span> A NayakLabs product</p>
           <div className="flex items-center gap-6">
+            <Link href="/help" className="font-medium hover:text-paprika">Help</Link>
             <Link href="/privacy" className="font-medium hover:text-paprika">Privacy</Link>
             <p>@nayaklabs.si</p>
           </div>
