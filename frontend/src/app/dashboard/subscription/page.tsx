@@ -35,7 +35,7 @@ function SubscriptionContent() {
           Owner or Manager role is required to view and manage your Palate subscription.
         </div>
       ) : (
-        <SubscriptionPanel />
+        <SubscriptionPanel restaurantId={activeRestaurant?.id ?? null} tableCount={activeRestaurant?.table_count ?? null} />
       )}
     </div>
   );
