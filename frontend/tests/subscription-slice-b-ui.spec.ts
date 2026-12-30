@@ -93,11 +93,19 @@ test('Slice B subscription page: usage, plans, upgrade guardrails, trial banners
   await expect(page.getByRole('heading', { name: 'Starter plan' })).toBeVisible();
   await expect(page.getByText('Unlimited', { exact: true })).toBeVisible();
 
-  // Trial banner states.
+  // Trial banner states. The "Preview banner" toggle is dev-only
+  // (stripped from production builds), and CI runs `npm run start`,
+  // so only exercise it when present; in production assert it is absent.
   await expect(page.getByText("You're on a trial")).toBeVisible();
-  await page.getByRole('button', { name: 'expired', exact: true }).click();
-  await expect(page.getByText('Your trial has ended')).toBeVisible();
-  await page.getByRole('button', { name: 'active', exact: true }).click();
+  const expiredToggle = page.getByRole('button', { name: 'expired', exact: true });
+  if ((await expiredToggle.count()) > 0) {
+    await expiredToggle.click();
+    await expect(page.getByText('Your trial has ended')).toBeVisible();
+    await page.getByRole('button', { name: 'active', exact: true }).click();
+    await expect(page.getByText("You're on a trial")).toBeVisible();
+  } else {
+    await expect(page.getByText('Preview banner:')).toHaveCount(0);
+  }
 
   // Upgrade flow (fixture confirm, no charge).
   await page.getByRole('button', { name: 'Upgrade to Professional' }).click();
