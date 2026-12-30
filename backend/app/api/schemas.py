@@ -216,6 +216,20 @@ class ScopedAvailabilityPublishRequest(BaseModel):
     updates: list[AvailabilityUpdateItem] = Field(..., min_length=1)
 
 
+class ChefMenuItemResponse(BaseModel):
+    """Price-free published-menu projection for Kitchen Manager sold-out (K17).
+
+    Deliberately carries no price/cost fields, matching the chef order
+    projection rule: kitchen sees dish identity and availability only.
+    """
+
+    menu_id: uuid.UUID
+    item_id: str
+    name: str
+    category_name: str | None = None
+    availability: AvailabilityStatus
+
+
 class AuditLogResponse(BaseModel):
     id: uuid.UUID
     action: str

@@ -381,6 +381,7 @@ def create_app(
     app.include_router(tables.router, prefix=api_v1_prefix)
     app.include_router(qr.router, prefix=api_v1_prefix)
     app.include_router(menus.router, prefix=api_v1_prefix)
+    app.include_router(menus.chef_menu_router, prefix=api_v1_prefix)
     app.include_router(ingestion.router, prefix=api_v1_prefix)
     app.include_router(changesets.router, prefix=api_v1_prefix)
     app.include_router(public.router, prefix=api_v1_prefix)
