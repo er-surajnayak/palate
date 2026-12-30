@@ -11,6 +11,8 @@ import {
   LogOut,
   RefreshCw,
   Store,
+  Volume2,
+  VolumeX,
   WifiOff,
   X,
   XCircle,
@@ -23,6 +25,13 @@ import {
   type ChefOrderItemResponse,
   type ChefOrderResponse,
 } from '@/lib/api-client';
+import {
+  isOrderSoundEnabled,
+  isOrderSoundUnlocked,
+  playNewOrderSound,
+  setOrderSoundEnabled,
+  unlockOrderSound,
+} from '@/lib/order-sound';
 import { KitchenOrderCard } from './KitchenOrderCard';
 import { RejectOrderModal } from './RejectOrderModal';
 import { KotPrintModal } from '@/components/kitchen/KotPrintModal';
@@ -72,6 +81,11 @@ export default function ChefDashboardPage() {
   const [kotOrder, setKotOrder] = useState<ChefOrderResponse | null>(null);
   const [toasts, setToasts] = useState<KitchenToast[]>([]);
   const [nowMs, setNowMs] = useState<number>(0);
+  // K12 new-order sound: preference (persisted) + browser audio unlock state.
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [soundUnlocked, setSoundUnlocked] = useState(false);
+  const knownOrderIdsRef = useRef<Set<string>>(new Set());
+  const soundSeededRef = useRef(false);
   const toastTimersRef = useRef<number[]>([]);
   const tabRefs = useRef<Partial<Record<KitchenTab, HTMLButtonElement | null>>>({});
 
@@ -90,6 +104,58 @@ export default function ChefDashboardPage() {
       timers.forEach((timer) => window.clearTimeout(timer));
     };
   }, []);
+
+  // Load persisted sound preference after mount (localStorage is client-only).
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setSoundEnabled(isOrderSoundEnabled());
+      setSoundUnlocked(isOrderSoundUnlocked());
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // Browsers require a user gesture before audio can play: unlock on the
+  // first tap/click/keypress anywhere on the KDS while sound is enabled.
+  useEffect(() => {
+    if (!soundEnabled || soundUnlocked) return;
+    const unlock = (event: Event) => {
+      // The toggle handles its own gesture (enable + confirmation chime);
+      // unlocking here first would make its click read as a mute.
+      if (
+        event.target instanceof Element &&
+        event.target.closest('[data-testid="kitchen-sound-toggle"]')
+      ) {
+        return;
+      }
+      void unlockOrderSound().then((unlocked) => {
+        if (unlocked) setSoundUnlocked(true);
+      });
+    };
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, [soundEnabled, soundUnlocked]);
+
+  const handleSoundToggle = async () => {
+    if (soundEnabled && soundUnlocked) {
+      // Sound is live -> mute.
+      setOrderSoundEnabled(false);
+      setSoundEnabled(false);
+      return;
+    }
+    // Muted, or enabled but not yet unlocked -> enable + unlock in this
+    // gesture, then play a confirmation chime.
+    setOrderSoundEnabled(true);
+    setSoundEnabled(true);
+    const unlocked = await unlockOrderSound();
+    setSoundUnlocked(unlocked);
+    if (unlocked) {
+      playNewOrderSound();
+    }
+  };
 
   useEffect(() => {
     const initial = window.setTimeout(() => {
@@ -117,6 +183,10 @@ export default function ChefDashboardPage() {
 
   const fetchSnapshot = useCallback(async (restId: string) => {
     const data = await apiFetch<ChefOrderResponse[]>(`/api/v1/chef/restaurants/${restId}/orders`);
+    // K12: seed known order ids from snapshots so existing orders never chime;
+    // only genuinely new order_created events do.
+    data.forEach((order) => knownOrderIdsRef.current.add(order.id));
+    soundSeededRef.current = true;
     setOrders(data);
     setLoadError(null);
     setLoading(false);
@@ -125,6 +195,8 @@ export default function ChefDashboardPage() {
   const handleRestaurantChange = (nextRestId: string) => {
     if (nextRestId === activeRestId) return;
     setSelectedRestId(nextRestId);
+    knownOrderIdsRef.current = new Set();
+    soundSeededRef.current = false;
     setOrders([]);
     setLoading(true);
     setLoadError(null);
@@ -168,6 +240,9 @@ export default function ChefDashboardPage() {
             if (eventName === 'snapshot' && payload && typeof payload === 'object') {
               const snap = (payload as { orders?: ChefOrderResponse[] }).orders ?? [];
               hasSnapshot = true;
+              // K12: snapshot orders (incl. reconnect catch-up) never chime.
+              snap.forEach((order) => knownOrderIdsRef.current.add(order.id));
+              soundSeededRef.current = true;
               setOrders(snap);
               setLoadError(null);
               setLoading(false);
@@ -179,6 +254,13 @@ export default function ChefDashboardPage() {
               const ord = (payload as { order?: ChefOrderResponse }).order;
               if (ord) {
                 hasSnapshot = true;
+                // K12: chime once per genuinely new order. order_updated and
+                // duplicate/replayed order_created events stay silent.
+                const isNewOrder = !knownOrderIdsRef.current.has(ord.id);
+                knownOrderIdsRef.current.add(ord.id);
+                if (eventName === 'order_created' && isNewOrder && soundSeededRef.current) {
+                  playNewOrderSound();
+                }
                 setOrders((prev) => mergeOrder(prev, ord));
               }
             }
@@ -460,6 +542,43 @@ export default function ChefDashboardPage() {
                 </select>
               </div>
             )}
+
+            <button
+              type="button"
+              data-testid="kitchen-sound-toggle"
+              className={`palate-kds-sound-toggle${
+                soundEnabled && !soundUnlocked ? ' palate-kds-sound-toggle--attention' : ''
+              }`}
+              aria-pressed={soundEnabled && soundUnlocked}
+              aria-label={
+                !soundEnabled
+                  ? 'New order sound off. Tap to turn on'
+                  : soundUnlocked
+                    ? 'New order sound on. Tap to mute'
+                    : 'Tap to enable new order sound'
+              }
+              title={
+                !soundEnabled
+                  ? 'New order sound is off'
+                  : soundUnlocked
+                    ? 'New order sound is on'
+                    : 'Browser needs a tap before sound can play'
+              }
+              onClick={() => void handleSoundToggle()}
+            >
+              {soundEnabled && soundUnlocked ? (
+                <Volume2 size={16} strokeWidth={2} aria-hidden />
+              ) : (
+                <VolumeX size={16} strokeWidth={2} aria-hidden />
+              )}
+              <span>
+                {!soundEnabled
+                  ? 'Sound off'
+                  : soundUnlocked
+                    ? 'Sound on'
+                    : 'Tap to enable sound'}
+              </span>
+            </button>
 
             <button
               type="button"

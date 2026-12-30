@@ -234,6 +234,37 @@
   border-color: var(--kds-espresso);
 }
 
+/* K12 new-order sound toggle (mirrors sign-out button) */
+.palate-kds-sound-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 40px;
+  padding: 0.5rem 0.9rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--kds-border);
+  background-color: var(--kds-surface);
+  color: var(--kds-espresso);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.palate-kds-sound-toggle:hover {
+  background-color: var(--kds-oat-soft);
+  border-color: var(--kds-espresso);
+}
+
+/* Enabled but browser audio not unlocked yet — needs one tap */
+.palate-kds-sound-toggle--attention {
+  border-color: var(--kds-paprika);
+  background-color: var(--kds-paprika-soft);
+  color: var(--kds-paprika-dark);
+}
+
 @media (max-width: 679px) {
   .palate-kds-divider,
   .palate-kds-subtitle {
