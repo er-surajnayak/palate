@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.api.schemas import (
     AuditLogResponse,
+    ChefMenuItemResponse,
     ManualUpdateRequest,
     MenuCreateRequest,
     MenuResponse,
@@ -23,10 +24,11 @@ from backend.app.auth.dependencies import (
     RestaurantAccessContext,
     RestaurantRole,
     get_db_session,
+    require_chef_restaurant_access,
     require_restaurant_role,
 )
 from backend.app.db.models import EmbeddingSyncJob, Menu, MenuRevision
-from backend.app.schemas.menu import RestaurantMenu
+from backend.app.schemas.menu import AvailabilityStatus, RestaurantMenu
 from backend.app.schemas.updates import ChangeAvailabilityOp
 from backend.app.services.intelligence.embedding_sync import (
     enqueue_embedding_sync_job,
@@ -60,6 +62,41 @@ def _schedule_active_embedding_job(
             background_tasks.add_task(run_embedding_sync_background, session_factory, job.id, settings)
 
 router = APIRouter(prefix="/restaurants/{restaurant_id}/menus", tags=["menus"])
+
+# K17: Kitchen Manager sold-out surface. Kept in this module (not orders.py)
+# so it stays clear of the subscription A2 enforcement work there. Chef
+# accounts are blocked from the manager router above by require_non_chef_user,
+# so these routes are guarded by require_chef_restaurant_access instead and
+# reuse the exact same availability service — no new availability logic.
+chef_menu_router = APIRouter(
+    prefix="/chef/restaurants/{restaurant_id}", tags=["chef-menu"]
+)
+
+
+def chef_menu_items_from_snapshot(
+    menu_id: uuid.UUID, snapshot: RestaurantMenu
+) -> list[ChefMenuItemResponse]:
+    """Price-free projection of a published menu for the kitchen (K17)."""
+    items: list[ChefMenuItemResponse] = []
+    for category in snapshot.categories:
+        grouped = [(category.original_name, item) for item in category.items]
+        for subcategory in category.subcategories:
+            grouped.extend(
+                (subcategory.original_name, item) for item in subcategory.items
+            )
+        for category_name, item in grouped:
+            if item.is_archived:
+                continue
+            items.append(
+                ChefMenuItemResponse(
+                    menu_id=menu_id,
+                    item_id=item.item_id,
+                    name=item.original_name,
+                    category_name=category_name,
+                    availability=item.availability,
+                )
+            )
+    return items
 
 
 @router.post("", response_model=MenuResponse, status_code=status.HTTP_201_CREATED)
@@ -363,6 +400,76 @@ def publish_availability_only(
     session: Session = Depends(get_db_session),
 ):
     """Scoped transactional availability update & publish without publishing unrelated draft changes."""
+    svc = MenuLifecycleService(session)
+    rev = svc.publish_availability_updates(
+        restaurant_id=restaurant_id,
+        menu_id=menu_id,
+        updates=[(u.item_id, u.availability) for u in body.updates],
+        actor=access.user.email,
+    )
+    return RevisionSummaryResponse(
+        id=rev.id,
+        menu_id=rev.menu_id,
+        revision_number=rev.revision_number,
+        parent_revision_id=rev.parent_revision_id,
+        content_hash=rev.content_hash,
+        review_status=rev.review_status,
+        change_reason=rev.change_reason,
+        created_at=rev.created_at,
+    )
+
+
+@chef_menu_router.get("/menu-items", response_model=list[ChefMenuItemResponse])
+def list_chef_menu_items(
+    restaurant_id: uuid.UUID,
+    access: RestaurantAccessContext = Depends(require_chef_restaurant_access),
+    session: Session = Depends(get_db_session),
+):
+    """Published dishes for the assigned restaurant, price-free (K17)."""
+    svc = MenuLifecycleService(session)
+    items: list[ChefMenuItemResponse] = []
+    for menu in svc.menus.list_for_restaurant(restaurant_id):
+        if menu.current_published_revision_id is None:
+            continue
+        rev = svc.revisions.get_by_id(
+            restaurant_id=restaurant_id,
+            menu_id=menu.id,
+            revision_id=menu.current_published_revision_id,
+        )
+        if rev is None:
+            continue
+        items.extend(
+            chef_menu_items_from_snapshot(
+                menu.id, RestaurantMenu.model_validate(rev.snapshot)
+            )
+        )
+    return items
+
+
+@chef_menu_router.post(
+    "/menus/{menu_id}/availability/publish", response_model=RevisionSummaryResponse
+)
+def publish_chef_availability_only(
+    restaurant_id: uuid.UUID,
+    menu_id: uuid.UUID,
+    body: ScopedAvailabilityPublishRequest,
+    access: RestaurantAccessContext = Depends(require_chef_restaurant_access),
+    session: Session = Depends(get_db_session),
+):
+    """Kitchen Manager marks dishes sold out / available again (K17).
+
+    Same scoped publish as the manager endpoint; kitchen may only flip
+    between available and unavailable (no seasonal/unknown from the pass).
+    """
+    if any(
+        u.availability
+        not in (AvailabilityStatus.AVAILABLE, AvailabilityStatus.UNAVAILABLE)
+        for u in body.updates
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Kitchen Manager can only mark dishes available or unavailable.",
+        )
     svc = MenuLifecycleService(session)
     rev = svc.publish_availability_updates(
         restaurant_id=restaurant_id,

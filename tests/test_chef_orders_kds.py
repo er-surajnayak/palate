@@ -18,6 +18,7 @@ from sqlalchemy.orm import sessionmaker
 from alembic import command
 from alembic.config import Config
 from backend.app.api.main import create_app
+from backend.app.api.routers.menus import chef_menu_items_from_snapshot
 from backend.app.api.routers.orders import _strip_owner_fields
 from backend.app.auth.dev_auth import DevAuthManager
 from backend.app.auth.jwt_verifier import AuthenticationError
@@ -44,6 +45,7 @@ from backend.app.schemas.menu import (
     DietaryType,
     MenuCategory,
     MenuItem,
+    MenuSubcategory,
     PriceVariant,
     RestaurantMenu,
     SourceReference,
@@ -821,6 +823,199 @@ def test_postgres_integration_concurrent_table_submissions_single_active_order()
         assert len({oid for oid, _ in results}) == 1
         assert sum(1 for _, ev in results if ev == "order_created") == 1
         assert sum(1 for _, ev in results if ev == "order_updated") == 3
+    finally:
+        session.close()
+        engine.dispose()
+
+
+# ---------------------------------------------------------------------------
+# K17 — Kitchen Manager sold-out surface
+# ---------------------------------------------------------------------------
+
+
+def test_chef_menu_projection_is_price_free_and_skips_archived():
+    src = SourceReference(image_filename="menu.json", page_number=1)
+    menu_id = uuid.uuid4()
+    snapshot = RestaurantMenu(
+        restaurant_id=str(uuid.uuid4()),
+        restaurant_name="Projection Bistro",
+        currency="INR",
+        categories=[
+            MenuCategory(
+                category_id="mains",
+                original_name="Mains",
+                normalised_name="mains",
+                items=[
+                    MenuItem(
+                        item_id="burger_1",
+                        original_name="Garden Burger",
+                        normalised_name="garden burger",
+                        base_price=Decimal("250"),
+                        availability=AvailabilityStatus.AVAILABLE,
+                        source=src,
+                    ),
+                    MenuItem(
+                        item_id="old_1",
+                        original_name="Retired Soup",
+                        normalised_name="retired soup",
+                        base_price=Decimal("120"),
+                        availability=AvailabilityStatus.AVAILABLE,
+                        is_archived=True,
+                        source=src,
+                    ),
+                ],
+                subcategories=[
+                    MenuSubcategory(
+                        subcategory_id="sides",
+                        original_name="Sides",
+                        normalised_name="sides",
+                        items=[
+                            MenuItem(
+                                item_id="fries_1",
+                                original_name="Masala Fries",
+                                normalised_name="masala fries",
+                                base_price=Decimal("99"),
+                                availability=AvailabilityStatus.UNAVAILABLE,
+                                source=src,
+                            )
+                        ],
+                    )
+                ],
+            )
+        ],
+    )
+
+    items = chef_menu_items_from_snapshot(menu_id, snapshot)
+
+    assert [(i.item_id, i.category_name, i.availability) for i in items] == [
+        ("burger_1", "Mains", AvailabilityStatus.AVAILABLE),
+        ("fries_1", "Sides", AvailabilityStatus.UNAVAILABLE),
+    ]
+    for item in items:
+        dumped = item.model_dump()
+        assert set(dumped) == {"menu_id", "item_id", "name", "category_name", "availability"}
+        assert _FORBIDDEN_CHEF_KEYS.isdisjoint(dumped)
+        assert not any("price" in key for key in dumped)
+
+
+def test_postgres_integration_chef_sold_out_toggle_and_isolation():
+    engine, factory = _migrate_and_session()
+    session = factory()
+    try:
+        rest_a, menu_a, owner_a_id, owner_a_email = _seed_restaurant(session, "k17a")
+        rest_b, menu_b, _, _ = _seed_restaurant(session, "k17b")
+
+        chef_id = uuid.uuid4()
+        chef_email = f"km-k17-{uuid.uuid4().hex[:6]}@example.test"
+        session.add(
+            UserProfile(
+                id=chef_id, email=chef_email, full_name="Kitchen Lead", account_role="chef"
+            )
+        )
+        session.flush()
+        session.add(
+            RestaurantMembership(restaurant_id=rest_a.id, user_id=chef_id, role="chef")
+        )
+        session.commit()
+
+        dev_mgr = DevAuthManager()
+        chef_mgr = ChefAuthManager(secret="k" * 40)
+        app = create_app(
+            settings=Settings(
+                PALATE_ENV="local",
+                PALATE_ENABLE_DEV_AUTH=True,
+                PALATE_CHEF_JWT_SECRET="k" * 40,
+            ),
+            token_verifier=dev_mgr,
+            session_factory=factory,
+        )
+        app.state.dev_auth_manager = dev_mgr
+        app.state.chef_auth_manager = chef_mgr
+        app.state.token_verifier = CompositeTokenVerifier(
+            primary=dev_mgr, chef_verifier=chef_mgr
+        )
+        client = TestClient(app)
+        chef_hdr = {
+            "Authorization": "Bearer "
+            + chef_mgr.issue_token(email=chef_email, full_name="Kitchen Lead", user_id=chef_id)[
+                "access_token"
+            ]
+        }
+        owner_hdr = {
+            "Authorization": "Bearer "
+            + dev_mgr.issue_token(email=owner_a_email, user_id=owner_a_id)["access_token"]
+        }
+
+        # Chef lists own published dishes, price-free
+        r_list = client.get(f"/api/v1/chef/restaurants/{rest_a.id}/menu-items", headers=chef_hdr)
+        assert r_list.status_code == 200
+        listed = {item["item_id"]: item for item in r_list.json()}
+        assert listed["burger_1"]["availability"] == "available"
+        assert listed["unavail_1"]["availability"] == "unavailable"
+        for item in listed.values():
+            assert set(item) == {"menu_id", "item_id", "name", "category_name", "availability"}
+            assert not any("price" in key for key in item)
+
+        # Cross-restaurant and non-chef access are both denied
+        assert (
+            client.get(f"/api/v1/chef/restaurants/{rest_b.id}/menu-items", headers=chef_hdr).status_code
+            == 403
+        )
+        assert (
+            client.post(
+                f"/api/v1/chef/restaurants/{rest_b.id}/menus/{menu_b.id}/availability/publish",
+                headers=chef_hdr,
+                json={"updates": [{"item_id": "burger_1", "availability": "unavailable"}]},
+            ).status_code
+            == 403
+        )
+        assert (
+            client.get(f"/api/v1/chef/restaurants/{rest_a.id}/menu-items", headers=owner_hdr).status_code
+            == 403
+        )
+
+        # Kitchen may only flip available/unavailable, not seasonal
+        assert (
+            client.post(
+                f"/api/v1/chef/restaurants/{rest_a.id}/menus/{menu_a.id}/availability/publish",
+                headers=chef_hdr,
+                json={"updates": [{"item_id": "burger_1", "availability": "seasonal"}]},
+            ).status_code
+            == 403
+        )
+
+        # Chef marks burger sold out; list reflects it and guests cannot order it
+        r_toggle = client.post(
+            f"/api/v1/chef/restaurants/{rest_a.id}/menus/{menu_a.id}/availability/publish",
+            headers=chef_hdr,
+            json={"updates": [{"item_id": "burger_1", "availability": "unavailable"}]},
+        )
+        assert r_toggle.status_code == 200
+        r_list2 = client.get(f"/api/v1/chef/restaurants/{rest_a.id}/menu-items", headers=chef_hdr)
+        assert {i["item_id"]: i["availability"] for i in r_list2.json()}["burger_1"] == "unavailable"
+
+        r_guest = client.post(
+            f"/api/v1/public/restaurants/{rest_a.slug}/orders",
+            json={
+                "table_number": "Table 3",
+                "menu_id": str(menu_a.id),
+                "client_request_id": f"req-{uuid.uuid4().hex}",
+                "items": [{"item_id": "burger_1", "quantity": 1}],
+            },
+        )
+        assert r_guest.status_code != 201
+
+        # Chef marks it available again
+        assert (
+            client.post(
+                f"/api/v1/chef/restaurants/{rest_a.id}/menus/{menu_a.id}/availability/publish",
+                headers=chef_hdr,
+                json={"updates": [{"item_id": "burger_1", "availability": "available"}]},
+            ).status_code
+            == 200
+        )
+        r_list3 = client.get(f"/api/v1/chef/restaurants/{rest_a.id}/menu-items", headers=chef_hdr)
+        assert {i["item_id"]: i["availability"] for i in r_list3.json()}["burger_1"] == "available"
     finally:
         session.close()
         engine.dispose()
