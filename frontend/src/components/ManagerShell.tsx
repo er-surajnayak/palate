@@ -20,6 +20,9 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { PalateAgent } from '@/components/agent/PalateAgent';
+import { ProBadge } from '@/components/subscription/LockedFeature';
+import { useRestaurantEntitlements } from '@/lib/subscription/use-entitlements';
 
 interface NavItem {
   label: string;
@@ -27,6 +30,8 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
   matchExact?: boolean;
   matchPrefixes?: string[];
+  /** Premium feature key: shows a PRO lock badge when the plan lacks it. */
+  premiumFeatureKey?: string;
 }
 
 const ACTIVE_NAV_ITEMS: NavItem[] = [
@@ -51,6 +56,13 @@ const ACTIVE_NAV_ITEMS: NavItem[] = [
   },
   { label: 'Live orders', href: '/dashboard/orders', icon: Receipt },
   { label: 'Analytics', href: '/dashboard/analytics', icon: BarChart3 },
+  {
+    label: 'BI Forecasting',
+    href: '/dashboard/analytics?tab=reports-bi',
+    icon: BarChart3,
+    matchPrefixes: [],
+    premiumFeatureKey: 'bi_menu_engineering_forecasting',
+  },
   { label: 'Staff', href: '/dashboard/staff', icon: Users },
   { label: 'Billing', href: '/dashboard/billing', icon: CreditCard },
   { label: 'Subscription', href: '/dashboard/subscription', icon: Crown },
@@ -79,6 +91,7 @@ function SidebarContent({
   showBrand = true,
   onNavigate,
   onSignOut,
+  hasFeature,
 }: {
   pathname: string | null;
   restaurantName: string;
@@ -88,6 +101,7 @@ function SidebarContent({
   showBrand?: boolean;
   onNavigate?: () => void;
   onSignOut: () => void;
+  hasFeature?: (key: string) => boolean | null;
 }) {
   return (
     <div className="flex h-full flex-col justify-between">
@@ -152,7 +166,9 @@ function SidebarContent({
                       className={`h-4 w-4 shrink-0 ${isActive ? 'text-paprika' : 'text-text-muted'}`}
                       aria-hidden
                     />
-                    <span className="truncate">{item.label}</span>
+                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                    {item.premiumFeatureKey &&
+                      hasFeature?.(item.premiumFeatureKey) === false && <ProBadge />}
                   </Link>
                 </li>
               );
@@ -214,6 +230,7 @@ export function ManagerShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { ready, user, isChef, restaurants, activeRestaurant, logout } = useAuth();
+  const { hasFeature } = useRestaurantEntitlements(activeRestaurant?.id);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -296,6 +313,7 @@ export function ManagerShell({ children }: { children: React.ReactNode }) {
           userLabel={userLabel}
           userRole={userRole}
           onSignOut={handleSignOut}
+          hasFeature={hasFeature}
         />
       </aside>
 
@@ -356,15 +374,18 @@ export function ManagerShell({ children }: { children: React.ReactNode }) {
               showBrand={false}
               onNavigate={() => setMobileMenuOpen(false)}
               onSignOut={handleSignOut}
+              hasFeature={hasFeature}
             />
           </div>
         </div>
       )}
 
       {/* Main content */}
-      <main className="min-w-0 flex-1 px-5 py-7 sm:px-8 md:px-8 lg:px-12 lg:py-10">
+      <main className="min-w-0 flex-1 px-5 py-7 pb-28 sm:px-8 md:px-8 lg:px-12 lg:py-10 lg:pb-28">
         <div className="mx-auto w-full max-w-5xl">{children}</div>
       </main>
+
+      <PalateAgent restaurantId={activeRestaurant.id} />
     </div>
   );
 }

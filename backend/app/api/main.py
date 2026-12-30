@@ -18,6 +18,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from backend.app.api.rate_limit import SlidingWindowRateLimiter
 from backend.app.api.routers import (
+    agent,
     analytics,
     audio,
     auth,
@@ -389,6 +390,7 @@ def create_app(
     app.include_router(billing.router, prefix=api_v1_prefix)
     app.include_router(subscription_entitlements.router, prefix=api_v1_prefix)
     app.include_router(analytics.router, prefix=api_v1_prefix)
+    app.include_router(agent.router, prefix=api_v1_prefix)
     app.include_router(conversations.router, prefix=api_v1_prefix)
 
     return app
