@@ -35,6 +35,7 @@ import {
 import { KitchenOrderCard } from './KitchenOrderCard';
 import { RejectOrderModal } from './RejectOrderModal';
 import { KotPrintModal } from '@/components/kitchen/KotPrintModal';
+import { ChefSoldOutPanel } from '@/components/chef/ChefSoldOutPanel';
 import './kitchen.css';
 
 type KitchenTab = 'active' | 'completed' | 'rejected';
@@ -756,6 +757,13 @@ export default function ChefDashboardPage() {
               )}
             </div>
           </>
+        )}
+        {chefRestaurants.length > 0 && activeRestId && (
+          <ChefSoldOutPanel
+            key={activeRestId}
+            restaurantId={activeRestId}
+            onNotify={(kind, title, subtitle) => pushToast(kind, title, subtitle)}
+          />
         )}
       </main>
 
