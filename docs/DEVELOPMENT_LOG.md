@@ -1373,3 +1373,7 @@ No commit, push or cloud deployment was made.
   - `pytest -q` → **182 passed, 49 skipped, 0 failed** (PostgreSQL tests run in GitHub Actions CI with Postgres 17).
   - OpenAPI check → **`OPENAPI_IDENTICAL 118`** (zero schema/path drift vs `frontend/openapi.json`).
 - **DB handoff notes for Tara:** Migration `0013_subscriptions_entitlements` has NOT been applied to hosted Supabase. Once approved and merged, apply `alembic upgrade head`, verify `relrowsecurity=true` and `0` `pg_policies` on `account_subscriptions`, `subscription_entitlement_overrides`, and `subscription_events`, and confirm zero unlinked `restaurants.account_subscription_id` rows (and inspect any `grandfather_pre_slice_a_restaurants` overrides). Keep `0014_subscriptions_not_null` for a later approved follow-up.
+
+## 2026-12-30 — Trial duration 14 → 30 days (fix/trial-30-days)
+
+- Suraj decision: 30-day Starter-level trial everywhere. Updated plan_entitlements.json duration_days, PALATE_SUBSCRIPTION_TRIAL_DAYS default (.env.example + config), ensure_owner_subscription default, 0013 backfill default (fresh installs), and A1 test assertion. Forecasting 14-day order-history requirement is unrelated and unchanged. Existing hosted trials already created keep their stored end dates unless extended separately.
