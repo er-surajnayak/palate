@@ -198,10 +198,10 @@ export function SubscriptionPanel({
   }
 
   const subscription = subscriptionQuery.data;
-  const plans = [...catalog.data.plans].sort((a, b) => planRank(a.plan_code) - planRank(b.plan_code));
+  const plans = [...(catalog.data.plans ?? [])].sort((a, b) => planRank(a.plan_code) - planRank(b.plan_code));
   const currentPlan = plans.find((p) => p.plan_code === subscription.plan_code);
-  const trialDays = catalog.data.trial_defaults.duration_days;
-  const tablesCapRaw = subscription.entitlements.max_tables_per_restaurant;
+  const trialDays = catalog.data.trial_defaults?.duration_days ?? 30;
+  const tablesCapRaw = subscription.entitlements?.max_tables_per_restaurant;
   const tablesCap = typeof tablesCapRaw === 'number' ? tablesCapRaw : null;
   const isDowngrade =
     pendingPlan !== null && planRank(pendingPlan.plan_code) < planRank(subscription.plan_code);
@@ -209,7 +209,7 @@ export function SubscriptionPanel({
     ? `Trial ends ${new Date(subscription.trial_ends_at).toLocaleDateString('en-IN')}`
     : subscription.current_period_ends_at
       ? `Renews ${new Date(subscription.current_period_ends_at).toLocaleDateString('en-IN')}`
-      : `Status: ${subscription.effective_status.replaceAll('_', ' ')}`;
+      : `Status: ${(subscription.effective_status ?? 'unknown').replaceAll('_', ' ')}`;
 
   async function confirmChange() {
     if (!pendingPlan) return;
@@ -259,8 +259,8 @@ export function SubscriptionPanel({
         <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
           <UsageBar
             label="Outlets"
-            used={subscription.usage.active_restaurants}
-            cap={subscription.usage.max_restaurants}
+            used={subscription.usage?.active_restaurants ?? 0}
+            cap={subscription.usage?.max_restaurants ?? null}
           />
           {tableCount !== null && (
             <UsageBar label="Tables / QR" used={tableCount} cap={tablesCap} />
@@ -271,7 +271,7 @@ export function SubscriptionPanel({
               Ask Palate AI search
             </p>
             <p className="mt-1 text-sm font-bold text-espresso">
-              {subscription.entitlements.ask_palate_ai_concierge ? (
+              {subscription.entitlements?.ask_palate_ai_concierge ? (
                 <span className="font-semibold text-herb">Unlimited</span>
               ) : (
                 'Not included'
@@ -363,7 +363,7 @@ export function SubscriptionPanel({
                         <Check className="mt-0.5 h-4 w-4 shrink-0 text-herb" aria-hidden />
                         <span>
                           <span className="text-text-muted">{ENTITLEMENT_LABELS[key]}: </span>
-                          {formatEntitlementValue(plan.entitlements[key])}
+                          {formatEntitlementValue(plan.entitlements?.[key])}
                         </span>
                       </li>
                     ))}
@@ -432,10 +432,10 @@ export function SubscriptionPanel({
                   <tr key={key} className="border-b border-border/70">
                     <td className="py-2 pr-3 text-text-muted">{ENTITLEMENT_LABELS[key]}</td>
                     <td className="py-2 pr-3 text-espresso">
-                      {formatEntitlementValue(currentPlan.entitlements[key])}
+                      {formatEntitlementValue(currentPlan.entitlements?.[key])}
                     </td>
                     <td className="py-2 font-semibold text-espresso">
-                      {formatEntitlementValue(pendingPlan.entitlements[key])}
+                      {formatEntitlementValue(pendingPlan.entitlements?.[key])}
                     </td>
                   </tr>
                 ))}
@@ -494,11 +494,11 @@ export function SubscriptionPanel({
           <p className="mt-3 text-sm text-text-muted">Loading activity…</p>
         ) : eventsQuery.isError ? (
           <p className="mt-3 text-sm text-text-muted">Activity couldn&apos;t be loaded.</p>
-        ) : !eventsQuery.data || eventsQuery.data.items.length === 0 ? (
+        ) : !eventsQuery.data || (eventsQuery.data.items ?? []).length === 0 ? (
           <p className="mt-3 text-sm text-text-muted">No subscription changes yet.</p>
         ) : (
           <ul className="mt-3 space-y-2 text-sm text-espresso">
-            {eventsQuery.data.items.map((event) => (
+            {(eventsQuery.data.items ?? []).map((event) => (
               <li key={event.id} className="flex flex-wrap justify-between gap-2 border-b border-border/70 pb-2">
                 <span className="capitalize">{event.event_type.replaceAll('_', ' ')}</span>
                 <span className="text-text-muted">
