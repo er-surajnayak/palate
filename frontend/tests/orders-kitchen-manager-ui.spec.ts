@@ -420,7 +420,7 @@ test('PR C screenshots & zero-Carbon verification: KM login, KDS, Staff, Orders,
   await page.getByRole('button', { name: /Add to Shortlist/ }).click();
   await page.getByRole('button', { name: /Shortlist · 1 item/ }).click();
   await expect(page.getByText('Estimated subtotal')).toBeVisible();
-  await expect(page.getByText(/no online payment is taken here/i)).toBeVisible();
+  await expect(page.getByText(/no payment is taken in this app/i)).toBeVisible();
   await page.waitForTimeout(450);
   await page.screenshot({
     path: path.join(screenshotDir, 'guest-order-390.png'),

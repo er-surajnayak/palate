@@ -9870,6 +9870,33 @@
             "title": "Paper Width Mm",
             "default": 80
           },
+          "upi_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upi Id"
+          },
+          "upi_payee_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upi Payee Name"
+          },
+          "accept_upi_payments": {
+            "type": "boolean",
+            "title": "Accept Upi Payments",
+            "default": false
+          },
           "updated_at": {
             "anyOf": [
               {
@@ -10115,6 +10142,41 @@
               }
             ],
             "title": "Paper Width Mm"
+          },
+          "upi_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upi Id"
+          },
+          "upi_payee_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upi Payee Name"
+          },
+          "accept_upi_payments": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accept Upi Payments"
           }
         },
         "type": "object",
@@ -14847,6 +14909,16 @@
               }
             ],
             "title": "Receipt Qr Url"
+          },
+          "upi_payment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReceiptUpiPayment"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -15208,6 +15280,41 @@
           "amount_minor"
         ],
         "title": "ReceiptTaxLine"
+      },
+      "ReceiptUpiPayment": {
+        "properties": {
+          "upi_id": {
+            "type": "string",
+            "title": "Upi Id"
+          },
+          "payee_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee Name"
+          },
+          "amount_minor": {
+            "type": "integer",
+            "title": "Amount Minor"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "default": "INR"
+          }
+        },
+        "type": "object",
+        "required": [
+          "upi_id",
+          "amount_minor"
+        ],
+        "title": "ReceiptUpiPayment",
+        "description": "Direct-to-owner UPI details for a session-scoped bill/receipt.\n\nPresent only when the owner enabled ``accept_upi_payments`` and set a\nUPI ID. The guest pays the restaurant directly; Palate does not process\nor verify the payment. Never included in public menu payloads."
       },
       "RecommendationCard": {
         "properties": {

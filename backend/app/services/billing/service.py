@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from enum import Enum
 import hashlib
+import re
 from typing import Any
 import uuid
 
@@ -58,6 +59,25 @@ class BillingValidationError(ValueError):
 
 class BillingConflictError(RuntimeError):
     pass
+
+
+# Direct-to-owner UPI ID (VPA) format, e.g. ``restaurant@okhdfcbank``.
+# Deliberately permissive on the handle part; PSP suffix is alphabetic.
+UPI_ID_PATTERN = re.compile(r"^[a-zA-Z0-9._-]{2,}@[a-zA-Z]{2,}$")
+
+
+def validate_upi_id(raw: str | None) -> str | None:
+    """Normalize/validate a UPI ID; empty input clears it (returns None)."""
+    if raw is None:
+        return None
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+    if any(ch.isspace() for ch in cleaned) or not UPI_ID_PATTERN.match(cleaned):
+        raise BillingValidationError(
+            "Enter a valid UPI ID, for example restaurant@okhdfcbank."
+        )
+    return cleaned
 
 
 def _utcnow() -> datetime:
@@ -306,6 +326,9 @@ def serialize_billing_config(
             "kot_header": None,
             "show_receipt_qr": False,
             "paper_width_mm": 80,
+            "upi_id": None,
+            "upi_payee_name": None,
+            "accept_upi_payments": False,
             "updated_at": None,
         }
     return {
@@ -328,6 +351,9 @@ def serialize_billing_config(
         "kot_header": config.kot_header,
         "show_receipt_qr": bool(config.show_receipt_qr),
         "paper_width_mm": int(config.paper_width_mm or 80),
+        "upi_id": config.upi_id,
+        "upi_payee_name": config.upi_payee_name,
+        "accept_upi_payments": bool(config.accept_upi_payments),
         "updated_at": config.updated_at.isoformat() if config.updated_at else None,
     }
 
@@ -367,6 +393,9 @@ def update_billing_config(
     kot_header: str | None = None,
     show_receipt_qr: bool | None = None,
     paper_width_mm: int | None = None,
+    upi_id: str | None = None,
+    upi_payee_name: str | None = None,
+    accept_upi_payments: bool | None = None,
     fields_set: set[str] | None = None,
 ) -> RestaurantBillingConfig:
     provided = fields_set if fields_set is not None else {
@@ -388,6 +417,9 @@ def update_billing_config(
         "kot_header",
         "show_receipt_qr",
         "paper_width_mm",
+        "upi_id",
+        "upi_payee_name",
+        "accept_upi_payments",
     }
     config = get_billing_config(session, restaurant_id=restaurant_id)
     if config is None:
@@ -446,6 +478,18 @@ def update_billing_config(
         if int(paper_width_mm) not in {58, 80, 210}:
             raise BillingValidationError("paper_width_mm must be 58, 80, or 210.")
         config.paper_width_mm = int(paper_width_mm)
+    if "upi_id" in provided:
+        config.upi_id = validate_upi_id(upi_id)
+    if "upi_payee_name" in provided:
+        config.upi_payee_name = (
+            upi_payee_name.strip() if upi_payee_name and upi_payee_name.strip() else None
+        )
+    if "accept_upi_payments" in provided and accept_upi_payments is not None:
+        config.accept_upi_payments = bool(accept_upi_payments)
+    if config.accept_upi_payments and not config.upi_id:
+        raise BillingValidationError(
+            "Add a UPI ID before accepting direct UPI payments."
+        )
 
     session.add(
         AuditLog(
