@@ -3331,6 +3331,128 @@
         }
       }
     },
+    "/api/v1/chef/restaurants/{restaurant_id}/menu-items": {
+      "get": {
+        "tags": [
+          "chef-menu"
+        ],
+        "summary": "List Chef Menu Items",
+        "description": "Published dishes for the assigned restaurant, price-free (K17).",
+        "operationId": "list_chef_menu_items_api_v1_chef_restaurants__restaurant_id__menu_items_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChefMenuItemResponse"
+                  },
+                  "title": "Response List Chef Menu Items Api V1 Chef Restaurants  Restaurant Id  Menu Items Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/chef/restaurants/{restaurant_id}/menus/{menu_id}/availability/publish": {
+      "post": {
+        "tags": [
+          "chef-menu"
+        ],
+        "summary": "Publish Chef Availability Only",
+        "description": "Kitchen Manager marks dishes sold out / available again (K17).\n\nSame scoped publish as the manager endpoint; kitchen may only flip\nbetween available and unavailable (no seasonal/unknown from the pass).",
+        "operationId": "publish_chef_availability_only_api_v1_chef_restaurants__restaurant_id__menus__menu_id__availability_publish_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScopedAvailabilityPublishRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/ingestion-jobs": {
       "post": {
         "tags": [
@@ -10575,6 +10697,46 @@
           "conflict"
         ],
         "title": "ChangeType"
+      },
+      "ChefMenuItemResponse": {
+        "properties": {
+          "menu_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Id"
+          },
+          "item_id": {
+            "type": "string",
+            "title": "Item Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "category_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Name"
+          },
+          "availability": {
+            "$ref": "#/components/schemas/AvailabilityStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "menu_id",
+          "item_id",
+          "name",
+          "availability"
+        ],
+        "title": "ChefMenuItemResponse",
+        "description": "Price-free published-menu projection for Kitchen Manager sold-out (K17).\n\nDeliberately carries no price/cost fields, matching the chef order\nprojection rule: kitchen sees dish identity and availability only."
       },
       "ChefOrderItemResponse": {
         "properties": {

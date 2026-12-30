@@ -880,6 +880,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chef/restaurants/{restaurant_id}/menu-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Chef Menu Items
+         * @description Published dishes for the assigned restaurant, price-free (K17).
+         */
+        get: operations["list_chef_menu_items_api_v1_chef_restaurants__restaurant_id__menu_items_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chef/restaurants/{restaurant_id}/menus/{menu_id}/availability/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish Chef Availability Only
+         * @description Kitchen Manager marks dishes sold out / available again (K17).
+         *
+         *     Same scoped publish as the manager endpoint; kitchen may only flip
+         *     between available and unavailable (no seasonal/unknown from the pass).
+         */
+        post: operations["publish_chef_availability_only_api_v1_chef_restaurants__restaurant_id__menus__menu_id__availability_publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/ingestion-jobs": {
         parameters: {
             query?: never;
@@ -2790,6 +2833,27 @@ export interface components {
          * @enum {string}
          */
         ChangeType: "new_item" | "modified_item" | "unchanged_item" | "removal_candidate" | "ambiguous_match" | "conflict";
+        /**
+         * ChefMenuItemResponse
+         * @description Price-free published-menu projection for Kitchen Manager sold-out (K17).
+         *
+         *     Deliberately carries no price/cost fields, matching the chef order
+         *     projection rule: kitchen sees dish identity and availability only.
+         */
+        ChefMenuItemResponse: {
+            /**
+             * Menu Id
+             * Format: uuid
+             */
+            menu_id: string;
+            /** Item Id */
+            item_id: string;
+            /** Name */
+            name: string;
+            /** Category Name */
+            category_name?: string | null;
+            availability: components["schemas"]["AvailabilityStatus"];
+        };
         /**
          * ChefOrderItemResponse
          * @description STRICT kitchen projection: zero price, total, discount, tax, or payment fields.
@@ -7438,6 +7502,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_chef_menu_items_api_v1_chef_restaurants__restaurant_id__menu_items_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChefMenuItemResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_chef_availability_only_api_v1_chef_restaurants__restaurant_id__menus__menu_id__availability_publish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                menu_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScopedAvailabilityPublishRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionSummaryResponse"];
                 };
             };
             /** @description Validation Error */
