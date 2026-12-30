@@ -25,6 +25,11 @@ from backend.app.auth.dependencies import (
     require_restaurant_role,
 )
 from backend.app.db.models import RestaurantTable
+from backend.app.services.subscriptions import (
+    EntitlementContext,
+    assert_quota_available,
+    require_entitlement,
+)
 
 router = APIRouter(prefix="/restaurants/{restaurant_id}/tables", tags=["tables"])
 
@@ -108,9 +113,19 @@ def list_tables(
 def create_table(
     restaurant_id: uuid.UUID,
     body: TableCreateRequest,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement(None, minimum_role=RestaurantRole.MANAGER, require_writes=True)),
     session: Session = Depends(get_db_session),
 ):
+    current_tables = int(
+        session.scalar(
+            select(func.count(RestaurantTable.id)).where(
+                RestaurantTable.restaurant_id == restaurant_id,
+                RestaurantTable.is_archived.is_(False),
+            )
+        )
+        or 0
+    )
+    assert_quota_available(ent.resolved, "max_tables_per_restaurant", current_tables, increment=1)
     clean_name = body.name.strip()
     clean_section = _normalize_section(body.section)
     max_order = session.scalar(
@@ -143,9 +158,21 @@ def create_table(
 def bulk_create_tables(
     restaurant_id: uuid.UUID,
     body: TableBulkCreateRequest,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement(None, minimum_role=RestaurantRole.MANAGER, require_writes=True)),
     session: Session = Depends(get_db_session),
 ):
+    current_tables = int(
+        session.scalar(
+            select(func.count(RestaurantTable.id)).where(
+                RestaurantTable.restaurant_id == restaurant_id,
+                RestaurantTable.is_archived.is_(False),
+            )
+        )
+        or 0
+    )
+    assert_quota_available(
+        ent.resolved, "max_tables_per_restaurant", current_tables, increment=body.count
+    )
     clean_prefix = body.prefix.strip()
     clean_section = _normalize_section(body.section)
     end_num = body.starting_number + body.count - 1
@@ -193,7 +220,7 @@ def update_table(
     restaurant_id: uuid.UUID,
     table_id: uuid.UUID,
     body: TableUpdateRequest,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement(None, minimum_role=RestaurantRole.MANAGER, require_writes=True)),
     session: Session = Depends(get_db_session),
 ):
     tbl = _get_restaurant_table(session, restaurant_id, table_id)
@@ -228,7 +255,7 @@ def update_table(
 def archive_table(
     restaurant_id: uuid.UUID,
     table_id: uuid.UUID,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement(None, minimum_role=RestaurantRole.MANAGER, require_writes=True)),
     session: Session = Depends(get_db_session),
 ):
     tbl = _get_restaurant_table(session, restaurant_id, table_id)
@@ -244,11 +271,21 @@ def archive_table(
 def restore_table(
     restaurant_id: uuid.UUID,
     table_id: uuid.UUID,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement(None, minimum_role=RestaurantRole.MANAGER, require_writes=True)),
     session: Session = Depends(get_db_session),
 ):
     tbl = _get_restaurant_table(session, restaurant_id, table_id)
     if tbl.is_archived:
+        current_tables = int(
+            session.scalar(
+                select(func.count(RestaurantTable.id)).where(
+                    RestaurantTable.restaurant_id == restaurant_id,
+                    RestaurantTable.is_archived.is_(False),
+                )
+            )
+            or 0
+        )
+        assert_quota_available(ent.resolved, "max_tables_per_restaurant", current_tables, increment=1)
         tbl.is_archived = False
         tbl.archived_at = None
         tbl.status = "active"
@@ -267,7 +304,7 @@ def restore_table(
 def bulk_action_tables(
     restaurant_id: uuid.UUID,
     body: TableBulkActionRequest,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement(None, minimum_role=RestaurantRole.MANAGER, require_writes=True)),
     session: Session = Depends(get_db_session),
 ):
     tables = session.scalars(

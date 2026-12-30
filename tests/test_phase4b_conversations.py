@@ -284,8 +284,32 @@ def session_factory(db_engine):
 def _seed_published_restaurant(session_factory, slug_prefix: str = "spice") -> tuple[uuid.UUID, uuid.UUID, str]:
     slug = f"{slug_prefix}-{uuid.uuid4().hex[:8]}"
     with session_scope(session_factory) as session:
+        from backend.app.db.models import AccountSubscription, UserProfile
+
+        owner_id = uuid.uuid4()
+        session.add(
+            UserProfile(
+                id=owner_id,
+                email=f"conv-owner-{owner_id.hex[:8]}@example.test",
+                full_name="Conv Owner",
+                account_role="standard",
+            )
+        )
+        session.flush()
+        sub = AccountSubscription(
+            id=uuid.uuid4(),
+            owner_user_id=owner_id,
+            plan_code="professional",
+            status="active",
+            pricing_status="tbd",
+            version=1,
+        )
+        session.add(sub)
+        session.flush()
+
         lifecycle = MenuLifecycleService(session)
         rest = lifecycle.create_restaurant(name=f"Test {slug}", slug=slug, currency="INR", timezone_name="Asia/Kolkata")
+        rest.account_subscription_id = sub.id
         menu_obj = lifecycle.create_menu(restaurant_id=rest.id, name="Main Menu")
         rev1 = lifecycle.persist_draft_revision(
             restaurant_id=rest.id,

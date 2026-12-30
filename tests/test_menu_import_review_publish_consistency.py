@@ -155,6 +155,19 @@ def test_end_to_end_api_import_review_apply_publish_and_public_menu(tmp_path: Pa
 
         svc = MenuLifecycleService(session)
         rest = svc.create_restaurant(name=f"Consistency {suffix}", slug=f"consistency-{suffix}", currency="INR", actor=owner_email)
+        from backend.app.db.models import AccountSubscription
+
+        sub = AccountSubscription(
+            id=uuid.uuid4(),
+            owner_user_id=owner_id,
+            plan_code="professional",
+            status="active",
+            pricing_status="tbd",
+            version=1,
+        )
+        session.add(sub)
+        session.flush()
+        rest.account_subscription_id = sub.id
         session.add(RestaurantMembership(restaurant_id=rest.id, user_id=owner_id, role="owner"))
         menu = svc.create_menu(restaurant_id=rest.id, name="Main Menu", actor=owner_email)
 
@@ -360,6 +373,19 @@ def test_publish_rebuilds_partial_menu_item_index_without_integrity_error():
             currency="INR",
             actor=owner_email,
         )
+        from backend.app.db.models import AccountSubscription
+
+        sub = AccountSubscription(
+            id=uuid.uuid4(),
+            owner_user_id=owner_id,
+            plan_code="professional",
+            status="active",
+            pricing_status="tbd",
+            version=1,
+        )
+        session.add(sub)
+        session.flush()
+        rest.account_subscription_id = sub.id
         session.add(RestaurantMembership(restaurant_id=rest.id, user_id=owner_id, role="owner"))
         menu = svc.create_menu(restaurant_id=rest.id, name="Main Menu", actor=owner_email)
 

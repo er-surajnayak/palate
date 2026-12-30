@@ -105,6 +105,10 @@ def test_complex_outage_offers_recovery_without_unsafe_cards(monkeypatch, suffix
                      intelligence_provider=FakeIntelligenceProvider(fail_llm=True))
     app.dependency_overrides[get_db_session] = lambda: SimpleNamespace()
     session = ConversationSession(session_token="fixture", menu_id=menu_id, preferences={}, messages=[])
+    monkeypatch.setattr(
+        "backend.app.api.routers.conversations._enforce_ask_palate_entitlement",
+        lambda *args, **kwargs: None,
+    )
     monkeypatch.setattr(ConversationalIntelligenceService, "get_session", lambda self, **kwargs: session)
     monkeypatch.setattr(ConversationalIntelligenceService, "_resolve_published", lambda *args: (
         SimpleNamespace(id=menu_id, name="Test"), SimpleNamespace(id=menu_id),

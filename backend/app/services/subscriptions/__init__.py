@@ -64,11 +64,29 @@ _SERVICE_EXPORTS = frozenset(
 )
 
 
+_DEPENDENCY_EXPORTS = frozenset(
+    {
+        "AccountEntitlementContext",
+        "EntitlementContext",
+        "enforce_public_restaurant_entitlement",
+        "get_entitlement_config",
+        "require_account_entitlement",
+        "require_entitlement",
+        "resolve_restaurant_subscription_or_fail_closed",
+        "set_rls_guc",
+    }
+)
+
+
 def __getattr__(name: str):
     if name in _SERVICE_EXPORTS:
         from backend.app.services.subscriptions import service as _service
 
         return getattr(_service, name)
+    if name in _DEPENDENCY_EXPORTS:
+        from backend.app.services.subscriptions import dependencies as _dependencies
+
+        return getattr(_dependencies, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -77,12 +95,14 @@ __all__ = [
     "BOOLEAN_FEATURE_KEYS",
     "DEFAULT_ENTITLEMENTS_PATH",
     "QUOTA_FEATURE_KEYS",
+    "AccountEntitlementContext",
     "CreditBudgetDecision",
     "CreditConversionRates",
     "CreditDecisionOutcome",
     "CreditMeteringConfig",
     "EntitlementConfig",
     "EntitlementConfigError",
+    "EntitlementContext",
     "EntitlementDeniedError",
     "EntitlementErrorCode",
     "EntitlementValues",
@@ -106,8 +126,10 @@ __all__ = [
     "change_subscription_plan",
     "count_subscription_restaurants",
     "create_restaurant_under_subscription",
+    "enforce_public_restaurant_entitlement",
     "ensure_owner_subscription",
     "evaluate_credit_budget",
+    "get_entitlement_config",
     "get_owner_subscription",
     "is_status_entitled_for_writes",
     "list_active_overrides",
@@ -116,10 +138,14 @@ __all__ = [
     "meter_usage",
     "parse_plan_code",
     "project_restaurant_entitlements",
+    "require_account_entitlement",
+    "require_entitlement",
     "resolve_effective_status",
     "resolve_entitlements",
     "resolve_restaurant_entitlements",
+    "resolve_restaurant_subscription_or_fail_closed",
     "set_entitlement_override",
+    "set_rls_guc",
     "status_denial_code",
     "unarchive_restaurant_under_subscription",
     "usage_from_intelligence_telemetry",

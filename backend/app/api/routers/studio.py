@@ -42,6 +42,7 @@ from backend.app.services.studio import (
     compile_and_preview_studio_plan,
     plan_studio_instruction,
 )
+from backend.app.services.subscriptions import EntitlementContext, require_entitlement
 from backend.app.storage import ObjectStorage, StorageSecurityError
 from backend.app.workers.ingestion_worker import IngestionJobWorker
 
@@ -179,9 +180,10 @@ def _load_menu_snapshot(
 @router.get("/sessions", response_model=list[StudioSessionResponse])
 def list_studio_sessions(
     restaurant_id: uuid.UUID,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("ai_menu_studio_voice", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=True)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     rows = session.scalars(
         select(MenuStudioSession)
         .where(
@@ -199,9 +201,10 @@ def list_studio_sessions(
 def create_studio_session(
     restaurant_id: uuid.UUID,
     body: StudioSessionCreateRequest,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("ai_menu_studio_voice", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=False)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     menu, _ = _load_menu_snapshot(session, restaurant_id, body.menu_id)
     row = MenuStudioSession(
         restaurant_id=restaurant_id,
@@ -219,9 +222,10 @@ def create_studio_session(
 def get_studio_session(
     restaurant_id: uuid.UUID,
     session_id: uuid.UUID,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("ai_menu_studio_voice", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=True)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     row = _get_session_row(session, restaurant_id, session_id, access.user.user_id)
     return _to_session_response(row)
 
@@ -230,9 +234,10 @@ def get_studio_session(
 def archive_studio_session(
     restaurant_id: uuid.UUID,
     session_id: uuid.UUID,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("ai_menu_studio_voice", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=False)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     row = _get_session_row(session, restaurant_id, session_id, access.user.user_id)
     row.status = "archived"
     row.pending_proposal = None
@@ -245,9 +250,10 @@ def send_studio_message(
     session_id: uuid.UUID,
     body: StudioMessageRequest,
     request: Request,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("ai_menu_studio_voice", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=False)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     row = _get_session_row(session, restaurant_id, session_id, access.user.user_id)
     restaurant = session.get(Restaurant, restaurant_id)
     if restaurant is None:
@@ -309,9 +315,10 @@ def apply_studio_session_proposal(
     restaurant_id: uuid.UUID,
     session_id: uuid.UUID,
     proposal_id: str,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("ai_menu_studio_voice", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=False)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     row = _get_session_row(session, restaurant_id, session_id, access.user.user_id)
     if not row.pending_proposal:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No pending proposal to apply.")
@@ -369,9 +376,10 @@ def reject_studio_session_proposal(
     restaurant_id: uuid.UUID,
     session_id: uuid.UUID,
     proposal_id: str,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("ai_menu_studio_voice", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=False)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     row = _get_session_row(session, restaurant_id, session_id, access.user.user_id)
     if not row.pending_proposal or row.pending_proposal.get("proposal_id") != proposal_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pending proposal not found.")
@@ -400,10 +408,11 @@ async def ingest_files_via_studio(
     mode: Literal["create_new", "merge_update", "full_replacement"] = Form(default="merge_update"),
     instruction: str | None = Form(default=None),
     _: None = Depends(rate_limit_ingestion),
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("ai_menu_studio_voice", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=False)),
     session: Session = Depends(get_db_session),
 ):
     """Upload menu photos, PDFs, CSV, or Excel directly inside AI Menu Studio."""
+    access = ent.access
     row = _get_session_row(session, restaurant_id, session_id, access.user.user_id)
     restaurant = session.get(Restaurant, restaurant_id)
     if restaurant is None:

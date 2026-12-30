@@ -449,6 +449,19 @@ def _seed_restaurant(session, label: str):
         timezone_name="Asia/Kolkata",
         actor=owner_email,
     )
+    from backend.app.db.models import AccountSubscription
+
+    sub = AccountSubscription(
+        id=uuid.uuid4(),
+        owner_user_id=owner_id,
+        plan_code="professional",
+        status="active",
+        pricing_status="tbd",
+        version=1,
+    )
+    session.add(sub)
+    session.flush()
+    rest.account_subscription_id = sub.id
     session.add(RestaurantMembership(restaurant_id=rest.id, user_id=owner_id, role="owner"))
     menu = svc.create_menu(restaurant_id=rest.id, name="Main Menu", actor=owner_email)
 

@@ -43,6 +43,18 @@ from backend.app.db.models import (
     UserProfile,
 )
 from backend.app.services.persistence import MenuLifecycleService
+from backend.app.services.subscriptions import (
+    EntitlementContext,
+    EntitlementDeniedError,
+    assert_quota_available,
+    ensure_owner_subscription,
+    get_entitlement_config,
+    lock_subscription_and_check_restaurant_capacity,
+    require_entitlement,
+    resolve_restaurant_subscription_or_fail_closed,
+    set_rls_guc,
+    status_denial_code,
+)
 from backend.app.storage import ObjectStorage, StorageSecurityError
 
 router = APIRouter(prefix="/restaurants", tags=["restaurants"])
@@ -161,15 +173,26 @@ def _build_restaurant_responses(
 @router.post("", response_model=RestaurantResponse, status_code=status.HTTP_201_CREATED)
 def create_restaurant(
     body: RestaurantCreateRequest,
+    request: Request,
     user: AuthenticatedUser = Depends(require_non_chef_user),
     session: Session = Depends(get_db_session),
 ):
+    set_rls_guc(session, "app.current_user_id", str(user.user_id))
     svc = MenuLifecycleService(session)
     if svc.restaurants.get_by_slug(body.slug) is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Restaurant slug '{body.slug}' is already taken.",
         )
+
+    cfg = get_entitlement_config(request)
+    settings = getattr(request.app.state, "settings", None)
+    sub, _ = ensure_owner_subscription(
+        session, user.user_id, config=cfg, settings=settings
+    )
+    sub, _, _ = lock_subscription_and_check_restaurant_capacity(
+        session, sub.id, config=cfg
+    )
 
     restaurant = svc.create_restaurant(
         name=body.name,
@@ -178,6 +201,7 @@ def create_restaurant(
         timezone_name=body.timezone,
         actor=user.email,
     )
+    restaurant.account_subscription_id = sub.id
     restaurant.description = body.description
     restaurant.address = body.address
     restaurant.city = body.city
@@ -231,14 +255,36 @@ def get_restaurant(
 def update_restaurant(
     restaurant_id: uuid.UUID,
     body: RestaurantUpdateRequest,
+    request: Request,
     access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.OWNER)),
     session: Session = Depends(get_db_session),
 ):
+    set_rls_guc(session, "app.current_restaurant_id", str(access.restaurant_id))
+    set_rls_guc(session, "app.current_user_id", str(access.user.user_id))
     r = session.get(Restaurant, restaurant_id)
     if r is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restaurant not found.")
 
     update_fields = body.model_dump(exclude_unset=True)
+    target_status = update_fields.get("status")
+    _, resolved = resolve_restaurant_subscription_or_fail_closed(session, request, r)
+    if r.status == "archived" and target_status in {"active", "inactive"}:
+        # Unarchiving consumes active quota: re-check under FOR UPDATE subscription lock.
+        cfg = get_entitlement_config(request)
+        lock_subscription_and_check_restaurant_capacity(
+            session, r.account_subscription_id, config=cfg  # type: ignore[arg-type]
+        )
+    elif not resolved.is_entitled_for_writes:
+        raise EntitlementDeniedError(
+            code=status_denial_code(resolved.effective_status),
+            detail=(
+                "Your subscription does not permit restaurant updates in its current "
+                f"state ('{resolved.effective_status.value}')."
+            ),
+            plan_code=resolved.plan_code,
+            subscription_status=resolved.effective_status,
+        )
+
     for field, value in update_fields.items():
         if field == "branding_metadata" and value is not None:
             merged = dict(r.branding_metadata or {})
@@ -257,9 +303,10 @@ async def upload_restaurant_asset(
     asset_type: Literal["logo", "cover"],
     request: Request,
     file: UploadFile = File(...),
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement(None, minimum_role=RestaurantRole.MANAGER, require_writes=True)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     r = session.get(Restaurant, restaurant_id)
     if r is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restaurant not found.")
@@ -305,9 +352,10 @@ def delete_restaurant_asset(
     restaurant_id: uuid.UUID,
     asset_type: Literal["logo", "cover"],
     request: Request,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement(None, minimum_role=RestaurantRole.MANAGER, require_writes=True)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     r = session.get(Restaurant, restaurant_id)
     if r is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restaurant not found.")
@@ -517,9 +565,25 @@ def list_kitchen_managers(
 def add_kitchen_manager(
     restaurant_id: uuid.UUID,
     body: KitchenManagerCreateRequest,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement(None, minimum_role=RestaurantRole.MANAGER, require_writes=True)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
+    current_km_count = int(
+        session.scalar(
+            select(func.count(RestaurantMembership.id)).where(
+                RestaurantMembership.restaurant_id == access.restaurant_id,
+                RestaurantMembership.role == RestaurantRole.CHEF.value,
+            )
+        )
+        or 0
+    )
+    assert_quota_available(
+        ent.resolved,
+        "max_kitchen_managers_per_restaurant",
+        current_km_count,
+        increment=1,
+    )
     norm_email = body.email.strip().lower()
     if "@" not in norm_email or "." not in norm_email.split("@", 1)[-1]:
         raise HTTPException(

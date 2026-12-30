@@ -20,6 +20,7 @@ from backend.app.auth.dependencies import (
 from backend.app.db.models import AuditLog, IngestionJob
 from backend.app.schemas.updates import IngestionMode
 from backend.app.services.persistence import MenuLifecycleService
+from backend.app.services.subscriptions import EntitlementContext, require_entitlement
 from backend.app.storage import ObjectStorage
 
 router = APIRouter(
@@ -71,9 +72,10 @@ async def create_ingestion_job(
     files: list[UploadFile] = File(...),
     mode: IngestionMode = Form(default=IngestionMode.CREATE_NEW),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("menu_management", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=False)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     max_files = getattr(request.app.state.settings, "palate_max_upload_files", 20)
     if not files or len(files) > max_files:
         raise HTTPException(
@@ -186,9 +188,10 @@ def resume_with_mappings(
     menu_id: uuid.UUID,
     job_id: uuid.UUID,
     body: ColumnMappingResumeRequest,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("menu_management", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=False)),
     session: Session = Depends(get_db_session),
 ):
+    _ = ent
     job = session.scalar(
         select(IngestionJob)
         .where(
