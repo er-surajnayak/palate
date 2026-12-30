@@ -43,7 +43,12 @@ export function ChefSoldOutPanel({ restaurantId, onNotify }: ChefSoldOutPanelPro
         signal,
       }),
   });
-  const items = useMemo(() => itemsQuery.data ?? [], [itemsQuery.data]);
+  // Defensive: a malformed payload must degrade to the empty state, never
+  // crash the whole KDS page (mocked catch-all fixtures return {}).
+  const items = useMemo(
+    () => (Array.isArray(itemsQuery.data) ? itemsQuery.data : []),
+    [itemsQuery.data]
+  );
   const loading = itemsQuery.isLoading;
   const loadError = itemsQuery.isError
     ? itemsQuery.error instanceof ApiError
@@ -89,7 +94,7 @@ export function ChefSoldOutPanel({ restaurantId, onNotify }: ChefSoldOutPanelPro
       queryClient.setQueryData<ChefMenuItem[]>(
         ['chef-menu-items', restaurantId],
         (prev) =>
-          prev?.map((entry) =>
+          (Array.isArray(prev) ? prev : []).map((entry) =>
             entry.menu_id === item.menu_id && entry.item_id === item.item_id
               ? { ...entry, availability: next }
               : entry
