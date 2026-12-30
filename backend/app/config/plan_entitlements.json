@@ -18,7 +18,7 @@
   },
   "trial_defaults": {
     "enabled": true,
-    "duration_days": 14,
+    "duration_days": 30,
     "default_plan_code": "starter"
   },
   "plans": {
