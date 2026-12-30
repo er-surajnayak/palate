@@ -59,6 +59,32 @@ class Settings(BaseSettings):
     palate_pdf_min_text_chars: int = Field(default=40, alias="PALATE_PDF_MIN_TEXT_CHARS")
     palate_max_retries: int = Field(default=3, alias="PALATE_MAX_RETRIES")
 
+    # Subscription entitlements (Slice A1 — pricing/credits TBD, no free plan)
+    palate_subscription_trial_days: int = Field(default=14, alias="PALATE_SUBSCRIPTION_TRIAL_DAYS")
+    palate_subscription_default_trial_plan: str = Field(
+        default="starter", alias="PALATE_SUBSCRIPTION_DEFAULT_TRIAL_PLAN"
+    )
+    palate_entitlements_config_path: str = Field(default="", alias="PALATE_ENTITLEMENTS_CONFIG_PATH")
+    palate_entitlements_json: str = Field(default="", alias="PALATE_ENTITLEMENTS_JSON")
+
+    @model_validator(mode="after")
+    def _validate_subscription_settings(self) -> "Settings":
+        """Enforce paid-only trial plan configuration with positive duration."""
+        if self.palate_subscription_trial_days < 1:
+            raise ValueError("PALATE_SUBSCRIPTION_TRIAL_DAYS must be >= 1.")
+        plan = self.palate_subscription_default_trial_plan.strip().lower()
+        if plan == "free":
+            raise ValueError(
+                "Free plan is prohibited; allowed paid plans are starter, professional, enterprise."
+            )
+        if plan not in {"starter", "professional", "enterprise"}:
+            raise ValueError(
+                f"Invalid PALATE_SUBSCRIPTION_DEFAULT_TRIAL_PLAN '{plan}'. "
+                "Allowed paid plans are starter, professional, enterprise."
+            )
+        self.palate_subscription_default_trial_plan = plan
+        return self
+
     @model_validator(mode="after")
     def _validate_supabase_project_identity(self) -> "Settings":
         """Prevent mismatched Supabase URL, project ref, and hosted DB connections."""
