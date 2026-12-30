@@ -11,6 +11,7 @@ from backend.app.services.receipts.receipt_schema import (
     ReceiptRestaurantInfo,
     ReceiptSplitShare,
     ReceiptTaxLine,
+    ReceiptUpiPayment,
 )
 from backend.app.services.receipts.receipt_service import (
     build_kot_document,
@@ -27,6 +28,7 @@ __all__ = [
     "ReceiptRestaurantInfo",
     "ReceiptSplitShare",
     "ReceiptTaxLine",
+    "ReceiptUpiPayment",
     "build_kot_document",
     "build_receipt_document",
     "format_minor_decimal",

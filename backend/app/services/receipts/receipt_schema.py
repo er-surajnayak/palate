@@ -58,6 +58,20 @@ class ReceiptSplitShare(BaseModel):
     item_names: list[str] = Field(default_factory=list)
 
 
+class ReceiptUpiPayment(BaseModel):
+    """Direct-to-owner UPI details for a session-scoped bill/receipt.
+
+    Present only when the owner enabled ``accept_upi_payments`` and set a
+    UPI ID. The guest pays the restaurant directly; Palate does not process
+    or verify the payment. Never included in public menu payloads.
+    """
+
+    upi_id: str
+    payee_name: str | None = None
+    amount_minor: int
+    currency: str = "INR"
+
+
 class ReceiptDocument(BaseModel):
     bill_id: str
     bill_number: str
@@ -96,6 +110,7 @@ class ReceiptDocument(BaseModel):
     split_mode: str | None = None
     split_shares: list[ReceiptSplitShare] = Field(default_factory=list)
     receipt_qr_url: str | None = None
+    upi_payment: ReceiptUpiPayment | None = None
 
 
 class KotLineItem(BaseModel):

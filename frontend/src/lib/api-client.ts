@@ -116,6 +116,9 @@ export interface BillingConfigResponse {
   kot_header?: string | null;
   show_receipt_qr?: boolean;
   paper_width_mm?: 58 | 80 | 210 | number;
+  upi_id?: string | null;
+  upi_payee_name?: string | null;
+  accept_upi_payments?: boolean;
   updated_at?: string | null;
 }
 
@@ -326,6 +329,12 @@ export interface ReceiptDocumentResponse {
   split_mode?: string | null;
   split_shares: BillSplitShare[];
   receipt_qr_url?: string | null;
+  upi_payment?: {
+    upi_id: string;
+    payee_name?: string | null;
+    amount_minor: number;
+    currency: string;
+  } | null;
 }
 
 export interface RevenueAnalyticsResponse {

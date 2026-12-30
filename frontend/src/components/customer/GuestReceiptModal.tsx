@@ -20,6 +20,7 @@ import {
   apiFetchBlob,
   type ReceiptDocumentResponse,
 } from '@/lib/api-client';
+import { GuestUpiPayment } from '@/components/customer/GuestUpiPayment';
 import {
   formatBpsPercent,
   formatReceiptMinor,
@@ -511,6 +512,14 @@ export function GuestReceiptModal({
                     </div>
                   )}
                 </section>
+
+                {/* Direct-to-owner UPI (only when owner enabled it) */}
+                {receipt.upi_payment && receipt.upi_payment.amount_minor > 0 && (
+                  <GuestUpiPayment
+                    upiPayment={receipt.upi_payment}
+                    billNumber={receipt.bill_number}
+                  />
+                )}
 
                 {/* Optional Split Summary */}
                 {receipt.split_shares.length > 0 && (
