@@ -35,6 +35,7 @@ const NON_CARBON_DASHBOARD_ROUTES = [
   '/dashboard/orders',
   '/dashboard/staff',
   '/dashboard/billing',
+  '/dashboard/subscription',
   '/dashboard/help',
 ];
 

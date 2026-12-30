@@ -7,6 +7,7 @@ import {
   BarChart3,
   ChevronsUpDown,
   CreditCard,
+  Crown,
   LayoutDashboard,
   LifeBuoy,
   LogOut,
@@ -52,6 +53,7 @@ const ACTIVE_NAV_ITEMS: NavItem[] = [
   { label: 'Analytics', href: '/dashboard/analytics', icon: BarChart3 },
   { label: 'Staff', href: '/dashboard/staff', icon: Users },
   { label: 'Billing', href: '/dashboard/billing', icon: CreditCard },
+  { label: 'Subscription', href: '/dashboard/subscription', icon: Crown },
   { label: 'Settings', href: '/dashboard/settings', icon: Settings },
   { label: 'Help', href: '/dashboard/help', icon: LifeBuoy },
 ];
