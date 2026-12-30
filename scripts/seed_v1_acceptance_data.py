@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.auth.password_auth import hash_password
 from backend.app.db.models import (
+    AccountSubscription,
     AiInteractionEvent,
     Bill,
     ConversationSession,
@@ -75,9 +76,30 @@ def seed_acceptance_dataset(session: Session, *, now: datetime | None = None) ->
     session.add_all(users)
     session.flush()
 
+    # --- Subscriptions (active Professional plans for seeded owners) ---
+    owner_sub = AccountSubscription(
+        id=uuid.uuid4(),
+        owner_user_id=owner_id,
+        plan_code="professional",
+        status="active",
+        pricing_status="tbd",
+        version=1,
+    )
+    outsider_sub = AccountSubscription(
+        id=uuid.uuid4(),
+        owner_user_id=outsider_id,
+        plan_code="professional",
+        status="active",
+        pricing_status="tbd",
+        version=1,
+    )
+    session.add_all([owner_sub, outsider_sub])
+    session.flush()
+
     # --- Restaurants ---
     rest_a = Restaurant(
         id=uuid.uuid4(),
+        account_subscription_id=owner_sub.id,
         name="Palate Test Bistro",
         slug="palate-test-bistro",
         currency="INR",
@@ -91,6 +113,7 @@ def seed_acceptance_dataset(session: Session, *, now: datetime | None = None) ->
     )
     rest_b = Restaurant(
         id=uuid.uuid4(),
+        account_subscription_id=owner_sub.id,
         name="Palate Portfolio Test",
         slug="palate-portfolio-test",
         currency="INR",
@@ -103,6 +126,7 @@ def seed_acceptance_dataset(session: Session, *, now: datetime | None = None) ->
     )
     rest_c = Restaurant(
         id=uuid.uuid4(),
+        account_subscription_id=outsider_sub.id,
         name="Palate Outsider Kitchen",
         slug="palate-outsider-kitchen",
         currency="INR",

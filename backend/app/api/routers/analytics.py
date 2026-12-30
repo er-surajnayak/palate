@@ -13,8 +13,10 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from backend.app.api.rate_limit import SlidingWindowRateLimiter
 from backend.app.auth.dependencies import (
     AuthenticatedUser,
     RestaurantAccessContext,
@@ -23,7 +25,17 @@ from backend.app.auth.dependencies import (
     require_non_chef_user,
     require_restaurant_role,
 )
-from backend.app.db.models import Restaurant
+from backend.app.db.models import Restaurant, ScheduledReportConfig
+from backend.app.services.subscriptions import (
+    AccountEntitlementContext,
+    EntitlementContext,
+    EntitlementDeniedError,
+    EntitlementErrorCode,
+    assert_feature_entitled,
+    assert_quota_available,
+    require_account_entitlement,
+    require_entitlement,
+)
 from backend.app.services.analytics import (
     compute_demand_forecast,
     create_scheduled_report,
@@ -115,9 +127,10 @@ def read_revenue_analytics(
     days: int = Query(default=30, ge=1, le=366),
     date_from: str | None = Query(default=None),
     date_to: str | None = Query(default=None),
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("analytics_core", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=True)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     rest = _get_restaurant_or_404(session, access.restaurant_id)
     window = _resolve_window_or_400(rest.timezone, days=days, date_from=date_from, date_to=date_to)
     return get_revenue_analytics(
@@ -136,9 +149,10 @@ def read_dish_analytics(
     date_to: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("analytics_core", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=True)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     rest = _get_restaurant_or_404(session, access.restaurant_id)
     window = _resolve_window_or_400(rest.timezone, days=days, date_from=date_from, date_to=date_to)
     return get_dish_analytics(
@@ -157,9 +171,10 @@ def read_table_analytics(
     days: int = Query(default=30, ge=1, le=366),
     date_from: str | None = Query(default=None),
     date_to: str | None = Query(default=None),
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("analytics_core", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=True)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     rest = _get_restaurant_or_404(session, access.restaurant_id)
     window = _resolve_window_or_400(rest.timezone, days=days, date_from=date_from, date_to=date_to)
     return get_table_analytics(
@@ -175,9 +190,10 @@ def read_portfolio_analytics(
     days: int = Query(default=30, ge=1, le=366),
     date_from: str | None = Query(default=None),
     date_to: str | None = Query(default=None),
-    user: AuthenticatedUser = Depends(require_non_chef_user),
+    ent: AccountEntitlementContext = Depends(require_account_entitlement("multi_restaurant_portfolio", allow_read_only_on_expired=True)),
     session: Session = Depends(get_db_session),
 ):
+    user = ent.user
     try:
         return get_portfolio_analytics(
             session, user_id=user.user_id, days=days, date_from=date_from, date_to=date_to
@@ -198,9 +214,10 @@ def read_ask_palate_analytics(
     days: int = Query(default=30, ge=1, le=366),
     date_from: str | None = Query(default=None),
     date_to: str | None = Query(default=None),
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("analytics_ask_palate_telemetry", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=True)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     rest = _get_restaurant_or_404(session, access.restaurant_id)
     window = _resolve_window_or_400(rest.timezone, days=days, date_from=date_from, date_to=date_to)
     return get_ask_palate_analytics(session, restaurant_id=rest.id, window=window)
@@ -212,9 +229,10 @@ def read_ask_palate_analytics(
 @router.get("/restaurants/{restaurant_id}/analytics/dish-costs")
 def read_dish_costs(
     restaurant_id: uuid.UUID,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("bi_menu_engineering_forecasting", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=True)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     return list_dish_costs(session, restaurant_id=access.restaurant_id)
 
 
@@ -223,9 +241,10 @@ def save_dish_cost(
     restaurant_id: uuid.UUID,
     item_id: str,
     body: DishCostUpsertRequest,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("bi_menu_engineering_forecasting", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=False)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     rest = _get_restaurant_or_404(session, access.restaurant_id)
     try:
         return upsert_dish_cost(
@@ -246,9 +265,10 @@ def save_dish_cost(
 def remove_dish_cost(
     restaurant_id: uuid.UUID,
     item_id: str,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("bi_menu_engineering_forecasting", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=False)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     deleted = delete_dish_cost(session, restaurant_id=access.restaurant_id, item_id=item_id)
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dish cost profile not found.")
@@ -261,9 +281,10 @@ def read_menu_engineering(
     days: int = Query(default=30, ge=1, le=366),
     date_from: str | None = Query(default=None),
     date_to: str | None = Query(default=None),
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("bi_menu_engineering_forecasting", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=True)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     rest = _get_restaurant_or_404(session, access.restaurant_id)
     window = _resolve_window_or_400(rest.timezone, days=days, date_from=date_from, date_to=date_to)
     return get_menu_engineering(
@@ -281,9 +302,10 @@ def read_menu_engineering(
 def read_demand_forecast(
     restaurant_id: uuid.UUID,
     horizon_days: int = Query(default=7, ge=1, le=14),
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("bi_menu_engineering_forecasting", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=True)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     rest = _get_restaurant_or_404(session, access.restaurant_id)
     return compute_demand_forecast(
         session,
@@ -302,12 +324,38 @@ def create_ai_business_insights(
     restaurant_id: uuid.UUID,
     body: AiInsightsRequest,
     request: Request,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("analytics_core", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=False)),
     session: Session = Depends(get_db_session),
 ):
-    limiter = getattr(request.app.state, "insights_rate_limiter", None)
-    if limiter is not None:
-        limiter.check(f"bi_insights:{access.restaurant_id}")
+    access = ent.access
+    raw_hourly_limit = ent.resolved.entitlements.get("max_ai_insights_per_hour")
+    if isinstance(raw_hourly_limit, int) and not isinstance(raw_hourly_limit, bool):
+        if raw_hourly_limit == 0:
+            raise EntitlementDeniedError(
+                code=EntitlementErrorCode.PLAN_LIMIT_REACHED,
+                detail=(
+                    f"AI business insights are not allowed on '{ent.resolved.plan_code.value}' "
+                    "(max_ai_insights_per_hour=0)."
+                ),
+                feature_key="max_ai_insights_per_hour",
+                plan_code=ent.resolved.plan_code,
+                subscription_status=ent.resolved.effective_status,
+                current_usage=0,
+                limit=0,
+            )
+        if raw_hourly_limit == 6:
+            limiter = getattr(request.app.state, "insights_rate_limiter", None)
+        else:
+            limiters = getattr(request.app.state, "insights_rate_limiters_by_cap", None)
+            if limiters is None:
+                limiters = {}
+                request.app.state.insights_rate_limiters_by_cap = limiters
+            limiter = limiters.get(raw_hourly_limit)
+            if limiter is None:
+                limiter = SlidingWindowRateLimiter(max_requests=raw_hourly_limit, window_seconds=3600)
+                limiters[raw_hourly_limit] = limiter
+        if limiter is not None:
+            limiter.check(f"bi_insights:{access.restaurant_id}")
 
     rest = _get_restaurant_or_404(session, access.restaurant_id)
     window = _resolve_window_or_400(rest.timezone, days=body.days, date_from=body.date_from, date_to=body.date_to)
@@ -354,9 +402,16 @@ def export_analytics_report(
     days: int = Query(default=30, ge=1, le=366),
     date_from: str | None = Query(default=None),
     date_to: str | None = Query(default=None),
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement(None, minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=True, require_writes=False)),
     session: Session = Depends(get_db_session),
 ):
+    # Owner data sovereignty: when expired/canceled/suspended, allow data export regardless of tier.
+    # While active/trialing, gate BI exports behind bi_exports_and_scheduled_reports.
+    if ent.resolved.is_entitled_for_writes:
+        assert_feature_entitled(ent.resolved, "bi_exports_and_scheduled_reports")
+    elif not ent.resolved.data_export_allowed:
+        assert_feature_entitled(ent.resolved, "bi_exports_and_scheduled_reports", allow_read_only_on_expired=True)
+    access = ent.access
     rest = _get_restaurant_or_404(session, access.restaurant_id)
     window = _resolve_window_or_400(rest.timezone, days=days, date_from=date_from, date_to=date_to)
     content, media_type, filename, _row_count = generate_analytics_export(
@@ -383,9 +438,10 @@ def export_analytics_report(
 @router.get("/restaurants/{restaurant_id}/analytics/scheduled-reports")
 def get_scheduled_reports(
     restaurant_id: uuid.UUID,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("bi_exports_and_scheduled_reports", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=True)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     return list_scheduled_reports(session, restaurant_id=access.restaurant_id)
 
 
@@ -396,9 +452,22 @@ def get_scheduled_reports(
 def add_scheduled_report(
     restaurant_id: uuid.UUID,
     body: ScheduledReportCreateRequest,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("bi_exports_and_scheduled_reports", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=False)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
+    active_reports = int(
+        session.scalar(
+            select(func.count(ScheduledReportConfig.id)).where(
+                ScheduledReportConfig.restaurant_id == access.restaurant_id,
+                ScheduledReportConfig.is_active.is_(True),
+            )
+        )
+        or 0
+    )
+    assert_quota_available(
+        ent.resolved, "max_scheduled_reports_per_restaurant", active_reports, increment=1
+    )
     rest = _get_restaurant_or_404(session, access.restaurant_id)
     return create_scheduled_report(
         session,
@@ -419,9 +488,10 @@ def edit_scheduled_report(
     restaurant_id: uuid.UUID,
     config_id: uuid.UUID,
     body: ScheduledReportUpdateRequest,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("bi_exports_and_scheduled_reports", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=False)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     res = update_scheduled_report(
         session,
         restaurant_id=access.restaurant_id,
@@ -437,9 +507,10 @@ def edit_scheduled_report(
 def remove_scheduled_report(
     restaurant_id: uuid.UUID,
     config_id: uuid.UUID,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("bi_exports_and_scheduled_reports", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=False)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     ok = delete_scheduled_report(session, restaurant_id=access.restaurant_id, config_id=config_id)
     if not ok:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Scheduled report not found.")
@@ -450,9 +521,10 @@ def remove_scheduled_report(
 def trigger_scheduled_report(
     restaurant_id: uuid.UUID,
     config_id: uuid.UUID,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("bi_exports_and_scheduled_reports", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=False)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     rest = _get_restaurant_or_404(session, access.restaurant_id)
     run = execute_scheduled_report_run(session, restaurant=rest, config_id=config_id)
     if run is None:

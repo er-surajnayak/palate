@@ -17,8 +17,13 @@ from backend.app.services.speech import (
     SpeechProviderUnavailableError,
     normalize_restaurant_transcript,
 )
+from backend.app.services.subscriptions import (
+    AccountEntitlementContext,
+    require_account_entitlement,
+)
 
 router = APIRouter(prefix="/audio", tags=["audio"])
+RequireAudioEntitlement = require_account_entitlement("ai_menu_studio_voice")
 
 # Minimal non-sentence vocabulary list (no prose/example sentences) to bias Indian dish spelling
 _INDIAN_MENU_VOCAB_HINT = "Dosa, Masala Dosa, Idli, Vada, Paneer, Biryani, Tikka, Masala, Rupees."
@@ -54,8 +59,9 @@ async def transcribe_dictation(
     request: Request,
     file: UploadFile = File(...),
     language: str | None = Form(default=None),
-    user: AuthenticatedUser = Depends(get_current_user),
+    ent: AccountEntitlementContext = Depends(RequireAudioEntitlement),
 ):
+    user = ent.user
     limiter = getattr(request.app.state, "chat_rate_limiter", None)
     if limiter is not None:
         limiter.check(f"stt:{user.user_id}")

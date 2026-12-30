@@ -14,7 +14,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from backend.app.api.routers.audio import _INDIAN_MENU_VOCAB_HINT, router as audio_router
+from backend.app.api.routers.audio import (
+    _INDIAN_MENU_VOCAB_HINT,
+    RequireAudioEntitlement,
+    router as audio_router,
+)
 from backend.app.auth.dependencies import get_current_user
 from backend.app.core.config import Settings
 from backend.app.services.speech.normalizer import normalize_restaurant_transcript
@@ -93,9 +97,16 @@ def _build_test_app(provider=None, authenticated: bool = True) -> FastAPI:
     app.state.stt_provider = provider
     app.state.settings = SimpleNamespace(groq_api_key="", groq_whisper_model="whisper-large-v3-turbo")
     if authenticated:
-        app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        fake_user = SimpleNamespace(
             user_id="test-user-1",
             email="owner@cafestories.local",
+            account_role="standard",
+        )
+        app.dependency_overrides[get_current_user] = lambda: fake_user
+        app.dependency_overrides[RequireAudioEntitlement] = lambda: SimpleNamespace(
+            user=fake_user,
+            subscription=None,
+            resolved=None,
         )
     return app
 

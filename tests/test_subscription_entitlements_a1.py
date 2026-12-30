@@ -103,6 +103,16 @@ def test_default_config_frozen_contract_and_no_free_plan() -> None:
     assert cfg.plans[PlanCode.PROFESSIONAL].entitlements.max_restaurants == 5
     assert cfg.plans[PlanCode.ENTERPRISE].entitlements.max_restaurants is None
 
+    # Suraj Option A decision (PR #35): Starter includes basic AI with limited quotas; BI stays Pro+.
+    starter_ent = cfg.plans[PlanCode.STARTER].entitlements
+    assert starter_ent.ask_palate_ai_concierge is True
+    assert starter_ent.ai_menu_studio_voice is True
+    assert starter_ent.analytics_ask_palate_telemetry is True
+    assert starter_ent.max_ai_insights_per_hour == 2
+    assert starter_ent.bi_menu_engineering_forecasting is False
+    assert cfg.plans[PlanCode.PROFESSIONAL].entitlements.max_ai_insights_per_hour == 6
+    assert cfg.plans[PlanCode.ENTERPRISE].entitlements.max_ai_insights_per_hour == 30
+
     for plan in cfg.plans.values():
         assert plan.pricing_status == "tbd"
         assert plan.pricing_configured is False
@@ -372,13 +382,13 @@ def test_resolver_override_precedence_and_tenant_safe_projection() -> None:
         starter,
         [
             _OverrideStub("max_restaurants", 3, expires_at=now + timedelta(days=5)),
-            _OverrideStub("ai_menu_studio_voice", True, expires_at=now),  # expired!
+            _OverrideStub("bi_menu_engineering_forecasting", True, expires_at=now),  # expired!
         ],
         cfg,
         now,
     )
     assert r_raised.entitlements["max_restaurants"] == 3
-    assert r_raised.entitlements["ai_menu_studio_voice"] is False
+    assert r_raised.entitlements["bi_menu_engineering_forecasting"] is False
     assert len(r_raised.active_overrides) == 1
 
     r_unlim = resolve_entitlements(

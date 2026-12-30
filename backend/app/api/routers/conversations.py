@@ -14,7 +14,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.auth.dependencies import get_db_session
-from backend.app.db.models import ConversationSession, EmbeddingSyncJob, Menu, MenuRevision
+from backend.app.db.models import ConversationSession, EmbeddingSyncJob, Menu, MenuRevision, Restaurant
+from backend.app.services.subscriptions import enforce_public_restaurant_entitlement
 from backend.app.schemas.menu import RestaurantMenu
 from backend.app.services.intelligence.embedding_sync import (
     enqueue_embedding_sync_job,
@@ -89,6 +90,19 @@ def _enforce_chat_rate_limit(request: Request, session_token: str | None = None)
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
 
 
+def _enforce_ask_palate_entitlement(
+    session: Session,
+    request: Request,
+    slug: str,
+) -> None:
+    restaurant = session.scalar(select(Restaurant).where(Restaurant.slug == slug))
+    if restaurant is None:
+        return
+    enforce_public_restaurant_entitlement(
+        session, request, restaurant, "ask_palate_ai_concierge"
+    )
+
+
 @router.post("/{slug}/conversations", response_model=ConversationSessionResponse, status_code=status.HTTP_201_CREATED)
 def create_conversation_session(
     slug: str,
@@ -99,6 +113,7 @@ def create_conversation_session(
 ):
     _enforce_chat_rate_limit(request)
     _apply_no_store_headers(response)
+    _enforce_ask_palate_entitlement(session, request, slug)
     svc = ConversationalIntelligenceService(session)
     req = body or CreateConversationRequest()
     try:
@@ -329,6 +344,7 @@ def send_conversation_message(
 ):
     _enforce_chat_rate_limit(request, session_token)
     _apply_no_store_headers(response)
+    _enforce_ask_palate_entitlement(session, request, slug)
     provider = _get_provider(request)
     svc = ConversationalIntelligenceService(session, provider=provider)
     arch = request.app.state.settings.palate_ai_architecture
@@ -369,6 +385,7 @@ def stream_conversation_message(
 ):
     """SSE stream emitting ONLY deterministically validated recommendations (never raw LLM tokens)."""
     _enforce_chat_rate_limit(request, session_token)
+    _enforce_ask_palate_entitlement(session, request, slug)
     provider = _get_provider(request)
     svc = ConversationalIntelligenceService(session, provider=provider)
     arch = request.app.state.settings.palate_ai_architecture

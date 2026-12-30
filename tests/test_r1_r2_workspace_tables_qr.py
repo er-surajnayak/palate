@@ -152,6 +152,15 @@ def test_multi_restaurant_profile_assets_and_isolation(r1_r2_env):
     assert r1.status_code == 201
     rest1_id = r1.json()["id"]
 
+    # Upgrade Owner A from Starter (1 restaurant) to Professional (5 restaurants) before adding a 2nd outlet.
+    sub_a = client.get("/api/v1/subscription", headers=hdr_a).json()
+    upg_a = client.patch(
+        "/api/v1/subscription/plan",
+        headers=hdr_a,
+        json={"plan_code": "professional", "expected_version": sub_a["version"]},
+    )
+    assert upg_a.status_code == 200
+
     r2 = client.post(
         "/api/v1/restaurants",
         headers=hdr_a,

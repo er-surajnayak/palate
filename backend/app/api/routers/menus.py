@@ -34,6 +34,7 @@ from backend.app.services.intelligence.embedding_sync import (
     run_embedding_sync_background,
 )
 from backend.app.services.persistence import MenuLifecycleService
+from backend.app.services.subscriptions import EntitlementContext, require_entitlement
 
 
 def _schedule_active_embedding_job(
@@ -66,9 +67,10 @@ router = APIRouter(prefix="/restaurants/{restaurant_id}/menus", tags=["menus"])
 def create_menu(
     restaurant_id: uuid.UUID,
     body: MenuCreateRequest,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("menu_management", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=False)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     svc = MenuLifecycleService(session)
     menu = svc.create_menu(restaurant_id=restaurant_id, name=body.name, actor=access.user.email)
     return MenuResponse(
@@ -219,10 +221,11 @@ def apply_operations(
     restaurant_id: uuid.UUID,
     menu_id: uuid.UUID,
     body: ManualUpdateRequest,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.STAFF)),
+    ent: EntitlementContext = Depends(require_entitlement("menu_management", minimum_role=RestaurantRole.STAFF, allow_read_only_on_expired=False)),
     session: Session = Depends(get_db_session),
 ):
     """Apply typed manual operations. Staff may only perform availability updates; Manager+ may perform all operations."""
+    access = ent.access
     if access.role == RestaurantRole.STAFF:
         if any(not isinstance(op, ChangeAvailabilityOp) for op in body.operations):
             raise HTTPException(
@@ -258,9 +261,10 @@ def review_and_approve(
     menu_id: uuid.UUID,
     revision_id: uuid.UUID,
     body: ReviewApproveRequest,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("menu_management", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=False)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     svc = MenuLifecycleService(session)
     rev = svc.review_and_approve_revision(
         restaurant_id=restaurant_id,
@@ -288,9 +292,10 @@ def publish_revision(
     revision_id: uuid.UUID,
     request: Request,
     background_tasks: BackgroundTasks,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("menu_management", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=False)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     svc = MenuLifecycleService(session)
     menu = svc.publish_revision(
         restaurant_id=restaurant_id,
@@ -323,9 +328,10 @@ def rollback_menu(
     body: RollbackRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("menu_management", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=False)),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     svc = MenuLifecycleService(session)
     rev = svc.rollback_to_revision(
         restaurant_id=restaurant_id,
@@ -359,10 +365,11 @@ def publish_availability_only(
     restaurant_id: uuid.UUID,
     menu_id: uuid.UUID,
     body: ScopedAvailabilityPublishRequest,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.STAFF)),
+    ent: EntitlementContext = Depends(require_entitlement("menu_management", minimum_role=RestaurantRole.STAFF, allow_read_only_on_expired=False)),
     session: Session = Depends(get_db_session),
 ):
     """Scoped transactional availability update & publish without publishing unrelated draft changes."""
+    access = ent.access
     svc = MenuLifecycleService(session)
     rev = svc.publish_availability_updates(
         restaurant_id=restaurant_id,
@@ -424,9 +431,10 @@ def trigger_menu_embedding_sync(
     menu_id: uuid.UUID,
     request: Request,
     background_tasks: BackgroundTasks,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(require_entitlement("ask_palate_ai_concierge", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=False)),
     session: Session = Depends(get_db_session),
 ):
+    _ = ent
     menu_row = session.scalar(
         select(Menu).where(Menu.id == menu_id, Menu.restaurant_id == restaurant_id)
     )

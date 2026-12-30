@@ -14,6 +14,40 @@ export async function loginDev(page: Page) {
   await expect(page.getByText('Palate Restaurant Portal')).toBeVisible();
   await page.getByRole('button', { name: /Sign in \(Development Mode\)/i }).click();
   await expect(page).toHaveURL(/\/dashboard/);
+
+  // Ensure the shared dev E2E account is upgraded to Enterprise so legacy
+  // multi-restaurant, tables, KM, and AI Studio E2E specs pass Slice A2 gates.
+  const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://127.0.0.1:8000';
+  await page.evaluate(async (baseUrl) => {
+    try {
+      const token = sessionStorage.getItem('palate_access_token');
+      if (!token) return;
+      const headers = {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      };
+      const subRes = await fetch(`${baseUrl}/api/v1/subscription`, { headers });
+      if (!subRes.ok) return;
+      const sub = (await subRes.json()) as {
+        plan_code?: string;
+        version?: number;
+        is_entitled_for_writes?: boolean;
+      };
+      if (sub.plan_code !== 'enterprise' && sub.is_entitled_for_writes && typeof sub.version === 'number') {
+        await fetch(`${baseUrl}/api/v1/subscription/plan`, {
+          method: 'PATCH',
+          headers: { ...headers, 'Idempotency-Key': `e2e-dev-enterprise-${sub.version}-${Date.now()}` },
+          body: JSON.stringify({
+            plan_code: 'enterprise',
+            expected_version: sub.version,
+            reason: 'playwright_e2e_fixture',
+          }),
+        });
+      }
+    } catch {
+      // Ignore in mocked-route specs without a live backend API.
+    }
+  }, apiBase);
 }
 
 export async function createRestaurantAndMenu(

@@ -210,6 +210,15 @@ def test_studio_operations_preview_approve_reject_and_isolation(r3_env):
     hdr_a = {"Authorization": f"Bearer {_mint(key, owner_a, f'st-a-{owner_a.hex[:6]}@example.com')}"}
     hdr_b = {"Authorization": f"Bearer {_mint(key, owner_b, f'st-b-{owner_b.hex[:6]}@example.com')}"}
 
+    # Upgrade Owner A from Starter to Professional (includes AI Menu Studio & voice dictation).
+    sub_a = client.get("/api/v1/subscription", headers=hdr_a).json()
+    upg_a = client.patch(
+        "/api/v1/subscription/plan",
+        headers=hdr_a,
+        json={"plan_code": "professional", "expected_version": sub_a["version"]},
+    )
+    assert upg_a.status_code == 200
+
     rest = client.post(
         "/api/v1/restaurants",
         headers=hdr_a,
@@ -300,6 +309,15 @@ def test_voice_dictation_stt_endpoint_privacy_and_validation(r3_env):
 
     # Unauthenticated rejected
     assert client.post("/api/v1/audio/transcribe", files={"file": ("a.wav", _make_wav_bytes(), "audio/wav")}).status_code == 401
+
+    # Upgrade owner from Starter to Professional (includes AI Menu Studio & voice dictation).
+    sub = client.get("/api/v1/subscription", headers=hdr).json()
+    upg = client.patch(
+        "/api/v1/subscription/plan",
+        headers=hdr,
+        json={"plan_code": "professional", "expected_version": sub["version"]},
+    )
+    assert upg.status_code == 200
 
     # Unsupported extension rejected
     assert client.post("/api/v1/audio/transcribe", headers=hdr, files={"file": ("bad.txt", b"hello", "text/plain")}).status_code == 400

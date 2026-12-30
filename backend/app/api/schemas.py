@@ -114,7 +114,7 @@ class RestaurantUpdateRequest(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     currency: str | None = Field(default=None, min_length=3, max_length=3, pattern=r"^[A-Z]{3}$")
     timezone: str | None = Field(default=None, min_length=1, max_length=64)
-    status: Literal["active", "inactive"] | None = None
+    status: Literal["active", "inactive", "archived"] | None = None
     description: str | None = Field(default=None, max_length=2000)
     address: str | None = Field(default=None, max_length=500)
     city: str | None = Field(default=None, max_length=120)

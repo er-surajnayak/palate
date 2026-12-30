@@ -1664,6 +1664,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Plans
+         * @description Public/authenticated catalog of paid tiers only (no free plan; pricing/credits strictly TBD).
+         */
+        get: operations["list_plans_api_v1_plans_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get My Subscription
+         * @description Return the caller's own subscription, lazily initializing a 30-day Starter trial if absent.
+         */
+        get: operations["get_my_subscription_api_v1_subscription_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscription/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update My Subscription Plan
+         * @description Change the caller's paid plan with idempotency, optimistic version check, and R144 downgrade guard.
+         */
+        patch: operations["update_my_subscription_plan_api_v1_subscription_plan_patch"];
+        trace?: never;
+    };
+    "/api/v1/subscription/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List My Subscription Events
+         * @description Return paginated append-only audit events scoped strictly to the caller's subscription.
+         */
+        get: operations["list_my_subscription_events_api_v1_subscription_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/entitlements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Restaurant Entitlements
+         * @description Return tenant-safe resolved entitlements for a member restaurant (no owner PII or sibling counts).
+         */
+        get: operations["get_restaurant_entitlements_api_v1_restaurants__restaurant_id__entitlements_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/restaurants/{restaurant_id}/analytics/revenue": {
         parameters: {
             query?: never;
@@ -2065,6 +2165,15 @@ export interface components {
              * @default AI-inferred; not restaurant-verified
              */
             disclaimer: string;
+        };
+        /** ActiveOverrideResponse */
+        ActiveOverrideResponse: {
+            /** Feature Key */
+            feature_key: string;
+            /** Value */
+            value: boolean | number | null;
+            /** Expires At */
+            expires_at?: string | null;
         };
         /**
          * AddOnGroup
@@ -3802,6 +3911,68 @@ export interface components {
             /** Updated At */
             updated_at: string;
         };
+        /** PlanCatalogEntryResponse */
+        PlanCatalogEntryResponse: {
+            plan_code: components["schemas"]["PlanCode"];
+            /** Display Name */
+            display_name: string;
+            /**
+             * Pricing Status
+             * @default tbd
+             */
+            pricing_status: string;
+            /**
+             * Pricing Configured
+             * @default false
+             */
+            pricing_configured: boolean;
+            /** Currency */
+            currency?: string | null;
+            /** Monthly Price Minor */
+            monthly_price_minor?: number | null;
+            /** Annual Price Minor */
+            annual_price_minor?: number | null;
+            /**
+             * Credits Status
+             * @default tbd
+             */
+            credits_status: string;
+            /**
+             * Credits Configured
+             * @default false
+             */
+            credits_configured: boolean;
+            /** Included Credits Monthly */
+            included_credits_monthly?: number | null;
+            /** Entitlements */
+            entitlements: {
+                [key: string]: boolean | number | null;
+            };
+        };
+        /** PlanCatalogResponse */
+        PlanCatalogResponse: {
+            /** Schema Version */
+            schema_version: string;
+            /**
+             * Pricing Status
+             * @default tbd
+             */
+            pricing_status: string;
+            /**
+             * Credits Status
+             * @default tbd
+             */
+            credits_status: string;
+            trial_defaults: components["schemas"]["TrialDefaultsResponse"];
+            /** Plans */
+            plans: components["schemas"]["PlanCatalogEntryResponse"][];
+        };
+        /**
+         * PlanCode
+         * @description Canonical paid-only Palate SaaS subscription tiers (NO free tier).
+         * @enum {string}
+         */
+        PlanCode: "starter" | "professional" | "enterprise";
         /**
          * PriceVariant
          * @description Represents a distinct priced option (portion, preparation, or dietary variant).
@@ -4489,6 +4660,38 @@ export interface components {
             };
         };
         /**
+         * RestaurantEntitlementsResponse
+         * @description Tenant-safe projection — never includes owner PII, billing_reference, or sibling counts.
+         */
+        RestaurantEntitlementsResponse: {
+            /**
+             * Restaurant Id
+             * Format: uuid
+             */
+            restaurant_id: string;
+            plan_code: components["schemas"]["PlanCode"];
+            /** Effective Status */
+            effective_status: string;
+            /** Is Entitled For Writes */
+            is_entitled_for_writes: boolean;
+            /**
+             * Read Only Access
+             * @default true
+             */
+            read_only_access: boolean;
+            /**
+             * Data Export Allowed
+             * @default true
+             */
+            data_export_allowed: boolean;
+            /** Trial Ends At */
+            trial_ends_at?: string | null;
+            /** Entitlements */
+            entitlements: {
+                [key: string]: boolean | number | null;
+            };
+        };
+        /**
          * RestaurantMenu
          * @description Root universal menu document.
          */
@@ -4611,7 +4814,7 @@ export interface components {
             /** Timezone */
             timezone?: string | null;
             /** Status */
-            status?: ("active" | "inactive") | null;
+            status?: ("active" | "inactive" | "archived") | null;
             /** Description */
             description?: string | null;
             /** Address */
@@ -4950,6 +5153,136 @@ export interface components {
              */
             updated_at: string;
         };
+        /** SubscriptionEventListResponse */
+        SubscriptionEventListResponse: {
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Items */
+            items: components["schemas"]["SubscriptionEventResponse"][];
+        };
+        /** SubscriptionEventResponse */
+        SubscriptionEventResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Event Type */
+            event_type: string;
+            /** Actor Email */
+            actor_email: string;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
+            /** Previous State */
+            previous_state: {
+                [key: string]: unknown;
+            };
+            /** New State */
+            new_state: {
+                [key: string]: unknown;
+            };
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** SubscriptionPlanChangeRequest */
+        SubscriptionPlanChangeRequest: {
+            plan_code: components["schemas"]["PlanCode"];
+            /** Expected Version */
+            expected_version: number;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** SubscriptionSummaryResponse */
+        SubscriptionSummaryResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            plan_code: components["schemas"]["PlanCode"];
+            /** Status */
+            status: string;
+            /** Effective Status */
+            effective_status: string;
+            /** Is Entitled For Writes */
+            is_entitled_for_writes: boolean;
+            /**
+             * Read Only Access
+             * @default true
+             */
+            read_only_access: boolean;
+            /**
+             * Data Export Allowed
+             * @default true
+             */
+            data_export_allowed: boolean;
+            /**
+             * Plan Selection Allowed
+             * @default true
+             */
+            plan_selection_allowed: boolean;
+            /** Trial Started At */
+            trial_started_at?: string | null;
+            /** Trial Ends At */
+            trial_ends_at?: string | null;
+            /** Trial Days Remaining */
+            trial_days_remaining?: number | null;
+            /** Current Period Starts At */
+            current_period_starts_at?: string | null;
+            /** Current Period Ends At */
+            current_period_ends_at?: string | null;
+            /** Grace Ends At */
+            grace_ends_at?: string | null;
+            /** Canceled At */
+            canceled_at?: string | null;
+            /**
+             * Pricing Status
+             * @default tbd
+             */
+            pricing_status: string;
+            /**
+             * Pricing Configured
+             * @default false
+             */
+            pricing_configured: boolean;
+            /**
+             * Credits Status
+             * @default tbd
+             */
+            credits_status: string;
+            /**
+             * Credits Configured
+             * @default false
+             */
+            credits_configured: boolean;
+            /** Version */
+            version: number;
+            usage: components["schemas"]["SubscriptionUsageResponse"];
+            /** Entitlements */
+            entitlements: {
+                [key: string]: boolean | number | null;
+            };
+            /** Active Overrides */
+            active_overrides: components["schemas"]["ActiveOverrideResponse"][];
+        };
+        /** SubscriptionUsageResponse */
+        SubscriptionUsageResponse: {
+            /** Active Restaurants */
+            active_restaurants: number;
+            /** Archived Restaurants */
+            archived_restaurants: number;
+            /** Max Restaurants */
+            max_restaurants: number | null;
+        };
         /** TableAnalyticsSummary */
         TableAnalyticsSummary: {
             /** Table Id */
@@ -5113,6 +5446,14 @@ export interface components {
             model: string;
             /** Latency Ms */
             latency_ms: number;
+        };
+        /** TrialDefaultsResponse */
+        TrialDefaultsResponse: {
+            /** Enabled */
+            enabled: boolean;
+            /** Duration Days */
+            duration_days: number;
+            default_plan_code: components["schemas"]["PlanCode"];
         };
         /** UpdateItemDetailsOp */
         UpdateItemDetailsOp: {
@@ -8694,6 +9035,144 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_plans_api_v1_plans_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanCatalogResponse"];
+                };
+            };
+        };
+    };
+    get_my_subscription_api_v1_subscription_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionSummaryResponse"];
+                };
+            };
+        };
+    };
+    update_my_subscription_plan_api_v1_subscription_plan_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubscriptionPlanChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionSummaryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_my_subscription_events_api_v1_subscription_events_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionEventListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_restaurant_entitlements_api_v1_restaurants__restaurant_id__entitlements_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestaurantEntitlementsResponse"];
                 };
             };
             /** @description Validation Error */
