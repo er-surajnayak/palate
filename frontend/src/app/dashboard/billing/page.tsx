@@ -219,7 +219,7 @@ function BillingContent() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <header className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-paprika">
             Restaurant workspace
@@ -240,14 +240,14 @@ function BillingContent() {
         <div
           role="tablist"
           aria-label="Billing sections"
-          className="inline-flex max-w-full overflow-x-auto rounded-full border border-border bg-surface p-1 self-start sm:self-auto"
+          className="flex max-w-full flex-wrap rounded-3xl border border-border bg-surface p-1 self-start sm:rounded-full xl:self-auto"
         >
           <button
             type="button"
             role="tab"
             aria-selected={tab === 'transactions'}
             onClick={() => setTab('transactions')}
-            className={`inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-xs font-semibold transition ${
+            className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-xs font-semibold transition ${
               tab === 'transactions'
                 ? 'bg-paprika text-white'
                 : 'text-espresso hover:bg-oat'
@@ -261,7 +261,7 @@ function BillingContent() {
             role="tab"
             aria-selected={tab === 'settings'}
             onClick={() => setTab('settings')}
-            className={`inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-xs font-semibold transition ${
+            className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-xs font-semibold transition ${
               tab === 'settings'
                 ? 'bg-paprika text-white'
                 : 'text-espresso hover:bg-oat'
@@ -275,7 +275,7 @@ function BillingContent() {
             role="tab"
             aria-selected={tab === 'templates'}
             onClick={() => setTab('templates')}
-            className={`inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-xs font-semibold transition ${
+            className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-xs font-semibold transition ${
               tab === 'templates'
                 ? 'bg-paprika text-white'
                 : 'text-espresso hover:bg-oat'
