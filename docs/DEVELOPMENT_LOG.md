@@ -1455,3 +1455,8 @@ No commit, push or cloud deployment was made.
   - **PR #32 (Slice B — now merged on `main`):** frontend-only fixture UI; no route/schema overlap. Ready to wire to A2 endpoints in A3.
   - **PR #29 (Slice D — OPEN):** uses `backend/app/api/routers/subscriptions.py` (`/restaurants/{id}/subscription/*`) and `0014_slice_d_lifecycle.py`; zero route/file/migration overlap with A2.
   - **Open question for Suraj's gate:** Operator/admin override & status HTTP endpoints (`/api/v1/admin/subscriptions/*`) were intentionally not built in A2; confirm desired operator auth mechanism before scheduling.
+- **PR #35 fix — Suraj Option A decision (Starter basic AI enabled):**
+  - Updated `backend/app/config/plan_entitlements.json` for `starter` only (`ask_palate_ai_concierge=true`, `ai_menu_studio_voice=true`, `analytics_ask_palate_telemetry=true`, `max_ai_insights_per_hour=2`; `bi_menu_engineering_forecasting=false` retained; Professional `6/hr`, Enterprise `30/hr`, pricing/credits TBD, and no-Free rules unchanged).
+  - Decoupled `POST /api/v1/restaurants/{restaurant_id}/analytics/ai-insights` in `backend/app/api/routers/analytics.py` from `bi_menu_engineering_forecasting` onto `analytics_core` + `max_ai_insights_per_hour`.
+  - Updated A1/A2 tests (`tests/test_subscription_entitlements_a1.py`, `tests/test_subscription_entitlements_a2.py`) and rebased cleanly onto `origin/main` (`c77cc2c`).
+  - **Follow-up noted (not built here):** Slice A2.1 expiry gating for orders/billing endpoints remains a separate follow-up pending approval.

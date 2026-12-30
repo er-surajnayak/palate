@@ -324,7 +324,7 @@ def create_ai_business_insights(
     restaurant_id: uuid.UUID,
     body: AiInsightsRequest,
     request: Request,
-    ent: EntitlementContext = Depends(require_entitlement("bi_menu_engineering_forecasting", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=False)),
+    ent: EntitlementContext = Depends(require_entitlement("analytics_core", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=False)),
     session: Session = Depends(get_db_session),
 ):
     access = ent.access

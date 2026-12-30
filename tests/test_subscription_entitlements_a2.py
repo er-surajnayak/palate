@@ -167,6 +167,14 @@ def test_plans_catalog_public_paid_only_30d_trial_and_tbd(a2_env) -> None:
     assert "free" not in codes
     limits = {p["plan_code"]: p["entitlements"]["max_restaurants"] for p in body["plans"]}
     assert limits == {"starter": 1, "professional": 5, "enterprise": None}
+    by_code = {p["plan_code"]: p["entitlements"] for p in body["plans"]}
+    assert by_code["starter"]["ask_palate_ai_concierge"] is True
+    assert by_code["starter"]["ai_menu_studio_voice"] is True
+    assert by_code["starter"]["analytics_ask_palate_telemetry"] is True
+    assert by_code["starter"]["max_ai_insights_per_hour"] == 2
+    assert by_code["starter"]["bi_menu_engineering_forecasting"] is False
+    assert by_code["professional"]["max_ai_insights_per_hour"] == 6
+    assert by_code["enterprise"]["max_ai_insights_per_hour"] == 30
     for p in body["plans"]:
         assert p["pricing_status"] == "tbd"
         assert p["pricing_configured"] is False
@@ -370,6 +378,7 @@ def test_trial_expired_readonly_export_allowed_and_no_deletion(a2_env) -> None:
     assert a2_env.client.get(f"/api/v1/restaurants/{rest_id}/menus", headers=hdr).status_code == 200
     assert a2_env.client.get(f"/api/v1/restaurants/{rest_id}/tables", headers=hdr).status_code == 200
     assert a2_env.client.get(f"/api/v1/restaurants/{rest_id}/analytics/revenue", headers=hdr).status_code == 200
+    assert a2_env.client.get(f"/api/v1/restaurants/{rest_id}/analytics/ask-palate", headers=hdr).status_code == 200
     exp_csv = a2_env.client.get(
         f"/api/v1/restaurants/{rest_id}/analytics/export?category=revenue&format=csv",
         headers=hdr,
@@ -392,6 +401,13 @@ def test_trial_expired_readonly_export_allowed_and_no_deletion(a2_env) -> None:
     r_studio = a2_env.client.post(f"/api/v1/restaurants/{rest_id}/studio/sessions", headers=hdr, json={})
     assert r_studio.status_code == 403 and r_studio.json()["code"] == "TRIAL_EXPIRED"
 
+    r_insights = a2_env.client.post(
+        f"/api/v1/restaurants/{rest_id}/analytics/ai-insights",
+        headers=hdr,
+        json={"days": 30},
+    )
+    assert r_insights.status_code == 403 and r_insights.json()["code"] == "TRIAL_EXPIRED"
+
     r_audio = a2_env.client.post(
         "/api/v1/audio/transcribe",
         headers=hdr,
@@ -413,26 +429,103 @@ def test_trial_expired_readonly_export_allowed_and_no_deletion(a2_env) -> None:
 
 
 def test_feature_flags_and_quotas_on_pr22_and_ai_endpoints(a2_env) -> None:
+    from decimal import Decimal
+    from backend.app.db.models import Menu, MenuRevision
+    from backend.app.schemas.menu import (
+        AvailabilityStatus,
+        DietaryType,
+        MenuCategory,
+        MenuItem,
+        RestaurantMenu,
+        SourceReference,
+    )
+
     _, hdr = a2_env.make_user("flags@a2.test")
     rest = _create_rest(a2_env.client, hdr, "Flags Kitchen", slug="flags-kitchen")
     assert rest.status_code == 201
     rest_id = rest.json()["id"]
 
-    # Starter blocked (FEATURE_NOT_ENTITLED) on Pro-only features
+    # Seed a published menu so public Ask Palate session creation can succeed on Starter trial
+    with a2_env.session_factory() as s:
+        rid = uuid.UUID(rest_id)
+        menu = Menu(id=uuid.uuid4(), restaurant_id=rid, name="Main Menu", status="active")
+        s.add(menu)
+        s.flush()
+        snap = RestaurantMenu(
+            restaurant_id=str(rid),
+            restaurant_name="Flags Kitchen",
+            currency="INR",
+            categories=[
+                MenuCategory(
+                    category_id="mains",
+                    original_name="Mains",
+                    normalised_name="mains",
+                    items=[
+                        MenuItem(
+                            item_id="dosa_1",
+                            original_name="Masala Dosa",
+                            normalised_name="masala dosa",
+                            base_price=Decimal("120.00"),
+                            dietary_type=DietaryType.VEG,
+                            availability=AvailabilityStatus.AVAILABLE,
+                            source=SourceReference(image_filename="seed.json", page_number=1),
+                        )
+                    ],
+                )
+            ],
+        )
+        rev = MenuRevision(
+            id=uuid.uuid4(),
+            restaurant_id=rid,
+            menu_id=menu.id,
+            revision_number=1,
+            content_hash="a2-seed-hash",
+            snapshot=snap.model_dump(mode="json"),
+            review_status="reviewed",
+            change_reason="seed",
+        )
+        s.add(rev)
+        s.flush()
+        menu.current_published_revision_id = rev.id
+        s.commit()
+
+    # Suraj Option A decision: Starter trial ALLOWS basic AI (Studio, Voice, Ask Palate, telemetry, 2 insights/hr)
+    assert a2_env.client.post(f"/api/v1/restaurants/{rest_id}/studio/sessions", headers=hdr, json={}).status_code == 201
+    assert a2_env.client.post(
+        "/api/v1/audio/transcribe",
+        headers=hdr,
+        files={"file": ("d.wav", _tiny_wav(), "audio/wav")},
+    ).status_code == 200
+    assert a2_env.client.post("/api/v1/public/restaurants/flags-kitchen/conversations", json={}).status_code == 201
+    assert a2_env.client.get(f"/api/v1/restaurants/{rest_id}/analytics/ask-palate", headers=hdr).status_code == 200
+
+    # Decoupled AI insights allowed on Starter up to 2/hr; 3rd returns 429
+    for _ in range(2):
+        ai_starter = a2_env.client.post(
+            f"/api/v1/restaurants/{rest_id}/analytics/ai-insights",
+            headers=hdr,
+            json={"days": 30},
+        )
+        assert ai_starter.status_code == 200
+    ai_starter_3 = a2_env.client.post(
+        f"/api/v1/restaurants/{rest_id}/analytics/ai-insights",
+        headers=hdr,
+        json={"days": 30},
+    )
+    assert ai_starter_3.status_code == 429
+
+    # Starter STILL blocked (FEATURE_NOT_ENTITLED) on BI/Portfolio/active exports/scheduled reports
     for method, url, kwargs in [
-        ("POST", f"/api/v1/restaurants/{rest_id}/studio/sessions", {"json": {}}),
-        ("POST", "/api/v1/audio/transcribe", {"files": {"file": ("d.wav", _tiny_wav(), "audio/wav")}}),
-        ("POST", "/api/v1/public/restaurants/flags-kitchen/conversations", {"json": {}}),
         ("GET", "/api/v1/analytics/portfolio", {}),
-        ("GET", f"/api/v1/restaurants/{rest_id}/analytics/ask-palate", {}),
         ("GET", f"/api/v1/restaurants/{rest_id}/analytics/dish-costs", {}),
+        ("PUT", f"/api/v1/restaurants/{rest_id}/analytics/dish-costs/dosa_1", {"json": {"item_name": "Masala Dosa", "ingredient_cost_minor": 4000}}),
         ("GET", f"/api/v1/restaurants/{rest_id}/analytics/menu-engineering", {}),
         ("GET", f"/api/v1/restaurants/{rest_id}/analytics/forecast", {}),
-        ("POST", f"/api/v1/restaurants/{rest_id}/analytics/ai-insights", {"json": {"days": 30}}),
         ("GET", f"/api/v1/restaurants/{rest_id}/analytics/export?category=revenue&format=csv", {}),
         ("GET", f"/api/v1/restaurants/{rest_id}/analytics/scheduled-reports", {}),
+        ("POST", f"/api/v1/restaurants/{rest_id}/analytics/scheduled-reports", {"json": {"name": "Blocked", "report_category": "revenue", "export_format": "csv", "cadence": "weekly", "window_days": 7}}),
     ]:
-        resp = a2_env.client.request(method, url, headers=hdr if not url.startswith("/api/v1/public") else None, **kwargs)
+        resp = a2_env.client.request(method, url, headers=hdr, **kwargs)
         assert resp.status_code == 403, f"Expected 403 for {method} {url}, got {resp.status_code}: {resp.text}"
         assert resp.json()["code"] == "FEATURE_NOT_ENTITLED"
 
