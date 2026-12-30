@@ -168,27 +168,27 @@ function BillDetailsModalInner({
 
         {/* Totals strip */}
         <div className="mt-5 grid grid-cols-3 gap-3 rounded-2xl border border-border bg-porcelain p-4 text-center sm:text-left">
-          <div>
+          <div className="min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">
               Total bill
             </p>
-            <p className="mt-1 font-display text-xl font-semibold text-espresso tabular-nums">
+            <p className="mt-1 truncate font-display text-base font-semibold text-espresso tabular-nums sm:text-xl">
               {formatMinorUnits(bill.grand_total_minor, bill.currency)}
             </p>
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">
               Total received
             </p>
-            <p className="mt-1 font-display text-xl font-semibold text-herb tabular-nums">
+            <p className="mt-1 truncate font-display text-base font-semibold text-herb tabular-nums sm:text-xl">
               {formatMinorUnits(bill.paid_minor, bill.currency)}
             </p>
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">
               Outstanding
             </p>
-            <p className="mt-1 font-display text-xl font-semibold text-espresso tabular-nums">
+            <p className="mt-1 truncate font-display text-base font-semibold text-espresso tabular-nums sm:text-xl">
               {formatMinorUnits(bill.outstanding_minor, bill.currency)}
             </p>
           </div>

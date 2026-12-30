@@ -1423,3 +1423,15 @@ No commit, push or cloud deployment was made.
 - **Launch runbook note (migration head-check downtime sequence):**
   - `scripts/start_staging.py` fails closed on Alembic head mismatch (`current != expected`), so every release that adds a migration must follow: **(1) apply hosted Supabase migration (`alembic upgrade head`) → (2) immediately merge → (3) deploy web (and worker once approved) → (4) live-check `/ready` and worker logs.**
   - Do not start `palate-staging-worker` against an unmigrated database or before Suraj approves the paid Render worker plan (or an alternative operator/cron runner).
+
+## 2026-12-30 — PR #22 Polish P1 (fix/pr22-polish-p1)
+
+- **Scope:** Recreated Tara's P1 polish slice (`0113b05`) on Mac off latest `origin/main` (`8170704`) so the 9 root report `git mv` renames push cleanly. No merge performed.
+- **Changed files:**
+  - `frontend/src/components/analytics/ReportsBiTab.tsx`: removed raw `(metric_key=metric_value)` span from verified observations.
+  - `frontend/src/components/billing/BillDetailsModal.tsx`: totals amounts updated to `text-base sm:text-xl` with `min-w-0` + `truncate`.
+  - `frontend/src/app/dashboard/analytics/page.tsx`: tablist updated with `snap-x snap-mandatory scroll-px-1.5`, hidden scrollbar, and mobile right fade gradient.
+  - `frontend/src/components/menu/DishEditorDrawer.tsx`: hid the "Coming soon in schema" spice level section (code path preserved).
+  - `render.yaml`: added `GEMINI_API_KEY` (`sync: false`; dashboard already verified present).
+  - Moved 9 root report docs (`ASK_PALATE_ANALYTICS_IMPLEMENTATION_REPORT.md`, `BILLING_AND_RECEIPTS_IMPLEMENTATION_REPORT.md`, `BUSINESS_INTELLIGENCE_IMPLEMENTATION_REPORT.md`, `FINAL_FEATURE_COMPLETION_REPORT.md`, `PALATE_V1_ACCEPTANCE_AUDIT.md`, `PAYMENT_RECORDING_IMPLEMENTATION_REPORT.md`, `POSTGRES_SUPABASE_MIGRATION_HANDOFF.md`, `REVENUE_ANALYTICS_IMPLEMENTATION_REPORT.md`, `THERMAL_PRINTING_IMPLEMENTATION_REPORT.md`) into `docs/reports/` and updated relative links in `FINAL_FEATURE_COMPLETION_REPORT.md` and `PALATE_V1_ACCEPTANCE_AUDIT.md`.
+- **Verification:** `npx tsc --noEmit`, `npx eslint` on changed files, and `npm run build` in `frontend/`.
