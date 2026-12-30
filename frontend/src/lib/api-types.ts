@@ -2310,6 +2310,10 @@ export interface components {
             /** Date To */
             date_to?: string | null;
         };
+        /** AiInsightsResponse */
+        AiInsightsResponse: {
+            [key: string]: unknown;
+        };
         /**
          * AllergenInfo
          * @description Explicitly separates unknown allergens from restaurant-declared allergens.
@@ -2370,6 +2374,10 @@ export interface components {
             item_id: string;
             /** Note */
             note?: string | null;
+        };
+        /** AskPalateAnalyticsResponse */
+        AskPalateAnalyticsResponse: {
+            [key: string]: unknown;
         };
         /** AuditLogResponse */
         AuditLogResponse: {
@@ -3234,12 +3242,27 @@ export interface components {
              */
             require_confirmed_available: boolean;
         };
+        /** DishAnalyticsResponse */
+        DishAnalyticsResponse: {
+            [key: string]: unknown;
+        };
         /** DishComparisonCard */
         DishComparisonCard: {
             /** Title */
             title: string;
             /** Items */
             items?: components["schemas"]["RecommendationCard"][];
+        };
+        /** DishCostDeleteResponse */
+        DishCostDeleteResponse: {
+            /** Deleted */
+            deleted?: boolean | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** DishCostItemResponse */
+        DishCostItemResponse: {
+            [key: string]: unknown;
         };
         /** DishCostUpsertRequest */
         DishCostUpsertRequest: {
@@ -3249,6 +3272,10 @@ export interface components {
             ingredient_cost_minor: number;
             /** Notes */
             notes?: string | null;
+        };
+        /** DishCostsListResponse */
+        DishCostsListResponse: {
+            [key: string]: unknown;
         };
         /**
          * DuplicateCandidate
@@ -3351,6 +3378,10 @@ export interface components {
             inferred_by_ai: boolean;
             /** Notes */
             notes?: string | null;
+        };
+        /** ForecastAnalyticsResponse */
+        ForecastAnalyticsResponse: {
+            [key: string]: unknown;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -3673,6 +3704,10 @@ export interface components {
         MenuCreateRequest: {
             /** Name */
             name: string;
+        };
+        /** MenuEngineeringResponse */
+        MenuEngineeringResponse: {
+            [key: string]: unknown;
         };
         /**
          * MenuItem
@@ -4052,6 +4087,10 @@ export interface components {
          * @enum {string}
          */
         PlanCode: "starter" | "professional" | "enterprise";
+        /** PortfolioAnalyticsResponse */
+        PortfolioAnalyticsResponse: {
+            [key: string]: unknown;
+        };
         /**
          * PriceVariant
          * @description Represents a distinct priced option (portion, preparation, or dietary variant).
@@ -4954,6 +4993,10 @@ export interface components {
             /** Note */
             note?: string | null;
         };
+        /** RevenueAnalyticsResponse */
+        RevenueAnalyticsResponse: {
+            [key: string]: unknown;
+        };
         /** ReviewApproveRequest */
         ReviewApproveRequest: {
             /**
@@ -5032,6 +5075,45 @@ export interface components {
              */
             publish: boolean;
         };
+        /** ScheduledReportConfigResponse */
+        ScheduledReportConfigResponse: {
+            /** Id */
+            id?: string | null;
+            /** Restaurant Id */
+            restaurant_id?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Report Category */
+            report_category?: string | null;
+            /** Export Format */
+            export_format?: string | null;
+            /** Cadence */
+            cadence?: string | null;
+            /** Window Days */
+            window_days?: number | null;
+            /** Timezone */
+            timezone?: string | null;
+            /** Delivery Mode */
+            delivery_mode?: string | null;
+            /** Recipient Label */
+            recipient_label?: string | null;
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Last Run At */
+            last_run_at?: string | null;
+            /** Next Run At */
+            next_run_at?: string | null;
+            /** Created By */
+            created_by?: string | null;
+            /** Created At */
+            created_at?: string | null;
+            /** Recent Runs */
+            recent_runs?: {
+                [key: string]: unknown;
+            }[] | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** ScheduledReportCreateRequest */
         ScheduledReportCreateRequest: {
             /** Name */
@@ -5059,6 +5141,40 @@ export interface components {
             /** Recipient Label */
             recipient_label?: string | null;
         };
+        /** ScheduledReportDeleteResponse */
+        ScheduledReportDeleteResponse: {
+            /** Deleted */
+            deleted?: boolean | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** ScheduledReportRunResponse */
+        ScheduledReportRunResponse: {
+            /** Id */
+            id?: string | null;
+            /** Config Id */
+            config_id?: string | null;
+            /** Status */
+            status?: string | null;
+            /** Report Category */
+            report_category?: string | null;
+            /** Export Format */
+            export_format?: string | null;
+            /** Row Count */
+            row_count?: number | null;
+            /** Summary Payload */
+            summary_payload?: {
+                [key: string]: unknown;
+            } | null;
+            /** Error Message */
+            error_message?: string | null;
+            /** Started At */
+            started_at?: string | null;
+            /** Completed At */
+            completed_at?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** ScheduledReportUpdateRequest */
         ScheduledReportUpdateRequest: {
             /** Name */
@@ -5075,6 +5191,10 @@ export interface components {
             recipient_label?: string | null;
             /** Is Active */
             is_active?: boolean | null;
+        };
+        /** ScheduledReportsListResponse */
+        ScheduledReportsListResponse: {
+            [key: string]: unknown;
         };
         /** ScopedAvailabilityPublishRequest */
         ScopedAvailabilityPublishRequest: {
@@ -5383,6 +5503,10 @@ export interface components {
             archived_restaurants: number;
             /** Max Restaurants */
             max_restaurants: number | null;
+        };
+        /** TableAnalyticsResponse */
+        TableAnalyticsResponse: {
+            [key: string]: unknown;
         };
         /** TableAnalyticsSummary */
         TableAnalyticsSummary: {
@@ -9375,7 +9499,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["RevenueAnalyticsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -9412,7 +9536,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DishAnalyticsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -9447,7 +9571,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["TableAnalyticsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -9480,7 +9604,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PortfolioAnalyticsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -9515,7 +9639,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AskPalateAnalyticsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -9546,7 +9670,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DishCostsListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -9582,7 +9706,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DishCostItemResponse"];
                 };
             };
             /** @description Validation Error */
@@ -9614,7 +9738,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DishCostDeleteResponse"];
                 };
             };
             /** @description Validation Error */
@@ -9649,7 +9773,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["MenuEngineeringResponse"];
                 };
             };
             /** @description Validation Error */
@@ -9682,7 +9806,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ForecastAnalyticsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -9717,7 +9841,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AiInsightsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -9785,7 +9909,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ScheduledReportsListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -9820,7 +9944,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ScheduledReportConfigResponse"];
                 };
             };
             /** @description Validation Error */
@@ -9852,7 +9976,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ScheduledReportDeleteResponse"];
                 };
             };
             /** @description Validation Error */
@@ -9888,7 +10012,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ScheduledReportConfigResponse"];
                 };
             };
             /** @description Validation Error */
@@ -9920,7 +10044,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ScheduledReportRunResponse"];
                 };
             };
             /** @description Validation Error */

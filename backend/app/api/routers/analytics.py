@@ -13,6 +13,24 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
+
+from backend.app.schemas.analytics_responses import (
+    AiInsightsResponse,
+    AskPalateAnalyticsResponse,
+    DishAnalyticsResponse,
+    DishCostDeleteResponse,
+    DishCostItemResponse,
+    DishCostsListResponse,
+    ForecastAnalyticsResponse,
+    MenuEngineeringResponse,
+    PortfolioAnalyticsResponse,
+    RevenueAnalyticsResponse,
+    ScheduledReportConfigResponse,
+    ScheduledReportDeleteResponse,
+    ScheduledReportRunResponse,
+    ScheduledReportsListResponse,
+    TableAnalyticsResponse,
+)
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -121,7 +139,7 @@ class ScheduledReportUpdateRequest(BaseModel):
 # --- Core Analytics ---
 
 
-@router.get("/restaurants/{restaurant_id}/analytics/revenue")
+@router.get("/restaurants/{restaurant_id}/analytics/revenue", response_model=RevenueAnalyticsResponse)
 def read_revenue_analytics(
     restaurant_id: uuid.UUID,
     days: int = Query(default=30, ge=1, le=366),
@@ -141,7 +159,7 @@ def read_revenue_analytics(
     )
 
 
-@router.get("/restaurants/{restaurant_id}/analytics/dishes")
+@router.get("/restaurants/{restaurant_id}/analytics/dishes", response_model=DishAnalyticsResponse)
 def read_dish_analytics(
     restaurant_id: uuid.UUID,
     days: int = Query(default=30, ge=1, le=366),
@@ -165,7 +183,7 @@ def read_dish_analytics(
     )
 
 
-@router.get("/restaurants/{restaurant_id}/analytics/tables")
+@router.get("/restaurants/{restaurant_id}/analytics/tables", response_model=TableAnalyticsResponse)
 def read_table_analytics(
     restaurant_id: uuid.UUID,
     days: int = Query(default=30, ge=1, le=366),
@@ -185,7 +203,7 @@ def read_table_analytics(
     )
 
 
-@router.get("/analytics/portfolio")
+@router.get("/analytics/portfolio", response_model=PortfolioAnalyticsResponse)
 def read_portfolio_analytics(
     days: int = Query(default=30, ge=1, le=366),
     date_from: str | None = Query(default=None),
@@ -208,7 +226,7 @@ def read_portfolio_analytics(
 # --- Ask Palate AI Analytics ---
 
 
-@router.get("/restaurants/{restaurant_id}/analytics/ask-palate")
+@router.get("/restaurants/{restaurant_id}/analytics/ask-palate", response_model=AskPalateAnalyticsResponse)
 def read_ask_palate_analytics(
     restaurant_id: uuid.UUID,
     days: int = Query(default=30, ge=1, le=366),
@@ -226,7 +244,7 @@ def read_ask_palate_analytics(
 # --- Dish Costing & Menu Engineering ---
 
 
-@router.get("/restaurants/{restaurant_id}/analytics/dish-costs")
+@router.get("/restaurants/{restaurant_id}/analytics/dish-costs", response_model=DishCostsListResponse)
 def read_dish_costs(
     restaurant_id: uuid.UUID,
     ent: EntitlementContext = Depends(require_entitlement("bi_menu_engineering_forecasting", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=True)),
@@ -236,7 +254,7 @@ def read_dish_costs(
     return list_dish_costs(session, restaurant_id=access.restaurant_id)
 
 
-@router.put("/restaurants/{restaurant_id}/analytics/dish-costs/{item_id}")
+@router.put("/restaurants/{restaurant_id}/analytics/dish-costs/{item_id}", response_model=DishCostItemResponse)
 def save_dish_cost(
     restaurant_id: uuid.UUID,
     item_id: str,
@@ -261,7 +279,7 @@ def save_dish_cost(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
-@router.delete("/restaurants/{restaurant_id}/analytics/dish-costs/{item_id}")
+@router.delete("/restaurants/{restaurant_id}/analytics/dish-costs/{item_id}", response_model=DishCostDeleteResponse)
 def remove_dish_cost(
     restaurant_id: uuid.UUID,
     item_id: str,
@@ -275,7 +293,7 @@ def remove_dish_cost(
     return {"status": "deleted", "item_id": item_id}
 
 
-@router.get("/restaurants/{restaurant_id}/analytics/menu-engineering")
+@router.get("/restaurants/{restaurant_id}/analytics/menu-engineering", response_model=MenuEngineeringResponse)
 def read_menu_engineering(
     restaurant_id: uuid.UUID,
     days: int = Query(default=30, ge=1, le=366),
@@ -298,7 +316,7 @@ def read_menu_engineering(
 # --- Demand Forecasting ---
 
 
-@router.get("/restaurants/{restaurant_id}/analytics/forecast")
+@router.get("/restaurants/{restaurant_id}/analytics/forecast", response_model=ForecastAnalyticsResponse)
 def read_demand_forecast(
     restaurant_id: uuid.UUID,
     horizon_days: int = Query(default=7, ge=1, le=14),
@@ -319,7 +337,7 @@ def read_demand_forecast(
 # --- Grounded AI Business Insights ---
 
 
-@router.post("/restaurants/{restaurant_id}/analytics/ai-insights")
+@router.post("/restaurants/{restaurant_id}/analytics/ai-insights", response_model=AiInsightsResponse)
 def create_ai_business_insights(
     restaurant_id: uuid.UUID,
     body: AiInsightsRequest,
@@ -435,7 +453,7 @@ def export_analytics_report(
 # --- Scheduled Reports ---
 
 
-@router.get("/restaurants/{restaurant_id}/analytics/scheduled-reports")
+@router.get("/restaurants/{restaurant_id}/analytics/scheduled-reports", response_model=ScheduledReportsListResponse)
 def get_scheduled_reports(
     restaurant_id: uuid.UUID,
     ent: EntitlementContext = Depends(require_entitlement("bi_exports_and_scheduled_reports", minimum_role=RestaurantRole.MANAGER, allow_read_only_on_expired=True)),
@@ -448,6 +466,7 @@ def get_scheduled_reports(
 @router.post(
     "/restaurants/{restaurant_id}/analytics/scheduled-reports",
     status_code=status.HTTP_201_CREATED,
+    response_model=ScheduledReportConfigResponse,
 )
 def add_scheduled_report(
     restaurant_id: uuid.UUID,
@@ -483,7 +502,7 @@ def add_scheduled_report(
     )
 
 
-@router.patch("/restaurants/{restaurant_id}/analytics/scheduled-reports/{config_id}")
+@router.patch("/restaurants/{restaurant_id}/analytics/scheduled-reports/{config_id}", response_model=ScheduledReportConfigResponse)
 def edit_scheduled_report(
     restaurant_id: uuid.UUID,
     config_id: uuid.UUID,
@@ -503,7 +522,7 @@ def edit_scheduled_report(
     return res
 
 
-@router.delete("/restaurants/{restaurant_id}/analytics/scheduled-reports/{config_id}")
+@router.delete("/restaurants/{restaurant_id}/analytics/scheduled-reports/{config_id}", response_model=ScheduledReportDeleteResponse)
 def remove_scheduled_report(
     restaurant_id: uuid.UUID,
     config_id: uuid.UUID,
@@ -517,7 +536,7 @@ def remove_scheduled_report(
     return {"status": "deleted", "config_id": str(config_id)}
 
 
-@router.post("/restaurants/{restaurant_id}/analytics/scheduled-reports/{config_id}/run-now")
+@router.post("/restaurants/{restaurant_id}/analytics/scheduled-reports/{config_id}/run-now", response_model=ScheduledReportRunResponse)
 def trigger_scheduled_report(
     restaurant_id: uuid.UUID,
     config_id: uuid.UUID,
