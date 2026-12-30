@@ -5,6 +5,7 @@ from backend.app.services.subscriptions.config import (
     BOOLEAN_FEATURE_KEYS,
     DEFAULT_ENTITLEMENTS_PATH,
     QUOTA_FEATURE_KEYS,
+    AgentActionWeights,
     CreditConversionRates,
     CreditMeteringConfig,
     EntitlementConfig,
@@ -67,6 +68,7 @@ _SERVICE_EXPORTS = frozenset(
 _DEPENDENCY_EXPORTS = frozenset(
     {
         "AccountEntitlementContext",
+    "AgentActionWeights",
         "EntitlementContext",
         "enforce_public_restaurant_entitlement",
         "get_entitlement_config",
@@ -96,6 +98,7 @@ __all__ = [
     "DEFAULT_ENTITLEMENTS_PATH",
     "QUOTA_FEATURE_KEYS",
     "AccountEntitlementContext",
+    "AgentActionWeights",
     "CreditBudgetDecision",
     "CreditConversionRates",
     "CreditDecisionOutcome",

@@ -7,7 +7,7 @@ import re
 from typing import Any
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from backend.app.db.models import AiInteractionEvent, Menu, MenuItemIndex
@@ -146,6 +146,12 @@ def get_ask_palate_analytics(
                 AiInteractionEvent.restaurant_id == restaurant_id,
                 AiInteractionEvent.created_at >= window.start_utc,
                 AiInteractionEvent.created_at <= window.end_utc,
+                # Palate Agent (owner) usage shares this telemetry table for credit
+                # metering; it is not guest Ask Palate activity.
+                or_(
+                    AiInteractionEvent.intent_category.is_(None),
+                    ~AiInteractionEvent.intent_category.like("palate_agent:%"),
+                ),
             )
         ).all()
     )
