@@ -1047,6 +1047,9 @@ class AccountSubscription(Base):
     events: Mapped[list[SubscriptionEvent]] = relationship(
         back_populates="subscription", cascade="all, delete-orphan"
     )
+    usage_ledger_entries: Mapped[list[AiUsageLedger]] = relationship(
+        back_populates="subscription", cascade="all, delete-orphan"
+    )
 
 
 class SubscriptionEntitlementOverride(Base):
@@ -1115,3 +1118,69 @@ class SubscriptionEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
 
     subscription: Mapped[AccountSubscription] = relationship(back_populates="events")
+
+
+class AiUsageLedger(Base):
+    """Append-only, account-pooled AI usage and credit ledger (no balance column)."""
+
+    __tablename__ = "ai_usage_ledger"
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="uq_ai_usage_ledger_idempotency_key"),
+        Index("ix_ai_usage_ledger_sub_period", "account_subscription_id", "period_key"),
+        Index("ix_ai_usage_ledger_rest_created", "restaurant_id", "created_at"),
+        CheckConstraint(
+            "feature IN ('ask_palate', 'menu_studio', 'voice_stt', 'extraction', "
+            "'embeddings', 'ai_insights', 'palate_agent')",
+            name="ck_ai_usage_ledger_feature",
+        ),
+        CheckConstraint(
+            "action_type IS NULL OR action_type IN ('chat', 'voice_chat', 'insight', 'action_execute')",
+            name="ck_ai_usage_ledger_action_type",
+        ),
+        CheckConstraint(
+            "charge_reason IN ('actual', 'zero_deterministic', 'zero_cache_hit', "
+            "'zero_idempotent_replay', 'failed_no_charge')",
+            name="ck_ai_usage_ledger_charge_reason",
+        ),
+        CheckConstraint("input_tokens >= 0", name="ck_ai_usage_ledger_input_tokens_nonneg"),
+        CheckConstraint("output_tokens >= 0", name="ck_ai_usage_ledger_output_tokens_nonneg"),
+        CheckConstraint("embedding_items >= 0", name="ck_ai_usage_ledger_embedding_items_nonneg"),
+        CheckConstraint("stt_seconds >= 0", name="ck_ai_usage_ledger_stt_seconds_nonneg"),
+        CheckConstraint("extraction_pages >= 0", name="ck_ai_usage_ledger_extraction_pages_nonneg"),
+        CheckConstraint("credits_charged >= 0", name="ck_ai_usage_ledger_credits_nonneg"),
+        CheckConstraint("latency_ms IS NULL OR latency_ms >= 0", name="ck_ai_usage_ledger_latency_nonneg"),
+        CheckConstraint("attempts IS NULL OR attempts >= 0", name="ck_ai_usage_ledger_attempts_nonneg"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    account_subscription_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("account_subscriptions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    restaurant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("restaurants.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    feature: Mapped[str] = mapped_column(String(48), nullable=False)
+    action_type: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    input_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    embedding_items: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    stt_seconds: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False, default=Decimal("0"))
+    extraction_pages: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    credits_charged: Mapped[Decimal] = mapped_column(
+        Numeric(14, 4), nullable=False, default=Decimal("0")
+    )
+    config_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    charge_reason: Mapped[str] = mapped_column(String(48), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    provider: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    model: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    attempts: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    period_key: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+    subscription: Mapped[AccountSubscription] = relationship(back_populates="usage_ledger_entries")

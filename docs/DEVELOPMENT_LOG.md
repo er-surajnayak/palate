@@ -4,6 +4,33 @@ This log tracks the engineering progress, architecture decisions, dependencies, 
 
 ---
 
+## Slice C (Ledger Slice A): Account-Pooled `ai_usage_ledger` & Repository
+
+- **Date:** 2026-12-31
+- **Branch:** `aniket/slice-c-ledger` (branched from `origin/main` at `d893eac`)
+- **Status:** **Complete (Local Review Ready — No Commit/Push/Hosted Migration).** Built the backend-only account-pooled `ai_usage_ledger` schema, migration, ORM model, and idempotent repository.
+
+### Duplicate Check & Migration Numbering
+
+- Reused A1 entitlement tables (`account_subscriptions`, `subscription_entitlement_overrides`, `subscription_events`), `backend/app/services/subscriptions/config.py`, `resolver.py`, `credits.py` (`UsageUnits`, `meter_usage`), and `IntelligenceTelemetry`.
+- Kept `ai_interaction_events` for analytics/BI telemetry and left the #47 stub in `backend/app/services/agent.py` intact for separate cutover.
+- **Migration renumbering:** `0014` is already claimed on `main` (`0014_direct_upi_payments.py`) and by Slice D PR #29 (`0014_slice_d_lifecycle.py`). Added `alembic/versions/0015_ai_usage_ledger.py` (`revision = "0015_ai_usage_ledger"`, `down_revision = "0014_direct_upi_payments"`).
+
+### Files Added / Modified
+
+- `alembic/versions/0015_ai_usage_ledger.py`: `ai_usage_ledger` table, indexes `(account_subscription_id, period_key)`, `(restaurant_id, created_at)`, unique `idempotency_key`, check constraints, and deny-all PostgREST RLS (`ENABLE ROW LEVEL SECURITY`).
+- `backend/app/db/models.py`: `AiUsageLedger` ORM model and `AccountSubscription.usage_ledger_entries` relationship.
+- `backend/app/services/subscriptions/ledger.py`: `LedgerFeature`, `LedgerActionType`, `ChargeReason`, `compute_period_key`, `calculate_ledger_charge`, `compute_remaining_credits`, and `AiUsageLedgerRepository` (`record_event`, `sum_period_credits`, `get_account_credit_balance`, `list_events_for_owner`).
+- `backend/app/services/subscriptions/__init__.py`: Exported ledger types and repository.
+- `tests/test_ai_usage_ledger.py`: Pure unit tests + SQLAlchemy repository tests.
+
+### Test Results & Environment Note
+
+- `pytest -v tests/test_ai_usage_ledger.py tests/test_slice_c_r146_entitlement_credits.py`: **22 passed, 1 skipped** (`test_repository_record_idempotent_replay_and_account_pooling` skipped because `sqlalchemy` is not installed in the local Windows Python 3.11 environment).
+- Remaining work (out of scope for this slice): wire `backend/app/services/agent.py` (#47 stub) and AI endpoints to `AiUsageLedgerRepository`, enforce credit/insights rate limits (`2/6/30/hr`), and run hosted migration after Suraj's gate.
+
+---
+
 ---
 
 ## Phase 4A.1: AI Benchmark Hardening and Adaptive Hybrid Retrieval
