@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from functools import lru_cache
 import logging
 import hmac
 import os
+from pathlib import Path
 import re
 import uuid
 
@@ -41,6 +43,7 @@ from backend.app.auth.jwt_verifier import SupabaseJWKSValidator, TokenVerifier
 from backend.app.auth.password_auth import ChefAuthManager, CompositeTokenVerifier
 from backend.app.auth.supabase_auth_client import AuthProviderClient, SupabaseAuthClient
 from backend.app.core.config import Settings, get_settings
+from backend.app.core.error_alerting import ErrorAlerter
 from backend.app.db.session import create_db_engine, create_session_factory
 from backend.app.services.orders import OrderEventBroker
 from backend.app.services.persistence import ConcurrencyConflictError
@@ -54,6 +57,25 @@ from backend.app.services.subscriptions import (
 from backend.app.storage import LocalObjectStorage, ObjectStorage, StorageSecurityError, SupabaseObjectStorage
 
 logger = logging.getLogger(__name__)
+
+
+@lru_cache(maxsize=1)
+def _expected_migration_heads() -> frozenset[str]:
+    """Alembic script heads for this release (empty if unreadable).
+
+    ``scripts/start_staging.py`` already fails closed on head mismatch at
+    boot; /ready re-checks so post-boot schema drift (or a direct uvicorn
+    start bypassing the preflight) also reports not-ready.
+    """
+    try:
+        from alembic.config import Config
+        from alembic.script import ScriptDirectory
+
+        ini_path = Path(__file__).resolve().parents[3] / "alembic.ini"
+        return frozenset(ScriptDirectory.from_config(Config(str(ini_path))).get_heads())
+    except Exception:
+        logger.warning("Could not read Alembic migration heads for /ready.")
+        return frozenset()
 
 
 class ConversationAccessLogFilter(logging.Filter):
@@ -100,6 +122,8 @@ def create_app(
         access_logger.addFilter(ConversationAccessLogFilter())
 
     app.state.settings = cfg
+    # Env-gated unhandled-error webhook; strict no-op when URL unset.
+    app.state.error_alerter = ErrorAlerter.from_settings(cfg)
     # Fail fast if entitlement config JSON or env override is invalid or introduces a free plan.
     app.state.entitlement_config = load_entitlement_config(cfg)
     app.state.session_factory = session_factory
@@ -341,6 +365,18 @@ def create_app(
             logger.error("Unhandled conversation error on request %s", getattr(request.state, "request_id", None))
         else:
             logger.exception("Unhandled error on request %s", getattr(request.state, "request_id", None))
+        # Fire-and-forget alert (no-op unless webhook env is set). Only the
+        # route template is sent, never the concrete path/query/headers.
+        alerter = getattr(request.app.state, "error_alerter", None)
+        if alerter is not None:
+            route = request.scope.get("route")
+            alerter.notify_unhandled_error(
+                request_id=getattr(request.state, "request_id", None),
+                method=request.method,
+                route_template=getattr(route, "path_format", None)
+                or getattr(route, "path", None),
+                error_type=type(exc).__name__,
+            )
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
@@ -368,7 +404,37 @@ def create_app(
         session = factory()
         try:
             session.execute(text("SELECT 1"))
+            # Schema-head check: SELECT 1 alone reports ready against a
+            # database migrated past/behind this release. When an
+            # alembic_version table exists its heads must match this
+            # release; in production a missing table is also not-ready.
+            # Local/test databases built with create_all have no
+            # alembic_version and stay ready on connectivity alone.
+            # Head values are never exposed on this unauthenticated route.
+            try:
+                current_heads = {
+                    str(row[0])
+                    for row in session.execute(
+                        text("SELECT version_num FROM alembic_version")
+                    ).fetchall()
+                }
+            except SQLAlchemyError:
+                session.rollback()
+                if cfg.palate_env == "production":
+                    raise HTTPException(
+                        status_code=503,
+                        detail="Database schema is not at the expected migration head.",
+                    ) from None
+                return HealthResponse(status="ready", database="connected")
+            expected_heads = _expected_migration_heads()
+            if expected_heads and current_heads != set(expected_heads):
+                raise HTTPException(
+                    status_code=503,
+                    detail="Database schema is not at the expected migration head.",
+                )
             return HealthResponse(status="ready", database="connected")
+        except HTTPException:
+            raise
         except SQLAlchemyError:
             raise HTTPException(status_code=503, detail="Database is unavailable.") from None
         finally:
