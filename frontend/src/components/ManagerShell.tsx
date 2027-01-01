@@ -7,6 +7,7 @@ import {
   BarChart3,
   ChevronsUpDown,
   CreditCard,
+  Hand,
   Crown,
   LayoutDashboard,
   LifeBuoy,
@@ -55,6 +56,7 @@ const ACTIVE_NAV_ITEMS: NavItem[] = [
     matchPrefixes: ['/dashboard/tables', '/dashboard/qr'],
   },
   { label: 'Live orders', href: '/dashboard/orders', icon: Receipt },
+  { label: 'Service requests', href: '/dashboard/service-requests', icon: Hand },
   { label: 'Analytics', href: '/dashboard/analytics', icon: BarChart3 },
   {
     label: 'BI Forecasting',
