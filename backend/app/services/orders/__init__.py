@@ -19,6 +19,7 @@ from backend.app.services.orders.service import (
     serialize_owner_order,
     transition_kitchen_order,
     transition_kitchen_order_item,
+    validate_order_session,
 )
 
 __all__ = [
@@ -40,4 +41,5 @@ __all__ = [
     "serialize_owner_order",
     "transition_kitchen_order",
     "transition_kitchen_order_item",
+    "validate_order_session",
 ]

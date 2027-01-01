@@ -440,6 +440,91 @@
         ]
       }
     },
+    "/api/v1/public/restaurants/{slug}/audio/transcribe": {
+      "post": {
+        "tags": [
+          "audio"
+        ],
+        "summary": "Transcribe Guest Dictation",
+        "description": "Guest Whisper transcription for Ask Palate voice ordering.\n\nAuth: a live conversation session and/or order session for this\nrestaurant (both are validated when both are sent). When ``table_number``\nis supplied it must match the session's table. Rate-limited per session\n+ IP before any audio is read or the provider is called.",
+        "operationId": "transcribe_guest_dictation_api_v1_public_restaurants__slug__audio_transcribe_post",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "X-Palate-Session-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Palate-Session-Token"
+            }
+          },
+          {
+            "name": "X-Palate-Order-Session",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Palate-Order-Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_transcribe_guest_dictation_api_v1_public_restaurants__slug__audio_transcribe_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/restaurants": {
       "get": {
         "tags": [
@@ -11083,6 +11168,44 @@
           "file"
         ],
         "title": "Body_transcribe_dictation_api_v1_audio_transcribe_post"
+      },
+      "Body_transcribe_guest_dictation_api_v1_public_restaurants__slug__audio_transcribe_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "table_number": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Table Number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_transcribe_guest_dictation_api_v1_public_restaurants__slug__audio_transcribe_post"
       },
       "Body_upload_restaurant_asset_api_v1_restaurants__restaurant_id__assets__asset_type__post": {
         "properties": {

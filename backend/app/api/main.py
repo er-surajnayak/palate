@@ -112,6 +112,9 @@ def create_app(
     app.state.insights_rate_limiter = SlidingWindowRateLimiter(
         max_requests=6, window_seconds=3600
     )
+    app.state.guest_stt_rate_limiter = SlidingWindowRateLimiter(
+        max_requests=cfg.palate_rate_limit_guest_stt_per_min, window_seconds=60
+    )
     app.state.order_broker = OrderEventBroker()
     app.state.intelligence_provider = intelligence_provider
 
@@ -377,6 +380,7 @@ def create_app(
     api_v1_prefix = "/api/v1"
     app.include_router(auth.router, prefix=api_v1_prefix)
     app.include_router(audio.router, prefix=api_v1_prefix)
+    app.include_router(audio.guest_router, prefix=api_v1_prefix)
     app.include_router(restaurants.router, prefix=api_v1_prefix)
     app.include_router(studio.router, prefix=api_v1_prefix)
     app.include_router(tables.router, prefix=api_v1_prefix)

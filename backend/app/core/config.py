@@ -49,6 +49,11 @@ class Settings(BaseSettings):
     palate_max_upload_files: int = Field(default=20, alias="PALATE_MAX_UPLOAD_FILES")
     palate_rate_limit_ingest_per_min: int = Field(default=10, alias="PALATE_RATE_LIMIT_INGEST_PER_MIN")
     palate_rate_limit_chat_per_min: int = Field(default=30, alias="PALATE_RATE_LIMIT_CHAT_PER_MIN")
+    # Guest Whisper transcription is paid-provider work per call; keep it
+    # tighter than chat turns. Per guest session + IP.
+    palate_rate_limit_guest_stt_per_min: int = Field(
+        default=6, alias="PALATE_RATE_LIMIT_GUEST_STT_PER_MIN"
+    )
     palate_ai_architecture: str = Field(default="adaptive_hybrid", alias="PALATE_AI_ARCHITECTURE")
 
     palate_cache_dir: Path = Field(default=Path(".cache/ingestion"), alias="PALATE_CACHE_DIR")
