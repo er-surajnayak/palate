@@ -19,7 +19,7 @@ from backend.app.api.routers.orders import ChefOrderResponse
 from backend.app.auth.dev_auth import DevAuthManager
 from backend.app.auth.password_auth import ChefAuthManager, CompositeTokenVerifier, provision_chef_account
 from backend.app.core.config import Settings
-from backend.app.db.models import Bill, RestaurantMembership, UserProfile
+from backend.app.db.models import AccountSubscription, Bill, RestaurantMembership, UserProfile
 from backend.app.schemas.menu import (
     AvailabilityStatus,
     DietaryType,
@@ -303,6 +303,19 @@ def _seed_restaurant_with_order(session, label: str, item_price: str = "1000"):
         timezone_name="Asia/Kolkata",
         actor=owner_email,
     )
+    # A2.1: billing writes fail closed without a linked subscription; link an
+    # active one in the fixture (test-only, no production bypass).
+    sub = AccountSubscription(
+        id=uuid.uuid4(),
+        owner_user_id=owner_id,
+        plan_code="professional",
+        status="active",
+        pricing_status="tbd",
+        version=1,
+    )
+    session.add(sub)
+    session.flush()
+    rest.account_subscription_id = sub.id
     session.add_all(
         [
             RestaurantMembership(restaurant_id=rest.id, user_id=owner_id, role="owner"),
