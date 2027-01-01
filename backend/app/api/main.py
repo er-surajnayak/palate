@@ -31,6 +31,7 @@ from backend.app.api.routers import (
     public,
     qr,
     restaurants,
+    service_requests,
     studio,
     subscription_entitlements,
     tables,
@@ -387,6 +388,7 @@ def create_app(
     app.include_router(changesets.router, prefix=api_v1_prefix)
     app.include_router(public.router, prefix=api_v1_prefix)
     app.include_router(orders.router, prefix=api_v1_prefix)
+    app.include_router(service_requests.router, prefix=api_v1_prefix)
     app.include_router(billing.router, prefix=api_v1_prefix)
     app.include_router(subscription_entitlements.router, prefix=api_v1_prefix)
     app.include_router(analytics.router, prefix=api_v1_prefix)

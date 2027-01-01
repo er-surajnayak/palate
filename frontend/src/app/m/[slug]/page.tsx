@@ -38,6 +38,7 @@ import {
 import { readStoredSessionToken, type RecommendationCardData } from '@/lib/customer/ask-palate-api';
 import { Badge, Button } from '@/components/customer/ui';
 import { DietaryPill } from '@/components/customer/DishDetailSheet';
+import { GuestServiceRequests } from '@/components/service-requests/GuestServiceRequests';
 
 const DishDetailSheet = dynamic(
   () => import('@/components/customer/DishDetailSheet').then((m) => m.DishDetailSheet),
@@ -1137,6 +1138,8 @@ function PublicMenuContent({
           </div>
         </div>
       )}
+
+      <GuestServiceRequests restaurantId={slug} tableId={resolvedTable?.status === 'active' ? resolvedTable.table_id : null} tableLabel={effectiveTableLabel} />
 
       <div className="mx-auto max-w-6xl md:grid md:grid-cols-[minmax(0,1fr)_340px] md:gap-6 md:px-6">
       <div className={viewMode === 'ask' ? 'md:hidden' : ''}>

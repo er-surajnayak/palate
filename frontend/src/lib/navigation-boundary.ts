@@ -33,6 +33,7 @@ const NON_CARBON_DASHBOARD_ROUTES = [
   '/dashboard/review',
   '/dashboard/revisions',
   '/dashboard/orders',
+  '/dashboard/service-requests',
   '/dashboard/staff',
   '/dashboard/billing',
   '/dashboard/subscription',
