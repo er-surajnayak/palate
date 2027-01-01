@@ -1,4 +1,15 @@
-"""Customer running orders, Chef KDS (price-free), and Owner Current Orders endpoints + SSE."""
+"""Customer running orders, Chef KDS (price-free), and Owner Current Orders endpoints + SSE.
+
+Slice A2.1 expiry gating: every order *write* (guest placement/close, chef
+KDS transitions, owner close) requires the ``live_guest_ordering_kds``
+entitlement on a write-entitled subscription (trialing/active/past-due, or
+canceled inside its access period). Expired/suspended subscriptions get the
+standard A2 ``403`` entitlement payload (``TRIAL_EXPIRED`` /
+``SUBSCRIPTION_SUSPENDED`` / ``SUBSCRIPTION_CANCELED`` /
+``FEATURE_NOT_ENTITLED``). All order *reads* (active order, owner/chef
+lists, SSE streams, KOT PDF export) and the public guest menu stay available
+in read-only mode.
+"""
 
 from __future__ import annotations
 
@@ -44,6 +55,12 @@ from backend.app.services.orders import (
     transition_kitchen_order_item,
 )
 from backend.app.services.orders.service import _validate_order_session
+from backend.app.services.subscriptions import (
+    EntitlementContext,
+    enforce_public_restaurant_entitlement,
+    enforce_restaurant_entitlement,
+    require_entitlement,
+)
 
 router = APIRouter(tags=["orders"])
 
@@ -223,6 +240,38 @@ def _apply_no_store(response: Response) -> None:
         response.headers[key] = value
 
 
+def _enforce_guest_ordering_entitlement(session: Session, request: Request, slug: str) -> None:
+    """Gate a public guest ordering write on the restaurant subscription (A2.1).
+
+    Unknown/inactive slug: return silently so the order service raises its
+    existing 404 (same pattern as Ask Palate conversations). A known
+    restaurant with no linked subscription fails closed with
+    ``403 SUBSCRIPTION_REQUIRED`` via the A2 resolver.
+    """
+    restaurant = session.scalar(
+        select(Restaurant).where(Restaurant.slug == slug, Restaurant.status == "active")
+    )
+    if restaurant is None:
+        return
+    enforce_public_restaurant_entitlement(
+        session, request, restaurant, "live_guest_ordering_kds"
+    )
+
+
+def _enforce_chef_ordering_entitlement(
+    session: Session, request: Request, restaurant_id: uuid.UUID
+) -> None:
+    """Gate a chef/KDS order write on the restaurant subscription (A2.1).
+
+    Chef auth is separate from ``require_restaurant_role``, so entitlement is
+    enforced explicitly after chef access has been verified.
+    """
+    restaurant = session.get(Restaurant, restaurant_id)
+    if restaurant is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restaurant not found.")
+    enforce_restaurant_entitlement(session, request, restaurant, "live_guest_ordering_kds")
+
+
 def _resolve_public_expected_table_key(
     session: Session,
     *,
@@ -266,6 +315,7 @@ def place_public_order(
     session: Session = Depends(get_db_session),
 ):
     _apply_no_store(response)
+    _enforce_guest_ordering_entitlement(session, request, slug)
     try:
         order, event_type, issued_token = create_public_order(
             session,
@@ -409,6 +459,9 @@ def close_public_order(
     )
     if restaurant is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restaurant not found.")
+    enforce_public_restaurant_entitlement(
+        session, request, restaurant, "live_guest_ordering_kds"
+    )
 
     try:
         expected_table_key: str | None = None
@@ -568,6 +621,7 @@ def update_chef_order_status(
     access: RestaurantAccessContext = Depends(require_chef_restaurant_access),
     session: Session = Depends(get_db_session),
 ):
+    _enforce_chef_ordering_entitlement(session, request, access.restaurant_id)
     try:
         order = transition_kitchen_order(
             session,
@@ -607,6 +661,7 @@ def update_chef_order_item_status(
     access: RestaurantAccessContext = Depends(require_chef_restaurant_access),
     session: Session = Depends(get_db_session),
 ):
+    _enforce_chef_ordering_entitlement(session, request, access.restaurant_id)
     try:
         order = transition_kitchen_order_item(
             session,
@@ -725,9 +780,16 @@ def close_owner_order(
     restaurant_id: uuid.UUID,
     order_id: uuid.UUID,
     request: Request,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.STAFF)),
+    ent: EntitlementContext = Depends(
+        require_entitlement(
+            "live_guest_ordering_kds",
+            minimum_role=RestaurantRole.STAFF,
+            allow_read_only_on_expired=False,
+        )
+    ),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     try:
         order, did_close = close_order(
             session,

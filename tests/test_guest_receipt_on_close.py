@@ -271,7 +271,7 @@ def _pg_env():
     from backend.app.auth.dev_auth import DevAuthManager
     from backend.app.auth.password_auth import ChefAuthManager, CompositeTokenVerifier, provision_chef_account
     from backend.app.core.config import Settings
-    from backend.app.db.models import RestaurantMembership, UserProfile
+    from backend.app.db.models import AccountSubscription, RestaurantMembership, UserProfile
     from backend.app.schemas.menu import (
         AvailabilityStatus,
         DietaryType,
@@ -320,6 +320,19 @@ def _pg_env():
                 timezone_name="Asia/Kolkata",
                 actor=owner_email,
             )
+            # A2.1: ordering/billing writes fail closed without a linked
+            # subscription; link an active one in the fixture (test-only).
+            sub = AccountSubscription(
+                id=uuid.uuid4(),
+                owner_user_id=owner_id,
+                plan_code="professional",
+                status="active",
+                pricing_status="tbd",
+                version=1,
+            )
+            s.add(sub)
+            s.flush()
+            rest.account_subscription_id = sub.id
             s.add(RestaurantMembership(restaurant_id=rest.id, user_id=owner_id, role="owner"))
             menu = svc.create_menu(restaurant_id=rest.id, name="Main", actor=owner_email)
             src = SourceReference(image_filename="seed.json", page_number=1)
@@ -725,7 +738,9 @@ def test_owner_reclose_does_not_regenerate_bill_when_did_close_is_false(monkeypa
         restaurant_id=rest_id,
         order_id=order_id,
         request=req,
-        access=access,
+        # A2.1: handler now receives EntitlementContext (dependency enforces
+        # live_guest_ordering_kds); direct call passes a namespace stand-in.
+        ent=SimpleNamespace(access=access),
         session=FakeSession(),
     )
     assert ensure_called is False

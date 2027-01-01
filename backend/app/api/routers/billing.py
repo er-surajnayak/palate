@@ -4,6 +4,15 @@ Strict RBAC:
 - OWNER & MANAGER: view bills/payments, generate bills, record payments, void unpaid bills, issue refunds.
 - OWNER: modify restaurant billing/tax/receipt configuration.
 - STAFF & CHEF (Kitchen Manager): blocked with HTTP 403.
+
+Slice A2.1 expiry gating: every billing *write* (billing-config update, bill
+create/refresh/finalize/split/void, payment and refund recording) requires
+the ``offline_billing_receipts_kot`` entitlement on a write-entitled
+subscription. Expired/suspended subscriptions get the standard A2 ``403``
+entitlement payload (``TRIAL_EXPIRED`` / ``SUBSCRIPTION_SUSPENDED`` /
+``SUBSCRIPTION_CANCELED`` / ``FEATURE_NOT_ENTITLED``). All billing *reads*
+(config, bill list/detail, receipt JSON/PDF) and the guest receipt routes
+stay available in read-only/export mode.
 """
 
 from __future__ import annotations
@@ -48,6 +57,7 @@ from backend.app.services.orders.service import (
     OrderForbiddenError,
     _validate_order_session,
 )
+from backend.app.services.subscriptions import EntitlementContext, require_entitlement
 from backend.app.services.receipts import (
     ReceiptDocument,
     build_receipt_document,
@@ -332,9 +342,16 @@ def read_billing_config(
 def save_billing_config(
     restaurant_id: uuid.UUID,
     body: BillingConfigUpdateRequest,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.OWNER)),
+    ent: EntitlementContext = Depends(
+        require_entitlement(
+            "offline_billing_receipts_kot",
+            minimum_role=RestaurantRole.OWNER,
+            allow_read_only_on_expired=False,
+        )
+    ),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     try:
         cfg = update_billing_config(
             session,
@@ -383,9 +400,16 @@ def create_order_bill(
     body: BillCreateRequest,
     request: Request,
     response: Response,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(
+        require_entitlement(
+            "offline_billing_receipts_kot",
+            minimum_role=RestaurantRole.MANAGER,
+            allow_read_only_on_expired=False,
+        )
+    ),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     try:
         bill, created = generate_bill_for_order(
             session,
@@ -472,9 +496,16 @@ def create_bill_payment(
     request: Request,
     response: Response,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(
+        require_entitlement(
+            "offline_billing_receipts_kot",
+            minimum_role=RestaurantRole.MANAGER,
+            allow_read_only_on_expired=False,
+        )
+    ),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     req_id = body.client_request_id or idempotency_key
     try:
         bill, _payment, created = record_bill_payment(
@@ -521,9 +552,16 @@ def create_bill_refund(
     request: Request,
     response: Response,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(
+        require_entitlement(
+            "offline_billing_receipts_kot",
+            minimum_role=RestaurantRole.MANAGER,
+            allow_read_only_on_expired=False,
+        )
+    ),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     req_id = body.client_request_id or idempotency_key
     try:
         bill, _refund, created = refund_bill_payment(
@@ -567,9 +605,16 @@ def void_restaurant_bill(
     bill_id: uuid.UUID,
     body: BillVoidRequest,
     request: Request,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(
+        require_entitlement(
+            "offline_billing_receipts_kot",
+            minimum_role=RestaurantRole.MANAGER,
+            allow_read_only_on_expired=False,
+        )
+    ),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     try:
         bill = void_bill(
             session,
@@ -627,9 +672,16 @@ def refresh_restaurant_draft_bill(
     restaurant_id: uuid.UUID,
     bill_id: uuid.UUID,
     body: BillRefreshRequest,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(
+        require_entitlement(
+            "offline_billing_receipts_kot",
+            minimum_role=RestaurantRole.MANAGER,
+            allow_read_only_on_expired=False,
+        )
+    ),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     try:
         bill = refresh_draft_bill(
             session,
@@ -659,9 +711,16 @@ def finalize_restaurant_bill(
     restaurant_id: uuid.UUID,
     bill_id: uuid.UUID,
     request: Request,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(
+        require_entitlement(
+            "offline_billing_receipts_kot",
+            minimum_role=RestaurantRole.MANAGER,
+            allow_read_only_on_expired=False,
+        )
+    ),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     try:
         bill = finalize_draft_bill(
             session,
@@ -695,9 +754,16 @@ def configure_bill_split(
     bill_id: uuid.UUID,
     body: BillSplitRequest,
     request: Request,
-    access: RestaurantAccessContext = Depends(require_restaurant_role(RestaurantRole.MANAGER)),
+    ent: EntitlementContext = Depends(
+        require_entitlement(
+            "offline_billing_receipts_kot",
+            minimum_role=RestaurantRole.MANAGER,
+            allow_read_only_on_expired=False,
+        )
+    ),
     session: Session = Depends(get_db_session),
 ):
+    access = ent.access
     try:
         bill = apply_bill_split(
             session,

@@ -207,7 +207,7 @@ def require_account_entitlement(
     return _dependency
 
 
-def enforce_public_restaurant_entitlement(
+def enforce_restaurant_entitlement(
     session: Session,
     request: Request,
     restaurant: Restaurant,
@@ -215,7 +215,17 @@ def enforce_public_restaurant_entitlement(
     *,
     allow_read_only_on_expired: bool = False,
 ) -> ResolvedEntitlements:
-    """Enforce a feature entitlement on public guest routes backed by a restaurant."""
+    """Enforce a feature entitlement on a restaurant-backed route.
+
+    For routes whose auth is not ``require_restaurant_role`` (public guest
+    routes, chef/KDS routes): the caller performs its own auth first, then
+    this resolves the restaurant's owning subscription and fails closed
+    (``403`` entitlement payload) when the subscription is expired,
+    suspended, canceled past its access period, unlinked, or the feature
+    flag is off. Reads must not call this with the default
+    ``allow_read_only_on_expired=False``; read-only/export access is
+    preserved on expiry.
+    """
     _, resolved = resolve_restaurant_subscription_or_fail_closed(
         session, request, restaurant
     )
@@ -229,10 +239,29 @@ def enforce_public_restaurant_entitlement(
     return resolved
 
 
+def enforce_public_restaurant_entitlement(
+    session: Session,
+    request: Request,
+    restaurant: Restaurant,
+    feature_key: str,
+    *,
+    allow_read_only_on_expired: bool = False,
+) -> ResolvedEntitlements:
+    """Enforce a feature entitlement on public guest routes backed by a restaurant."""
+    return enforce_restaurant_entitlement(
+        session,
+        request,
+        restaurant,
+        feature_key,
+        allow_read_only_on_expired=allow_read_only_on_expired,
+    )
+
+
 __all__ = [
     "AccountEntitlementContext",
     "EntitlementContext",
     "enforce_public_restaurant_entitlement",
+    "enforce_restaurant_entitlement",
     "get_entitlement_config",
     "require_account_entitlement",
     "require_entitlement",
