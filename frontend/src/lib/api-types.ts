@@ -9186,7 +9186,9 @@ export interface operations {
     };
     get_service_request_api_v1_restaurants__restaurant_id__service_requests__request_id__get: {
         parameters: {
-            query?: never;
+            query: {
+                session_id: string;
+            };
             header?: never;
             path: {
                 restaurant_id: string;

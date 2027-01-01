@@ -63,10 +63,10 @@ def create_service_request(restaurant_id: str, payload: ServiceRequestCreate, se
     return _serialize(session, item)
 
 @router.get("/restaurants/{restaurant_id}/service-requests/{request_id}", response_model=ServiceRequestResponse)
-def get_service_request(restaurant_id: str, request_id: uuid.UUID, session: Session = Depends(get_db_session)):
+def get_service_request(restaurant_id: str, request_id: uuid.UUID, session_id: str = Query(..., min_length=1, max_length=128), session: Session = Depends(get_db_session)):
     restaurant = _restaurant(session, restaurant_id)
     item = session.get(ServiceRequest, request_id)
-    if item is None or item.restaurant_id != restaurant.id:
+    if item is None or item.restaurant_id != restaurant.id or item.session_id != session_id:
         raise HTTPException(status_code=404, detail="Service request not found")
     return _serialize(session, item)
 

@@ -5860,6 +5860,17 @@
               "format": "uuid",
               "title": "Request Id"
             }
+          },
+          {
+            "name": "session_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "title": "Session Id"
+            }
           }
         ],
         "responses": {
