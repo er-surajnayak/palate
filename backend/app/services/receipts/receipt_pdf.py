@@ -3,14 +3,46 @@
 from __future__ import annotations
 
 import io
+import re
 import textwrap
 from typing import Literal
+from urllib.parse import quote_plus, urlencode
 
 import pymupdf
 import segno
 
 from backend.app.services.receipts.receipt_schema import KotDocument, ReceiptDocument
 from backend.app.services.receipts.receipt_service import format_minor_decimal
+
+_UPI_ID_PATTERN = re.compile(r"^[a-zA-Z0-9._-]{2,}@[a-zA-Z]{2,}$")
+
+
+def build_upi_pay_uri(doc: ReceiptDocument) -> str | None:
+    """Build the direct-to-owner ``upi://pay`` URI for a receipt, or None.
+
+    Mirrors ``frontend/src/lib/upi.ts`` (``buildUpiPayUri``) so the printed
+    PDF QR and the guest receipt QR encode the identical payment request:
+    payee UPI ID, payee name, balance-due amount, INR, bill-number note.
+    Returns None unless the document carries gated ``upi_payment`` details
+    (owner enabled direct UPI, balance due > 0) with a valid UPI ID.
+    Palate never processes or verifies this payment.
+    """
+    upi = doc.upi_payment
+    if upi is None or upi.amount_minor <= 0:
+        return None
+    upi_id = (upi.upi_id or "").strip()
+    if not _UPI_ID_PATTERN.match(upi_id):
+        return None
+    amount = f"{upi.amount_minor // 100}.{upi.amount_minor % 100:02d}"
+    params: list[tuple[str, str]] = [("pa", upi_id)]
+    if upi.payee_name and upi.payee_name.strip():
+        params.append(("pn", upi.payee_name.strip()))
+    params.append(("am", amount))
+    params.append(("cu", "INR"))
+    note = f"Bill {doc.bill_number}".strip()[:80]
+    if note:
+        params.append(("tn", note))
+    return f"upi://pay?{urlencode(params, quote_via=quote_plus)}"
 
 _PAPER_WIDTH_PT = {
     "58mm": 164.4,
@@ -84,6 +116,9 @@ def _estimate_receipt_height(
     for footer in [rest.receipt_footer, rest.receipt_return_message, rest.receipt_terms, rest.website]:
         if footer:
             y += 10.5 * len(_wrap_lines(footer, name_chars + 10))
+    if build_upi_pay_uri(doc):
+        # Label + amount + QR + UPI ID + payee + guidance lines.
+        y += 148.0
     if doc.receipt_qr_url:
         y += 86.0
     return max(260.0, y + 36.0)
@@ -261,6 +296,34 @@ def render_receipt_pdf(
         for s in doc.split_shares:
             y = draw_kv(s.label[:24], fmt(s.amount_minor), y, fs=small_fs)
 
+    # Direct-to-owner UPI payment QR — only when the gated upi_payment
+    # details are present (owner enabled it, balance due > 0). The guest
+    # pays the restaurant directly; staff verify and record the payment.
+    upi_uri = build_upi_pay_uri(doc)
+    if upi_uri and doc.upi_payment is not None:
+        y += 4.0
+        y = draw_dashed_rule(y)
+        y = draw_centered("PAY VIA UPI", y, small_fs, font="hebo", color=black)
+        y = draw_centered(fmt(doc.upi_payment.amount_minor), y, base_fs + 2.5, font="hebo")
+        try:
+            qr_png = _make_qr_png(upi_uri)
+            qr_size = 96.0 if paper == "a4" else 78.0
+            qx = (width - qr_size) / 2
+            y += 4.0
+            page.insert_image(pymupdf.Rect(qx, y, qx + qr_size, y + qr_size), stream=qr_png)
+            y += qr_size + 4.0
+        except Exception:
+            pass
+        y = draw_centered(doc.upi_payment.upi_id, y, small_fs, color=muted)
+        if doc.upi_payment.payee_name:
+            y = draw_centered(doc.upi_payment.payee_name, y, small_fs, color=muted)
+        y = draw_centered(
+            "Scan to pay the restaurant directly, then show staff your confirmation.",
+            y,
+            max(5.8, small_fs - 0.5),
+            color=muted,
+        )
+
     y += 4.0
     y = draw_dashed_rule(y)
 
@@ -274,7 +337,7 @@ def render_receipt_pdf(
     if rest.website:
         y = draw_centered(rest.website, y, max(5.8, small_fs - 0.5), color=muted)
 
-    # Optional genuine menu QR code (never fake payment QR)
+    # Optional genuine menu QR code (distinct from the UPI payment QR above)
     if doc.receipt_qr_url:
         try:
             qr_png = _make_qr_png(doc.receipt_qr_url)

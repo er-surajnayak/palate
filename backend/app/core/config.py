@@ -51,6 +51,18 @@ class Settings(BaseSettings):
     palate_rate_limit_chat_per_min: int = Field(default=30, alias="PALATE_RATE_LIMIT_CHAT_PER_MIN")
     palate_ai_architecture: str = Field(default="adaptive_hybrid", alias="PALATE_AI_ARCHITECTURE")
 
+    # Unhandled-error alerting (optional generic webhook; unset = strict no-op,
+    # no paid signup required — any HTTPS JSON webhook works).
+    palate_error_alert_webhook_url: str = Field(
+        default="", alias="PALATE_ERROR_ALERT_WEBHOOK_URL"
+    )
+    palate_error_alert_timeout_seconds: float = Field(
+        default=2.0, alias="PALATE_ERROR_ALERT_TIMEOUT_SECONDS"
+    )
+    palate_error_alert_cooldown_seconds: float = Field(
+        default=60.0, alias="PALATE_ERROR_ALERT_COOLDOWN_SECONDS"
+    )
+
     palate_cache_dir: Path = Field(default=Path(".cache/ingestion"), alias="PALATE_CACHE_DIR")
     palate_max_image_size_mb: int = Field(default=20, alias="PALATE_MAX_IMAGE_SIZE_MB")
     palate_max_file_size_mb: int = Field(default=20, alias="PALATE_MAX_FILE_SIZE_MB")
