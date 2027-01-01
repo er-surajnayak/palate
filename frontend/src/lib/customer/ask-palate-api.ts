@@ -1,6 +1,7 @@
 import { API_BASE_URL, type ApiSchemas } from '@/lib/api-client';
 
 export type ConversationSessionResponse = ApiSchemas['ConversationSessionResponse'];
+export type TranscriptionResponse = ApiSchemas['TranscriptionResponse'];
 export type ConversationalTurnResponse = ApiSchemas['ConversationalTurnResponse'];
 export type DiningPreferences = ApiSchemas['DiningPreferences'];
 export type RecommendationCardData = ApiSchemas['RecommendationCard'];
@@ -149,6 +150,43 @@ export async function resetOrEndConversation(
   );
   if (!resp.ok) throw await parseErrorResponse(resp);
   return (await resp.json()) as ConversationSessionResponse;
+}
+
+/**
+ * Guest Whisper transcription. Auth is the Ask Palate conversation session
+ * (same header as conversation turns); the backend also accepts the table
+ * order session. Audio is transcribed in memory server-side, never stored.
+ */
+export async function transcribeGuestAudio(
+  slug: string,
+  sessionToken: string,
+  audio: Blob,
+  options: { tableNumber?: string | null; language?: string; signal?: AbortSignal } = {}
+): Promise<TranscriptionResponse> {
+  const ext = audio.type.includes('mp4') || audio.type.includes('m4a')
+    ? 'm4a'
+    : audio.type.includes('ogg')
+      ? 'ogg'
+      : audio.type.includes('wav')
+        ? 'wav'
+        : 'webm';
+  const form = new FormData();
+  form.append('file', audio, `voice.${ext}`);
+  if (options.tableNumber) form.append('table_number', options.tableNumber);
+  if (options.language) form.append('language', options.language);
+  const resp = await fetch(
+    `${API_BASE_URL}/api/v1/public/restaurants/${encodeURIComponent(slug)}/audio/transcribe`,
+    {
+      method: 'POST',
+      headers: { 'X-Palate-Session-Token': sessionToken },
+      body: form,
+      cache: 'no-store',
+      referrerPolicy: 'no-referrer',
+      signal: options.signal,
+    }
+  );
+  if (!resp.ok) throw await parseErrorResponse(resp);
+  return (await resp.json()) as TranscriptionResponse;
 }
 
 export async function streamConversationMessage(

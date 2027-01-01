@@ -184,6 +184,24 @@ def _validate_order_session(
     return order
 
 
+def validate_order_session(
+    session: Session,
+    *,
+    restaurant_id: uuid.UUID,
+    session_token: str | None,
+    expected_table_key: str | None = None,
+) -> Order:
+    """Public wrapper so other guest routes (e.g. guest voice transcription)
+    reuse the exact order-session auth contract instead of reimplementing it.
+    Raises OrderAuthError (401) / OrderForbiddenError (403)."""
+    return _validate_order_session(
+        session,
+        restaurant_id=restaurant_id,
+        session_token=session_token,
+        expected_table_key=expected_table_key,
+    )
+
+
 def _resolve_table(
     session: Session,
     *,

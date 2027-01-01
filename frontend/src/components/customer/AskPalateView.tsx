@@ -21,6 +21,7 @@ import {
   readStoredSessionToken,
   resetOrEndConversation,
   streamConversationMessage,
+  transcribeGuestAudio,
   type ConversationalTurnResponse,
   type DiningPreferences,
   type RecommendationCardData,
@@ -141,7 +142,10 @@ export function AskPalateView({
   const [input, setInput] = useState('');
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recordTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isSending, setIsSending] = useState(false);
   const [loadingStage, setLoadingStage] = useState<string | null>(null);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
@@ -222,6 +226,106 @@ export function AskPalateView({
     },
     [sessionToken, context.restaurantSlug, context.menuId, context.tableNumber]
   );
+
+  // Guest voice: record locally and transcribe via the guest Whisper endpoint
+  // (authenticated by the Ask Palate session). Browser SpeechRecognition is
+  // only a fallback when recording is unavailable; typing always works. The
+  // transcript lands in the composer for review, never auto-sent.
+  const startBrowserSpeechFallback = useCallback(() => {
+    const speechWindow = window as Window & { SpeechRecognition?: new () => BrowserSpeechRecognition; webkitSpeechRecognition?: new () => BrowserSpeechRecognition };
+    const SpeechCtor = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
+    if (!SpeechCtor) {
+      setVoiceNotice('Voice input is unavailable in this browser. Type your request instead.');
+      return;
+    }
+    const recognition = new SpeechCtor();
+    recognition.lang = navigator.language || 'en-IN';
+    recognition.onresult = (event) => {
+      const spoken = event.results[0]?.[0]?.transcript;
+      if (spoken) setInput((current) => (current ? `${current} ${spoken}` : spoken));
+    };
+    recognition.onerror = () => setVoiceNotice('Voice input failed. Type your request instead.');
+    recognition.onend = () => setListening(false);
+    recognitionRef.current = recognition;
+    setVoiceNotice('Listening…');
+    setListening(true);
+    recognition.start();
+  }, []);
+
+  const toggleVoiceInput = useCallback(async () => {
+    if (listening) {
+      if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+        recorderRef.current.stop();
+      } else {
+        recognitionRef.current?.stop();
+      }
+      return;
+    }
+    if (
+      typeof MediaRecorder === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia
+    ) {
+      startBrowserSpeechFallback();
+      return;
+    }
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      setVoiceNotice('Microphone permission was denied. Type your request instead.');
+      return;
+    }
+    const chunks: Blob[] = [];
+    const recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) chunks.push(event.data);
+    };
+    recorder.onstop = () => {
+      if (recordTimeoutRef.current) clearTimeout(recordTimeoutRef.current);
+      stream.getTracks().forEach((track) => track.stop());
+      setListening(false);
+      const audio = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+      if (audio.size === 0) {
+        setVoiceNotice('No audio was recorded. Tap the mic and try again, or type instead.');
+        return;
+      }
+      setTranscribing(true);
+      setVoiceNotice('Transcribing…');
+      void (async () => {
+        try {
+          const token = await ensureSession();
+          const lang = (navigator.language || 'en').split('-')[0];
+          const result = await transcribeGuestAudio(context.restaurantSlug, token, audio, {
+            tableNumber: context.tableNumber,
+            language: lang,
+          });
+          const spoken = result.text.trim();
+          if (spoken) {
+            setInput((current) => (current ? `${current} ${spoken}` : spoken));
+            setVoiceNotice(null);
+          } else {
+            setVoiceNotice('Could not hear that clearly. Try again, or type your request.');
+          }
+        } catch (err) {
+          setVoiceNotice(
+            err instanceof ConversationApiError && err.status === 429
+              ? 'Voice limit reached for a moment. Type your request, or try again shortly.'
+              : 'Voice transcription failed. Type your request instead.'
+          );
+        } finally {
+          setTranscribing(false);
+        }
+      })();
+    };
+    recorderRef.current = recorder;
+    setVoiceNotice('Listening… tap the mic again to finish.');
+    setListening(true);
+    recorder.start();
+    // Cap a single dictation at 30s, well under the backend 5 MB limit.
+    recordTimeoutRef.current = setTimeout(() => {
+      if (recorder.state !== 'inactive') recorder.stop();
+    }, 30_000);
+  }, [listening, ensureSession, startBrowserSpeechFallback, context.restaurantSlug, context.tableNumber]);
 
   const sendMessage = useCallback(
     async (rawText: string, existingRequestId?: string) => {
@@ -701,23 +805,9 @@ export function AskPalateView({
           }
           className="min-h-[44px] max-h-32 w-full resize-none rounded-2xl border border-[var(--palate-border)] bg-[var(--palate-surface)] px-3.5 py-2.5 text-sm text-[var(--palate-ink)] placeholder:text-[var(--palate-ink-muted)] focus:border-[var(--palate-accent)] focus:outline-none [field-sizing:content] disabled:opacity-55"
         />
-        <button type="button" aria-label={listening ? 'Stop voice input' : 'Start voice input'} disabled={!isOnline || isSending}
-          onClick={() => {
-            if (listening) { recognitionRef.current?.stop(); return; }
-            const speechWindow = window as Window & { SpeechRecognition?: new () => BrowserSpeechRecognition; webkitSpeechRecognition?: new () => BrowserSpeechRecognition };
-            const SpeechCtor = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
-            if (!SpeechCtor) { setVoiceNotice('Voice input is unavailable in this browser. Type your request instead.'); return; }
-            const recognition = new SpeechCtor();
-            recognition.lang = navigator.language || 'en-IN';
-            recognition.onresult = (event) => { const spoken = event.results[0]?.[0]?.transcript; if (spoken) setInput((current) => current ? `${current} ${spoken}` : spoken); };
-            recognition.onerror = () => setVoiceNotice('Voice input failed. Type your request instead.');
-            recognition.onend = () => setListening(false);
-            recognitionRef.current = recognition;
-            setVoiceNotice('Listening…');
-            setListening(true);
-            recognition.start();
-          }}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--palate-border)] bg-[#F2A93B] text-[var(--palate-ink)] disabled:opacity-50"><Mic className="h-4 w-4" /></button>
+        <button type="button" aria-label={listening ? 'Stop voice input' : 'Start voice input'} disabled={!isOnline || isSending || transcribing}
+          onClick={() => { void toggleVoiceInput(); }}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--palate-border)] bg-[#F2A93B] text-[var(--palate-ink)] disabled:opacity-50">{transcribing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mic className="h-4 w-4" />}</button>
         <Button
           type="submit"
           size="icon"

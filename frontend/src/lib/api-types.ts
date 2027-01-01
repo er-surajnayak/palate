@@ -234,6 +234,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/restaurants/{slug}/audio/transcribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transcribe Guest Dictation
+         * @description Guest Whisper transcription for Ask Palate voice ordering.
+         *
+         *     Auth: a live conversation session and/or order session for this
+         *     restaurant (both are validated when both are sent). When ``table_number``
+         *     is supplied it must match the session's table. Rate-limited per session
+         *     + IP before any audio is read or the provider is called.
+         */
+        post: operations["transcribe_guest_dictation_api_v1_public_restaurants__slug__audio_transcribe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/restaurants": {
         parameters: {
             query?: never;
@@ -2948,6 +2973,18 @@ export interface components {
             file: string;
             /** Language */
             language?: string | null;
+        };
+        /** Body_transcribe_guest_dictation_api_v1_public_restaurants__slug__audio_transcribe_post */
+        Body_transcribe_guest_dictation_api_v1_public_restaurants__slug__audio_transcribe_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /** Language */
+            language?: string | null;
+            /** Table Number */
+            table_number?: string | null;
         };
         /** Body_upload_restaurant_asset_api_v1_restaurants__restaurant_id__assets__asset_type__post */
         Body_upload_restaurant_asset_api_v1_restaurants__restaurant_id__assets__asset_type__post: {
@@ -6315,6 +6352,44 @@ export interface operations {
         requestBody: {
             content: {
                 "multipart/form-data": components["schemas"]["Body_transcribe_dictation_api_v1_audio_transcribe_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscriptionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transcribe_guest_dictation_api_v1_public_restaurants__slug__audio_transcribe_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Palate-Session-Token"?: string | null;
+                "X-Palate-Order-Session"?: string | null;
+            };
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_transcribe_guest_dictation_api_v1_public_restaurants__slug__audio_transcribe_post"];
             };
         };
         responses: {
