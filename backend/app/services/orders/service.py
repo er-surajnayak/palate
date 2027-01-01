@@ -115,6 +115,9 @@ def _advisory_lock_key(namespace: str, key: str) -> int:
 
 def _acquire_restaurant_order_lock(session: Session, restaurant_id: uuid.UUID) -> None:
     """Serialize order mutations per restaurant within the current PostgreSQL transaction."""
+    bind = session.get_bind()
+    if bind is None or bind.dialect.name != "postgresql":
+        return  # SQLite test harness: no advisory locks (production is PostgreSQL)
     lock_id = _advisory_lock_key("palate_orders", str(restaurant_id))
     session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": lock_id})
 
