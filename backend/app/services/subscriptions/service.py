@@ -540,7 +540,7 @@ def backfill_subscriptions_for_existing_restaurants(
     session: Session,
     *,
     default_plan_code: str | PlanCode = PlanCode.STARTER,
-    trial_days: int = 14,
+    trial_days: int = 30,
     config: EntitlementConfig | None = None,
     now_utc: datetime | None = None,
 ) -> dict[str, int]:

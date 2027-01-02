@@ -52,6 +52,7 @@ class EntitlementErrorCode(str, Enum):
     CONCURRENCY_CONFLICT = "CONCURRENCY_CONFLICT"
     SUBSCRIPTION_REQUIRED = "SUBSCRIPTION_REQUIRED"
     CHEF_FORBIDDEN = "CHEF_FORBIDDEN"
+    CREDITS_EXHAUSTED = "CREDITS_EXHAUSTED"
 
 
 QUOTA_FEATURE_KEYS: frozenset[str] = frozenset(
@@ -61,6 +62,7 @@ QUOTA_FEATURE_KEYS: frozenset[str] = frozenset(
         "max_kitchen_managers_per_restaurant",
         "max_scheduled_reports_per_restaurant",
         "max_ai_insights_per_hour",
+        "agent_credits_monthly",
     }
 )
 
@@ -71,6 +73,7 @@ BOOLEAN_FEATURE_KEYS: frozenset[str] = frozenset(
         "offline_billing_receipts_kot",
         "ai_menu_studio_voice",
         "ask_palate_ai_concierge",
+        "palate_ai_agent",
         "analytics_core",
         "analytics_ask_palate_telemetry",
         "bi_menu_engineering_forecasting",
@@ -131,6 +134,8 @@ class EntitlementValues(BaseModel):
     max_kitchen_managers_per_restaurant: int | None
     max_scheduled_reports_per_restaurant: int | None
     max_ai_insights_per_hour: int | None
+    # Palate AI Agent monthly credit allowance (config default; final numbers TBD).
+    agent_credits_monthly: int | None
 
     # Boolean feature flags
     menu_management: bool
@@ -138,6 +143,7 @@ class EntitlementValues(BaseModel):
     offline_billing_receipts_kot: bool
     ai_menu_studio_voice: bool
     ask_palate_ai_concierge: bool
+    palate_ai_agent: bool
     analytics_core: bool
     analytics_ask_palate_telemetry: bool
     bi_menu_engineering_forecasting: bool
@@ -152,6 +158,7 @@ class EntitlementValues(BaseModel):
         "max_kitchen_managers_per_restaurant",
         "max_scheduled_reports_per_restaurant",
         "max_ai_insights_per_hour",
+        "agent_credits_monthly",
         mode="before",
     )
     @classmethod
@@ -170,6 +177,7 @@ class EntitlementValues(BaseModel):
         "offline_billing_receipts_kot",
         "ai_menu_studio_voice",
         "ask_palate_ai_concierge",
+        "palate_ai_agent",
         "analytics_core",
         "analytics_ask_palate_telemetry",
         "bi_menu_engineering_forecasting",
@@ -204,6 +212,95 @@ class PlanDefinition(BaseModel):
     entitlements: EntitlementValues
 
 
+class CreditConversionRates(BaseModel):
+    """Configurable unit-to-credit conversion rates (strictly null/TBD by default)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    credits_per_1k_input_tokens: float | None = None
+    credits_per_1k_output_tokens: float | None = None
+    credits_per_embedding_item: float | None = None
+    credits_per_stt_second: float | None = None
+    credits_per_extraction_page: float | None = None
+
+    @field_validator(
+        "credits_per_1k_input_tokens",
+        "credits_per_1k_output_tokens",
+        "credits_per_embedding_item",
+        "credits_per_stt_second",
+        "credits_per_extraction_page",
+        mode="before",
+    )
+    @classmethod
+    def _validate_rate(cls, v: Any) -> float | None:
+        if v is None:
+            return None
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            raise ValueError("Credit conversion rate must be a non-negative number or null.")
+        if v < 0:
+            raise ValueError("Credit conversion rate must be >= 0 or null.")
+        return float(v)
+
+
+class AgentActionWeights(BaseModel):
+    """Palate AI Agent credit cost per action type (config defaults; final numbers TBD).
+
+    Usage is credit-based, never per-question: heavier actions cost more credits.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    chat: int = Field(default=3, ge=0)
+    voice_chat: int = Field(default=5, ge=0)
+    insight: int = Field(default=8, ge=0)
+    action_execute: int = Field(default=2, ge=0)
+
+
+class CreditMeteringConfig(BaseModel):
+    """Config-driven AI credit metering and enforcement policy (conversion TBD by default)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    conversion_status: Literal["tbd", "configured"] = "tbd"
+    conversion_configured: bool = False
+    charge_on_failure: bool = False
+    soft_warn_threshold_ratio: float = 0.8
+    hard_stop_when_credits_configured: bool = True
+    # Agent credit allowances/weights are config defaults until Suraj finalises numbers.
+    agent_credits_status: Literal["config_default_tbd", "configured"] = "config_default_tbd"
+    agent_action_weights: AgentActionWeights = Field(default_factory=AgentActionWeights)
+    rates: CreditConversionRates = Field(default_factory=CreditConversionRates)
+
+    @field_validator("conversion_configured", "charge_on_failure", "hard_stop_when_credits_configured", mode="before")
+    @classmethod
+    def _strict_bool(cls, v: Any) -> bool:
+        if not isinstance(v, bool):
+            raise ValueError("Credit metering boolean flags must be true or false.")
+        return v
+
+    @field_validator("soft_warn_threshold_ratio", mode="before")
+    @classmethod
+    def _validate_ratio(cls, v: Any) -> float:
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            raise ValueError("soft_warn_threshold_ratio must be a number in (0, 1].")
+        val = float(v)
+        if val <= 0.0 or val > 1.0:
+            raise ValueError("soft_warn_threshold_ratio must be > 0.0 and <= 1.0.")
+        return val
+
+    @model_validator(mode="after")
+    def _validate_tbd_consistency(self) -> "CreditMeteringConfig":
+        if self.conversion_status == "tbd":
+            if self.conversion_configured:
+                raise ValueError("conversion_configured must be false when conversion_status is 'tbd'.")
+            rate_values = self.rates.model_dump().values()
+            if any(rate is not None for rate in rate_values):
+                raise ValueError("All conversion rates must be null when conversion_status is 'tbd'.")
+        elif not self.conversion_configured:
+            raise ValueError("conversion_configured must be true when conversion_status is 'configured'.")
+        return self
+
+
 class EntitlementConfig(BaseModel):
     """Top-level validated subscription entitlement configuration."""
 
@@ -212,6 +309,7 @@ class EntitlementConfig(BaseModel):
     schema_version: str = Field(min_length=1, max_length=32)
     pricing_status: Literal["tbd"]
     credits_status: Literal["tbd"]
+    credit_metering: CreditMeteringConfig = Field(default_factory=CreditMeteringConfig)
     trial_defaults: TrialDefaults
     plans: dict[PlanCode, PlanDefinition]
 

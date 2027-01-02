@@ -89,7 +89,7 @@ function sub(planCode: string, state = 'active') {
     plan_code: planCode,
     state,
     trial_started_at: state === 'trial' ? '2026-12-29T00:00:00Z' : null,
-    trial_ends_at: state === 'trial' ? '2027-01-12T00:00:00Z' : null,
+    trial_ends_at: state === 'trial' ? '2027-01-28T00:00:00Z' : null,
     current_period_started_at: '2026-12-29T00:00:00Z',
     current_period_ends_at: '2027-01-28T00:00:00Z',
     cancelled_at: null,
@@ -175,7 +175,7 @@ async function setup(page: Page, overrides: Partial<MockState> = {}): Promise<Mo
     restaurant_id: restaurant.id,
     subscription: state.subscription,
     plans: state.plans,
-    trial_duration_days: 14,
+    trial_duration_days: 30,
     usage: state.usage,
     add_ons: { catalog, activations: state.activations },
     pending_plan_change: state.pending,
@@ -233,6 +233,113 @@ async function setup(page: Page, overrides: Partial<MockState> = {}): Promise<Mo
       });
     if (pathname.endsWith('/billing-config'))
       return json({ restaurant_id: restaurant.id, tax_inclusive: false, tax_components: [], service_charge_bps: 0, invoice_prefix: 'INV' });
+
+
+    // A2 contract mocks for the A3-wired panel folded into Overview.
+    const a2Entitlements = (forCode?: string) => {
+      const code = forCode ?? (state.subscription?.plan_code as string) ?? 'starter';
+      const planRow = state.plans.find((pl) => pl.plan_code === code) as
+        | { included_tables: number | null; included_outlets: number | null }
+        | undefined;
+      return {
+        max_restaurants: planRow?.included_outlets ?? 1,
+        max_tables_per_restaurant: planRow?.included_tables ?? 10,
+        max_kitchen_managers_per_restaurant: 2,
+        max_scheduled_reports_per_restaurant: 0,
+        max_ai_insights_per_hour: 2,
+        palate_ai_agent: true,
+        agent_credits_monthly: 100,
+        menu_management: true,
+        live_guest_ordering_kds: true,
+        offline_billing_receipts_kot: true,
+        ai_menu_studio_voice: true,
+        ask_palate_ai_concierge: true,
+        analytics_core: true,
+        analytics_ask_palate_telemetry: true,
+        bi_menu_engineering_forecasting: false,
+        bi_exports_and_scheduled_reports: false,
+        multi_restaurant_portfolio: false,
+        custom_branding_white_label: false,
+        priority_support_sla: false,
+      };
+    };
+    const a2Subscription = () => {
+      const code = (state.subscription?.plan_code as string) ?? 'starter';
+      const trialing = state.subscription?.state === 'trial';
+      return {
+        id: 'sub-1',
+        plan_code: code,
+        status: trialing ? 'trialing' : 'active',
+        effective_status: trialing ? 'trialing' : 'active',
+        is_entitled_for_writes: true,
+        read_only_access: true,
+        data_export_allowed: true,
+        plan_selection_allowed: true,
+        trial_started_at: trialing ? '2026-12-29T00:00:00Z' : null,
+        trial_ends_at: trialing ? '2027-01-28T00:00:00Z' : null,
+        trial_days_remaining: trialing ? 30 : null,
+        current_period_starts_at: '2026-12-29T00:00:00Z',
+        current_period_ends_at: '2027-01-28T00:00:00Z',
+        grace_ends_at: null,
+        canceled_at: null,
+        pricing_status: 'tbd',
+        pricing_configured: false,
+        credits_status: 'tbd',
+        credits_configured: false,
+        version: 1,
+        usage: { active_restaurants: 1, archived_restaurants: 0, max_restaurants: 1 },
+        entitlements: a2Entitlements(),
+        active_overrides: [],
+      };
+    };
+    if (pathname === '/api/v1/plans')
+      return json({
+        schema_version: '1.0',
+        pricing_status: 'tbd',
+        credits_status: 'tbd',
+        trial_defaults: { enabled: true, duration_days: 30, default_plan_code: 'starter' },
+        plans: ['starter', 'professional', 'enterprise'].map((code) => ({
+          plan_code: code,
+          display_name: code[0].toUpperCase() + code.slice(1),
+          pricing_status: 'tbd',
+          pricing_configured: false,
+          currency: null,
+          monthly_price_minor: null,
+          annual_price_minor: null,
+          credits_status: 'tbd',
+          credits_configured: false,
+          included_credits_monthly: null,
+          entitlements: a2Entitlements(code),
+        })),
+      });
+    if (pathname === '/api/v1/subscription' && method === 'GET') return json(a2Subscription());
+    if (pathname === '/api/v1/subscription/events')
+      return json({ total: 0, limit: 10, offset: 0, items: [] });
+    if (pathname.endsWith('/entitlements'))
+      return json({
+        restaurant_id: restaurant.id,
+        plan_code: (state.subscription?.plan_code as string) ?? 'starter',
+        effective_status: state.subscription?.state === 'trial' ? 'trialing' : 'active',
+        is_entitled_for_writes: true,
+        read_only_access: true,
+        data_export_allowed: true,
+        trial_ends_at: null,
+        entitlements: a2Entitlements(),
+      });
+    if (pathname.endsWith('/agent/credits'))
+      return json({
+        plan_code: (state.subscription?.plan_code as string) ?? 'starter',
+        allowance: 100,
+        used: 24,
+        remaining: 76,
+        soft_warning: false,
+        exhausted: false,
+        period_start: '2026-12-01T00:00:00Z',
+        period_end: '2027-01-01T00:00:00Z',
+        weights: { chat: 3, voice_chat: 5, insight: 8, action_execute: 2 },
+        credits_status: 'config_default_tbd',
+        metering: 'telemetry_stub_until_credits_ledger',
+      });
 
     // Subscription endpoints (owner-only)
     if (pathname.includes('/subscription')) {
@@ -448,20 +555,20 @@ async function assertZeroCarbon(page: Page) {
   expect(hasCarbon).toBe(false);
 }
 
-test('owner: no subscription -> start 14-day Starter trial, overview, mobile, zero Carbon', async ({ page }) => {
+test('owner: no subscription -> start 30-day Starter trial, overview, mobile, zero Carbon', async ({ page }) => {
   await setup(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/dashboard/subscription');
   await expect(page.getByRole('heading', { name: 'Subscription', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Subscription' })).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByText('Start your 14-day Starter trial')).toBeVisible();
+  await expect(page.getByText('Start your 30-day Starter trial')).toBeVisible();
   await assertZeroCarbon(page);
   await page.screenshot({ path: path.join(screenshotDir, 'trial-start-1440.png'), fullPage: true });
 
-  await page.getByRole('button', { name: 'Start 14-day Starter trial' }).click();
-  await expect(page.getByRole('heading', { name: 'Starter' })).toBeVisible();
+  await page.getByRole('button', { name: 'Start 30-day Starter trial' }).click();
+  await expect(page.getByRole('heading', { name: 'Starter plan' })).toBeVisible();
   await expect(page.getByText(/Trial ends/)).toBeVisible();
-  await expect(page.getByText('6 / 10')).toBeVisible();
+  await expect(page.getByTestId('subscription-panel').getByText('6 / 10')).toBeVisible();
   await page.screenshot({ path: path.join(screenshotDir, 'overview-trial-1440.png'), fullPage: true });
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -488,7 +595,7 @@ test('owner: upgrade preview, schedule, then apply plan change; pricing TBD', as
 
   await page.getByRole('button', { name: 'Apply plan change' }).click();
   await page.getByRole('tab', { name: 'Overview' }).click();
-  await expect(page.getByRole('heading', { name: 'Professional' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Professional plan' })).toBeVisible();
   await assertZeroCarbon(page);
 });
 
@@ -583,7 +690,7 @@ for (const role of ['manager', 'staff']) {
     await page.goto('/dashboard/subscription');
     await expect(page.getByTestId('subscription-owner-required')).toBeVisible();
     await expect(page.getByText('Owner access required')).toBeVisible();
-    await expect(page.getByRole('button', { name: /Start 14-day/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Start 30-day/ })).toHaveCount(0);
     await expect(page.getByRole('tab', { name: 'Invoices' })).toHaveCount(0);
     await assertZeroCarbon(page);
     if (role === 'manager')

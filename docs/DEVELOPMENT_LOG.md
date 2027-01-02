@@ -1374,6 +1374,124 @@ No commit, push or cloud deployment was made.
   - OpenAPI check → **`OPENAPI_IDENTICAL 118`** (zero schema/path drift vs `frontend/openapi.json`).
 - **DB handoff notes for Tara:** Migration `0013_subscriptions_entitlements` has NOT been applied to hosted Supabase. Once approved and merged, apply `alembic upgrade head`, verify `relrowsecurity=true` and `0` `pg_policies` on `account_subscriptions`, `subscription_entitlement_overrides`, and `subscription_events`, and confirm zero unlinked `restaurants.account_subscription_id` rows (and inspect any `grandfather_pre_slice_a_restaurants` overrides). Keep `0014_subscriptions_not_null` for a later approved follow-up.
 
+## 2026-12-29 — Slice B subscription frontend, fixtures (slice-b-subscription-frontend)
+
+- **Scope:** R154 usage dashboard + R143 plan comparison (Starter/Professional/Enterprise, pricing TBD, no free plan) + R147 upgrade/downgrade + trial/expiry banners (30-day Starter-level trial as state/banner). Design gate passed by Suraj; Pooja approved building with sample data.
+- **Duplicate-check vs live billing (PR #22/#28, main `582393f`):** `/dashboard/billing` is POS bills/transactions, billing settings, receipt/KOT templates — no subscription/plan/trial/entitlement UI existed. Slice B initially integrated as a "Subscription" tab inside billing; superseded same day by Suraj's split (see below).
+- **Frontend changes:**
+  - `frontend/src/lib/subscription/config.ts`: config-driven plans/entitlements (commission 1/0/0, unlimited Ask Palate, included-everywhere list), fixture subscription labelled as sample data until Slice A's entitlement contract freezes.
+  - `frontend/src/components/billing/SubscriptionTab.tsx`: usage bars (outlets, tables/QR, unlimited Ask Palate insight, commission), plan cards + entitlement matrix, upgrade/downgrade confirmation with downgrade guardrails (features turn off, resolve over-cap, guest menu stays live, no surprise auto-charge), trial active/ending/expired banners (oat/paprika; marigold reserved Ask Palate/AI/voice). Modern Gastronomy, zero Carbon, mobile full-width buttons, scrollable comparison table.
+  - `frontend/src/app/dashboard/billing/page.tsx`: Subscription tab wired into existing tablist.
+  - `frontend/tests/subscription-slice-b-ui.spec.ts`: Playwright coverage incl. screenshots 390/1440 (test-results/subscription-screenshots).
+- **Tests & verification:** `tsc --noEmit` pass, `eslint` on changed files pass, `npm run build` pass (`/dashboard/billing` built). Playwright spec written but not run in this environment (sandbox Chromium cannot reach localhost; browser download blocked) — screenshots pending CI/local run.
+- **Limitations / next:** Fixtures only; swap for Slice A contract when frozen. Pricing, caps, extra-unit pricing and proration TBD. No push/PR/merge/deploy/migration from this branch yet.
+
+- **Split update (Suraj, 2026-12-29):** Billing = restaurant bills its guests (POS/bills/receipts/KOT/payments, PR #22); Subscription = restaurant pays Palate (Slice B). Moved Slice B to its own route `/dashboard/subscription` with separate ManagerShell sidebar item (Billing + Subscription), registered non-Carbon in `navigation-boundary.ts`; component moved `components/billing/SubscriptionTab.tsx` → `components/subscription/SubscriptionPanel.tsx` (same logic/config, no duplication); Billing page restored to guest-billing tabs only (tab-scrollbar polish kept). Polish folded in: dev-only "Preview banner" toggle, internal R154/R143/R147 eyebrows removed, fixture labelling kept until real contract data lands. Playwright spec updated to the new route + sidebar assertions.
+- **Pre-PR fixes (Suraj via Tara, 2026-12-29; applied 2026-12-30, not yet pushed):** (1) "Preview banner" toggle gated behind `process.env.NODE_ENV !== 'production'` with an explanatory comment; verified absent from production build chunks (`grep -r "Preview banner" frontend/.next/static/chunks` → no match). (2) Billing tab bar clipping fixed: tablist now wraps (`flex flex-wrap`, rounded-3xl on small screens) instead of scrolling with a hidden scrollbar, tab buttons are `shrink-0`, and the header only goes side-by-side at `xl`, so "Receipt & KOT Templates" is never cut off. Verification 2026-12-30: `tsc --noEmit` pass, `eslint` on changed files pass, `npm run build` pass with `/dashboard/subscription` and `/dashboard/billing` in route list. Playwright/screenshots 390/1440 still pending CI/local. Next: Pooja approves → push branch, raise PR, report PR link/files/tests/screenshots to Tara. No merge/deploy/migration from this side.
+- **Merge update (2026-12-30):** Merged `origin/main` (`2861deb`, Slice A1 #30) into `slice-b-subscription-frontend` to resolve PR #32 conflict; only conflict was this log (both entries kept). Slice B remains frontend fixtures only, no duplicate backend/lifecycle; Slice D (PR #29) overlap noted for Tara/Suraj to sequence into one Subscription UI.
+- **CI fix (2026-12-30, PR #32):** Playwright failed in CI because CI runs the production build (`npm run start`), where the dev-only "Preview banner" toggle is stripped, but the spec clicked its `expired`/`active` buttons. Spec now exercises the toggle only when present (local dev) and asserts its absence in production. No product code changed.
+
+## 2026-12-30 — Trial duration 14 → 30 days (fix/trial-30-days)
+
+- Suraj decision: 30-day Starter-level trial everywhere. Updated plan_entitlements.json duration_days, PALATE_SUBSCRIPTION_TRIAL_DAYS default (.env.example + config), ensure_owner_subscription default, 0013 backfill default (fresh installs), and A1 test assertion. Forecasting 14-day order-history requirement is unrelated and unchanged. Existing hosted trials already created keep their stored end dates unless extended separately.
+
+## 2026-12-30 — K12 new-order sound (feat/k12-new-order-sound)
+
+- **Scope:** Kitchen Display only (`/chef`); no backend/DB/API change, no manager-panel sound.
+- **Changed files:**
+  - `frontend/src/lib/order-sound.ts` (new): WebAudio two-tone chime (A5 → E6, sine + gain envelope, no audio asset), `playNewOrderSound()`, `unlockOrderSound()` (create/resume AudioContext on user gesture), mute preference in localStorage `palate.kitchen.sound` (`on`/`off`, default on).
+  - `frontend/src/app/chef/page.tsx`: chime on SSE `order_created` only (never `snapshot`/`order_updated`), deduped by order id seeded from REST/SSE snapshots (reconnect catch-up stays silent), header Volume2/VolumeX toggle with "Tap to enable sound" state until audio unlocks, confirmation chime on enable, first-gesture unlock anywhere on the KDS (toggle excluded so its click doesn't read as mute).
+  - `frontend/src/app/chef/kitchen.css`: sound-toggle styles mirroring sign-out button, paprika attention state while locked.
+  - `frontend/tests/chef-order-sound.spec.ts` (new): mocked AudioContext counting oscillator starts; asserts tap-to-enable, one chime per genuinely new order despite duplicate/known replays + snapshot + `order_updated`, mute persists across reload.
+- **Verification:** `tsc --noEmit` OK, `eslint` on changed files OK (0 errors/warnings), `npm run build` OK, Playwright `chef-order-sound` 1/1 passed against local built server. Zero Carbon imports in changed files.
+- **Limitations:** Browsers block audio until first user gesture, so a freshly loaded KDS shows "Tap to enable sound" and cannot chime before any tap/click/keypress. Real-device speaker audibility not tested.
+
+## 2026-12-30 — Production unified worker & scheduled-report runner (feat/worker-scheduled-runner)
+
+- **Scope:** Code only (no spend, no Render dashboard changes, no deploy, no merge, no DB migration required). Did not touch subscription slices A2/B/C/D.
+- **Audit findings:**
+  - `render.yaml` only defined one `free` web service (`palate-staging-api`) and no background worker, so `backend/app/workers/ingestion_worker.py` never ran in production.
+  - `backend/app/services/analytics/scheduled_reports.py` supported CRUD + manual run-now (`execute_scheduled_report_run`) but had no due-report claim/runner loop.
+  - Reused existing `IngestionJobWorker` (`FOR UPDATE SKIP LOCKED` claim + lease recovery) and `execute_scheduled_report_run()`. No new migration needed (`scheduled_report_configs` already has `is_active` and `next_run_at`).
+- **Changed files:**
+  - `backend/app/services/analytics/scheduled_reports.py`: added optional `cfg` and `failure_backoff_seconds` parameters to `execute_scheduled_report_run()`; added `claim_next_due_scheduled_report()` (`FOR UPDATE SKIP LOCKED`, active + due) and `run_next_due_scheduled_report()` (advances `next_run_at` on success, applies backoff on failure, deactivates orphaned missing-restaurant configs).
+  - `backend/app/workers/runner.py`: new single-process entrypoint `python -m backend.app.workers.runner` running both `IngestionJobWorker` and due scheduled reports with graceful `SIGTERM`/`SIGINT` shutdown, structured JSON logs, and per-iteration error isolation.
+  - `render.yaml`: added `palate-staging-worker` (`type: worker`, `plan: starter` placeholder) with explicit comments noting that Render Background Workers have **no free tier** and require Suraj's cost/plan approval before applying or deploying. Left `palate-staging-api` (`plan: free`) unchanged.
+  - `tests/test_worker_and_scheduled_runner.py`: 6 unit tests covering due-report selection (`FOR UPDATE SKIP LOCKED` compiled with PostgreSQL dialect), claim idempotency, failure backoff, missing-restaurant deactivation, poll interval + graceful shutdown, and error survival.
+- **Worker env vars:** `PALATE_WORKER_ID` (optional), `PALATE_WORKER_POLL_SECONDS` (default `2.0`), `PALATE_WORKER_REPORT_POLL_SECONDS` (default `30.0`), `PALATE_WORKER_LEASE_SECONDS` (default `120`), `PALATE_WORKER_FAILURE_BACKOFF_SECONDS` (default `900`).
+- **Verification:** `.venv/bin/pytest -q tests/test_worker_and_scheduled_runner.py` → **6 passed** in 0.75s.
+- **Launch runbook note (migration head-check downtime sequence):**
+  - `scripts/start_staging.py` fails closed on Alembic head mismatch (`current != expected`), so every release that adds a migration must follow: **(1) apply hosted Supabase migration (`alembic upgrade head`) → (2) immediately merge → (3) deploy web (and worker once approved) → (4) live-check `/ready` and worker logs.**
+  - Do not start `palate-staging-worker` against an unmigrated database or before Suraj approves the paid Render worker plan (or an alternative operator/cron runner).
+
+## 2026-12-30 — PR #22 Polish P1 (fix/pr22-polish-p1)
+
+- **Scope:** Recreated Tara's P1 polish slice (`0113b05`) on Mac off latest `origin/main` (`8170704`) so the 9 root report `git mv` renames push cleanly. No merge performed.
+- **Changed files:**
+  - `frontend/src/components/analytics/ReportsBiTab.tsx`: removed raw `(metric_key=metric_value)` span from verified observations.
+  - `frontend/src/components/billing/BillDetailsModal.tsx`: totals amounts updated to `text-base sm:text-xl` with `min-w-0` + `truncate`.
+  - `frontend/src/app/dashboard/analytics/page.tsx`: tablist updated with `snap-x snap-mandatory scroll-px-1.5`, hidden scrollbar, and mobile right fade gradient.
+  - `frontend/src/components/menu/DishEditorDrawer.tsx`: hid the "Coming soon in schema" spice level section (code path preserved).
+  - `render.yaml`: added `GEMINI_API_KEY` (`sync: false`; dashboard already verified present).
+  - Moved 9 root report docs (`ASK_PALATE_ANALYTICS_IMPLEMENTATION_REPORT.md`, `BILLING_AND_RECEIPTS_IMPLEMENTATION_REPORT.md`, `BUSINESS_INTELLIGENCE_IMPLEMENTATION_REPORT.md`, `FINAL_FEATURE_COMPLETION_REPORT.md`, `PALATE_V1_ACCEPTANCE_AUDIT.md`, `PAYMENT_RECORDING_IMPLEMENTATION_REPORT.md`, `POSTGRES_SUPABASE_MIGRATION_HANDOFF.md`, `REVENUE_ANALYTICS_IMPLEMENTATION_REPORT.md`, `THERMAL_PRINTING_IMPLEMENTATION_REPORT.md`) into `docs/reports/` and updated relative links in `FINAL_FEATURE_COMPLETION_REPORT.md` and `PALATE_V1_ACCEPTANCE_AUDIT.md`.
+- **Verification:** `npx tsc --noEmit`, `npx eslint` on changed files, and `npm run build` in `frontend/`.
+## 2026-12-30 — Slice A2 subscription routers & entitlement enforcement (feat/subscription-entitlements-a2)
+
+- **Branch & isolation:** Isolated worktree `E:\palate-subscription-entitlements-a2` on `feat/subscription-entitlements-a2` rebased onto `origin/main` (`c77cc2c`, after PR #30, #33, #34, #32, #37, #36, #40). Primary workspace `E:\palate-person4` (including untracked `docs/architecture/SLICE_A_SUBSCRIPTION_ENTITLEMENTS_DESIGN.md`) preserved untouched. **No new migration (`0013` live; `0014` reserved for Slice D PR #29), no hosted migration run, no PR merge.**
+- **Implemented API surface (`backend/app/api/routers/subscription_entitlements.py` — avoids colliding with PR #29's `subscriptions.py`):**
+  - `GET /api/v1/plans` (public/authenticated; paid tiers only, pricing/credits TBD, 30-day Starter trial defaults, no Free plan).
+  - `GET /api/v1/subscription` (non-chef owner-only; lazy 30-day Starter trial init, usage counts, active overrides, pricing/credits TBD, zero `billing_reference`/owner-ID exposure).
+  - `PATCH /api/v1/subscription/plan` (non-chef owner-only; `Idempotency-Key`, optimistic `expected_version` `409 CONCURRENCY_CONFLICT`, R144 downgrade guard `409 DOWNGRADE_EXCEEDS_RESTAURANT_LIMIT` with zero deletion/archiving, `403 ACTIVATION_REQUIRES_OPERATOR` when expired/canceled/suspended, `422` on Free).
+  - `GET /api/v1/subscription/events` (non-chef owner-only; paginated append-only audit history).
+  - `GET /api/v1/restaurants/{restaurant_id}/entitlements` (restaurant RBAC `STAFF`+, chef blocked `403`, fails closed `403 SUBSCRIPTION_REQUIRED` when unlinked, zero owner PII or sibling counts).
+- **Enforcement & dependencies (`backend/app/services/subscriptions/dependencies.py`):**
+  - Added `require_entitlement`, `require_account_entitlement`, `enforce_public_restaurant_entitlement`, PostgreSQL transaction-local GUC helper (`set_rls_guc`), and structured `403`/`409` exception handlers in `backend/app/api/main.py`.
+  - Wired `SELECT ... FOR UPDATE` quota checks on `POST /api/v1/restaurants` and unarchive in `PATCH /api/v1/restaurants/{id}` (added `"archived"` to `RestaurantUpdateRequest.status`).
+  - Wired quota & feature-flag checks across `restaurants.py` (`max_kitchen_managers_per_restaurant`), `tables.py` (`max_tables_per_restaurant`), `studio.py` (`ai_menu_studio_voice`), `audio.py` (`RequireAudioEntitlement`), `conversations.py` (`ask_palate_ai_concierge`), `analytics.py` (`analytics_core`, `multi_restaurant_portfolio`, `analytics_ask_palate_telemetry`, `bi_menu_engineering_forecasting`, dynamic `max_ai_insights_per_hour`, `bi_exports_and_scheduled_reports` with owner data export explicitly allowed on expired/canceled/suspended, `max_scheduled_reports_per_restaurant`), `menus.py` & `ingestion.py` (`menu_management` writes + `embedding-sync` on `ask_palate_ai_concierge`, reads preserved on expiry).
+- **OpenAPI compatibility:** Regenerated `frontend/openapi.json` and `frontend/src/lib/api-types.ts` (**123** paths: +5 purely additive Slice A2 paths + additive `"archived"` enum value on `RestaurantUpdateRequest.status`; zero breaking changes). Zero `@carbon/*` additions; zero frontend UI changes.
+- **Test fixtures updated (no production bypasses):** `scripts/seed_v1_acceptance_data.py`, `tests/test_audio_stt.py`, `tests/test_r1_r2_workspace_tables_qr.py`, `tests/test_r3_studio_and_voice.py`, `tests/test_chef_orders_kds.py`, `tests/test_menu_import_review_publish_consistency.py`, `tests/test_phase4b_conversations.py`, `tests/test_phase5d_runtime.py`, and `frontend/tests/helpers.ts` (`loginDev()` upgrades shared `dev@palate.local` account to Enterprise).
+- **Tests added (`tests/test_subscription_entitlements_a2.py`):** 7 SQLite TestClient tests + 1 live PostgreSQL 17 concurrent HTTP race test. Local `pytest`: A2 `7 passed, 1 skipped`, A1 `25 passed, 5 skipped`, full pre-regen suite `199 passed, 50 skipped` (only pre-regen A1 OpenAPI assertion failed, now passing).
+- **Overlap & open questions:**
+  - **PR #32 (Slice B — now merged on `main`):** frontend-only fixture UI; no route/schema overlap. Ready to wire to A2 endpoints in A3.
+  - **PR #29 (Slice D — OPEN):** uses `backend/app/api/routers/subscriptions.py` (`/restaurants/{id}/subscription/*`) and `0014_slice_d_lifecycle.py`; zero route/file/migration overlap with A2.
+  - **Open question for Suraj's gate:** Operator/admin override & status HTTP endpoints (`/api/v1/admin/subscriptions/*`) were intentionally not built in A2; confirm desired operator auth mechanism before scheduling.
+- **PR #35 fix — Suraj Option A decision (Starter basic AI enabled):**
+  - Updated `backend/app/config/plan_entitlements.json` for `starter` only (`ask_palate_ai_concierge=true`, `ai_menu_studio_voice=true`, `analytics_ask_palate_telemetry=true`, `max_ai_insights_per_hour=2`; `bi_menu_engineering_forecasting=false` retained; Professional `6/hr`, Enterprise `30/hr`, pricing/credits TBD, and no-Free rules unchanged).
+  - Decoupled `POST /api/v1/restaurants/{restaurant_id}/analytics/ai-insights` in `backend/app/api/routers/analytics.py` from `bi_menu_engineering_forecasting` onto `analytics_core` + `max_ai_insights_per_hour`.
+  - Updated A1/A2 tests (`tests/test_subscription_entitlements_a1.py`, `tests/test_subscription_entitlements_a2.py`) and rebased cleanly onto `origin/main` (`c77cc2c`).
+  - **Follow-up noted (not built here):** Slice A2.1 expiry gating for orders/billing endpoints remains a separate follow-up pending approval.
+## 2026-12-30 — Direct-to-owner UPI payments (feat/direct-upi-owner-payments)
+
+- Suraj decision: owner enters UPI ID, guest pays owner directly via UPI QR/deep-link, staff manually verifies and records existing `upi_offline` payment. NO bank account storage, NO gateway/KYC; Palate does not process payments (honest copy kept).
+- DB: `restaurant_billing_configs` gains nullable `upi_id`, `upi_payee_name`, `accept_upi_payments` (default false) + check constraint (accept requires UPI ID). Migration `0014_direct_upi_payments` (down_revision `0013_subscriptions_entitlements`), NOT applied hosted. **Renumber flag:** Slice D (PR #29) also has a pending `0014` (`0014_slice_d_lifecycle`); whichever merges second renumbers to the next free revision and updates `down_revision` before the hosted migration run (migrate → immediately merge → deploy → live-check, Render fails closed on head mismatch).
+- Backend: billing-config serialize/update include UPI fields with UPI ID format validation (owner-only update unchanged); receipt document gains `upi_payment` (upi_id, payee_name, amount_minor = balance due, currency) only when owner enabled it, a UPI ID is set, and balance due > 0 — attached from live config on session/role-scoped receipt routes only, never in public menu payloads.
+- Frontend: `components/billing/UpiPaymentSettings.tsx` (toggle + UPI ID + payee name + QR preview via existing `qrcode` lib) wired minimally into Billing Settings; `components/customer/GuestUpiPayment.tsx` Pay-via-UPI QR + `upi://pay` deep link in `GuestReceiptModal`; shared `lib/upi.ts`; ShortlistSheet copy updated to stay accurate. OpenAPI + `api-types.ts` regenerated (118 paths, additive).
+- Tests: `tests/test_direct_upi_payments.py` (22 tests: validation, config save/reject, receipt gating incl. partial-payment balance, public-menu absence). Local: direct-UPI + billing + receipts suites 36 passed/4 skipped; frontend `tsc --noEmit`, eslint on changed files, `npm run build` passed. No push/PR/hosted migration from this slice.
+
+## 2026-12-30 — K17 Kitchen Manager sold-out surface (feat/k17-chef-sold-out)
+
+- Suraj approved Kitchen Manager marking dishes sold out. Duplicate-check: manager availability toggle, guest unavailable badge/blocking, order/AI exclusion already live; only the chef surface was missing (chef JWT blocked by `require_non_chef_user`, no chef menu UI). Improvised the existing implementation, no new availability logic, no DB migration.
+- **Backend:** `chef_menu_router` in `backend/app/api/routers/menus.py` (kept out of `orders.py` to avoid A2 conflicts), registered in `backend/app/api/main.py`, guarded by `require_chef_restaurant_access`: `GET /api/v1/chef/restaurants/{restaurant_id}/menu-items` (price-free published-dish projection `ChefMenuItemResponse`: menu_id/item_id/name/category_name/availability, archived skipped) and `POST /api/v1/chef/restaurants/{restaurant_id}/menus/{menu_id}/availability/publish` (reuses `MenuLifecycleService.publish_availability_updates`; kitchen restricted to available/unavailable, seasonal/unknown → 403).
+- **Frontend:** new self-contained `frontend/src/components/chef/ChefSoldOutPanel.tsx` (TanStack Query, search, sold-out-first list, Mark Sold Out / Mark Available, Modern Gastronomy, Lucide, zero Carbon); `frontend/src/app/chef/page.tsx` wiring is one import + one element (keyed by restaurant, toasts via existing KDS toasts) to ease merge with concurrent K12 sound work.
+- **OpenAPI:** regenerated `frontend/openapi.json` (118 → 120 paths, purely additive +162 lines) and `frontend/src/lib/api-types.ts` (+131 lines).
+- **Tests:** `tests/test_chef_orders_kds.py` — unit test for price-free projection (exact key set, archived skipped, subcategory category) and PostgreSQL integration test (chef lists own dishes price-free, cross-restaurant 403 on list+toggle, owner token 403 on chef routes, seasonal 403, toggle sold-out → guest order rejected → toggle back available). Local: chef KDS unit tests 8 passed; PG integration verified locally with embedded Postgres (toggle/isolation passed; full backend suite 239 passed, 1 local-only QR-decode failure from missing node_modules at that point). CI failure root cause: mocked Playwright catch-all fixtures return `{}` for the new menu-items endpoint and the panel crashed the whole KDS page on non-array data; fixed with an Array.isArray guard degrading to the empty state. Rebased onto main 8170704 (K12 sound + K17 panel coexist in chef/page.tsx). After fix: frontend `tsc --noEmit`, `eslint`, `npm run build` passed; Playwright chef-kds-e2e, orders-kitchen-manager-ui, and chef-order-sound all passed against local PG/API/worker/frontend stack.
+- **Limitations:** no timed auto-restore (manual toggle back, same as manager); guest menu reflects availability on refetch/reload, order-time server check still protects.
+## 2026-12-30 — Palate AI Agent v1 + premium locked pattern (feat/palate-ai-agent)
+
+- **Decision (Suraj, 2026-12-30):** Dedicated in-account AI agent button (like Muse/ChatGPT), premium, usage by **credits, not question count**: Starter small trial credits, Professional medium, Enterprise highest. Other premium features visible-but-locked in Starter with upgrade prompt. Design mockup approved (`palate-design/ai-agent-mockup`).
+- **Entitlement config:** New keys `palate_ai_agent` (true all plans) + `agent_credits_monthly` (Starter 100 / Professional 1000 / Enterprise 5000 — **config defaults, final numbers TBD**, `agent_credits_status: config_default_tbd`). Action weights in `credit_metering.agent_action_weights`: chat 3, voice_chat 5, insight 8, action_execute 2. Pricing/general credits remain TBD/null; no Free plan.
+- **Backend (`backend/app/services/agent.py`, `backend/app/api/routers/agent.py`):** Improvises existing AI Studio/Ask Palate provider (shared Gemini/Groq `IntelligenceProvider`), published-menu snapshot, orders/bills grounding, A2 entitlements, and `MenuLifecycleService.publish_availability_updates` — no duplicate AI stack. Endpoints (owner/manager only, chef 403): `GET /restaurants/{id}/agent/credits`, `POST /restaurants/{id}/agent/chat` (grounded answer + validated suggested-action proposals + credits used/remaining; failed AI call = 503, never charged; exhausted = 402 `CREDITS_EXHAUSTED` upgrade), `POST /restaurants/{id}/agent/actions/execute` (confirm-before-execute, mark sold out/available only).
+- **Metering stub (no schema/migration — Slice C owns the credits ledger):** Successful actions recorded in existing `ai_interaction_events` with `intent_category='palate_agent:<action>'`; monthly used = sum of config weights. Limitations: weight changes apply retroactively within the month, allowance per-restaurant not pooled per account, no top-up/rollover. Agent rows excluded from guest Ask Palate analytics.
+- **Frontend:** Floating marigold agent FAB + panel in `ManagerShell` (credit meter, 80% soft-warn, exhausted lock + upgrade CTA, starter chips, browser SpeechRecognition voice, confirm-before-execute chips), reusable `LockedFeature`/`ProBadge`, BI Forecasting nav + Reports & BI tab visible-but-locked on Starter (real A2 entitlements endpoint, labelled fallback), Slice B plan matrix AI-agent rows updated to credit tiers. Zero Carbon.
+- **OpenAPI:** Regenerated; +3 agent paths, additive only.
+- **Verification:** Backend agent tests, subscription A1/A2, tsc/eslint/build, Playwright agent smoke (see PR/commit report for counts).
+## 2026-12-30 — A3 subscription wiring (a3-subscription-wiring)
+
+- Wired merged Slice B `/dashboard/subscription` from fixtures to real backend (A2 + agent): `GET /api/v1/plans`, `GET /api/v1/subscription`, `PATCH /api/v1/subscription/plan` (`expected_version` + `Idempotency-Key`), `GET /api/v1/subscription/events`, `GET /api/v1/restaurants/{id}/entitlements` (existing `use-entitlements`), `GET /api/v1/restaurants/{id}/agent/credits`. Removed `FIXTURE_SUBSCRIPTION`/sample-data banner/dev Preview toggle and unconfirmed commission copy; pricing remains TBD/no Free plan/30-day Starter trial.
+- Frontend: `lib/subscription/use-subscription.ts` (React Query hooks, OpenAPI types), `lib/subscription/config.ts` now labels/formatting only, `SubscriptionPanel` real loading/error-retry/empty states, trial/past-due/canceled/suspended banners from `effective_status`, outlets/tables/agent-credit usage meters, plan comparison from catalog entitlements, upgrade/downgrade confirm with server error surfacing + refetch, recent subscription events. Duplicate-check: reuses AI Agent `LockedFeature`/`ProBadge` + `useRestaurantEntitlements`, no duplicate UI/backend. Zero Carbon.
+- Tests: Playwright `subscription-slice-b-ui.spec.ts` updated to mock real API shapes incl. stateful PATCH; local `tsc --noEmit`, eslint changed files, `npm run build` passed (`/dashboard/subscription` route). Playwright run/screenshots pending CI/local (no Chromium in sandbox). No DB/migration, no push/PR/merge from this slice.
+- CI fix (PR #48): `palate-agent-ui.spec.ts` visits `/dashboard/subscription` but its catch-all mock returned `{}` for the new `/plans`/`/subscription` endpoints, and `SubscriptionPanel` crashed the whole page spreading undefined `catalog.data.plans` (same pattern as the K17 CI fix). Fixed by guarding partial/malformed catalog/subscription/events data in the panel (degrades to empty/zero states) and adding real-shaped plans/subscription/events mocks to the agent spec. Local tsc/eslint/build pass; Playwright pending CI (sandbox browser cannot reach localhost).
+
 ## 2026-12-29 — Slice D subscription lifecycle foundation (Aakarsh/Albus)
 
 - **Branch:** `slice-d-subscription-lifecycle`, based on local `main`
@@ -1460,9 +1578,11 @@ No commit, push or cloud deployment was made.
   `ensure_owner_subscription`; plan apply uses A1 `change_subscription_plan`
   with optimistic version/idempotency/events. Active extra-outlet add-ons sync
   to A1 `max_restaurants` overrides; extra tables remain restaurant-local.
-- **Trial discrepancy:** A1 config/settings currently default to 14 days;
-  Slice D brief said 30 days. API/UI now read configured duration instead of
-  hard-coding either number. Suraj/Tara to confirm final duration.
+- **Trial duration:** Suraj confirmed 30 days. A1 config/settings/env,
+  backfill service default, docs, UI copy (via configured duration) and tests
+  now default to a 30-day Starter-level trial. Hosted A1 migration `0013`
+  already applied its 14-day backfill and was not rewritten; extending any
+  already-backfilled hosted trials needs Tara/Suraj sequencing.
 - **Verification:** backend subscription+A1 tests 32 passed, 5 skipped;
   broader backend 189 passed, 35 skipped, 14 deselected. Frontend typecheck,
   lint and build passed; OpenAPI regenerated (133 paths). Playwright
@@ -1470,3 +1590,74 @@ No commit, push or cloud deployment was made.
   `frontend/test-results/subscription-screenshots/`.
 - **Gate:** PR #29 remains draft. No merge/deploy/hosted migration by
   Aakarsh/Albus; Tara verifies and Suraj gates hosted `0014` sequencing.
+
+## 2026-12-30 — Slice D folded into merged Slice B shell (PR #29)
+
+- **Base:** refreshed Slice D onto `origin/main` `8170704` (PR #31 Terms
+  `dfa771d`, PR #33 Slice C `04dcf2c`, PR #34 trial 30 days `9cbfa10`,
+  PR #32 Slice B shell `e930d2a`, PR #37 K12). Duplicate local 14→30 trial
+  changes dropped: they matched main exactly after PR #34. Terms `/terms`
+  and Help navigation preserved.
+- **Duplicate check:** PR #32 B fixture panel/config, PR #33 C credits/help
+  config, PR #34 trial default, open PR #35 A2 entitlement routers (held;
+  no D router/file overlap beyond `api/main.py`, subscriptions `__init__`,
+  OpenAPI/api-types, dev log), open PR #38 direct UPI (billing/models/
+  OpenAPI overlap; its `0014_direct_upi_payments` conflicts with D
+  `0014_slice_d_lifecycle` — whichever merges second renumbers).
+- **UI fold:** Slice B route shell (`/dashboard/subscription`, ManagerShell
+  item, non-Carbon boundary) retained; Slice D lifecycle content (real APIs:
+  overview, plan/add-ons, invoices, usage) renders inside it. B fixture
+  `SubscriptionPanel`, `lib/subscription/config.ts` and its fixture spec
+  removed so there is one Subscription UI; D Playwright spec covers the route.
+- **Backend unchanged in scope:** lifecycle/invoices/add-ons on A1
+  `account_subscriptions`, migration `0014_slice_d_lifecycle` on hosted
+  `0013`. Existing hosted trials extension to 30 days is sequenced
+  separately via Antigravity (Suraj/Tara); pricing/credits later.
+- **Gate:** PR #29 draft only. No merge/deploy/hosted migration by
+  Aakarsh/Albus.
+
+## 2026-12-30 — Slice D rebased onto latest main, migration renumbered 0015 (PR #29)
+
+- **Base:** replayed Slice D B-shell tree onto `origin/main` `f744441`
+  (PR #35 A2, PR #44 direct UPI hosted `0014_direct_upi_payments`,
+  PR #43/#45/#47). B shell, Terms/Help, trial 30 days, A2/C config preserved;
+  both A2 `subscription_entitlements` and D `subscriptions` routers registered.
+- **Migration:** renumbered `0014_slice_d_lifecycle` → `0015_slice_d_lifecycle`,
+  `down_revision=0014_direct_upi_payments`. Not applied hosted.
+- **Duplicate check:** open PR #46 agent (api/main, subscriptions `__init__`,
+  plan config, OpenAPI/api-types, dev log overlap only; no lifecycle/invoice/
+  add-on duplication), open PR #18 stale. No duplicate Subscription UI.
+- **Gate:** PR #29 draft only. No merge/deploy/hosted migration by
+  Aakarsh/Albus; Tara verifies, Suraj gates.
+
+## 2027-01-02 — Slice D rebased onto A3 main, folded into wired UI, migration 0017 (PR #29)
+
+- **Base:** rebased/replayed onto `main` `d893eac` (A3 PR #48 merged).
+  Duplicate-check vs open PRs #49–#53: no functional duplication; shared
+  files only (`api/main.py`, `db/models.py`, `subscriptions/__init__.py`,
+  dev log, OpenAPI/api-types). #52 expiry gating not duplicated (plan apply
+  still hits `ACTIVATION_REQUIRES_OPERATOR`); operator-identity flag stands.
+  Stale PR #46 duplicates merged #47 and should not merge.
+- **UI fold:** A3 `SubscriptionPanel`/`config.ts`/`use-subscription.ts`
+  preserved as the Overview (banners, credit meter, plan comparison,
+  PATCH upgrade/downgrade, events); Slice D trial-start, pending plan
+  change and invoice/add-on/plan-held summaries sit with it, and Slice D
+  Plan & add-ons / Invoices / Usage remain tabs. No duplicate Subscription
+  UI/config. Slice D actions invalidate the A2 queries so the panel stays
+  in sync. Owner-only retained (manager visibility is a gate decision).
+- **Migration:** renumbered to `0017_slice_d_lifecycle` per sequencing
+  (#49 keeps `0015`, #53 takes `0016`, Slice D `0017`). #53's renumber had
+  not landed (still declares `0015_service_requests`), so the exact `0016`
+  revision id was not invented: `down_revision` stays on hosted head
+  `0014_direct_upi_payments` as a flagged placeholder — confirm
+  `0017`/`down_revision` with Tara at the gate and re-chain before merge
+  or any hosted run. Alembic single head `0017_slice_d_lifecycle` locally.
+- **OpenAPI:** regenerated/verified identical to backend spec, 143 paths
+  (+15 Slice D paths, +17 schemas, purely additive vs main).
+- **Tests:** backend D+A1+A2+C 50 passed/6 skipped; broader backend
+  244 passed/36 skipped/15 deselected; frontend `tsc --noEmit`, lint and
+  build pass (`/dashboard/subscription`, `/terms`, `/help` present);
+  Playwright subscription UI 8 passed + A3 slice-b 1 passed + agent 3
+  passed (12 total), screenshots refreshed. PostgreSQL migration/RLS
+  integration and Aakarsh manual verification still owed.
+- **Gates:** draft PR only; no merge/deploy/hosted migration our side.

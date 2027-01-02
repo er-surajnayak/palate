@@ -4,7 +4,6 @@ import React, { useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AlertTriangle,
   ArrowRight,
   CalendarClock,
   Check,
@@ -52,6 +51,7 @@ import {
   type SubscriptionInvoice,
   type SubscriptionOverview,
 } from '@/lib/subscription-client';
+import { SubscriptionPanel } from './SubscriptionPanel';
 import {
   OwnerRequiredNote,
   UsageMeter,
@@ -130,6 +130,12 @@ export function SubscriptionContent() {
   const refreshAll = async () => {
     await queryClient.invalidateQueries({ queryKey: subscriptionQueryKey(restId) });
     await queryClient.invalidateQueries({ queryKey: ['subscription-invoices', restId] });
+    // A3 panel (Overview) reads the A2 contract; keep it in sync after
+    // Slice D actions (trial start, plan-change apply, add-ons).
+    await queryClient.invalidateQueries({ queryKey: ['subscription'] });
+    await queryClient.invalidateQueries({ queryKey: ['subscription-events'] });
+    await queryClient.invalidateQueries({ queryKey: ['restaurant-entitlements'] });
+    await queryClient.invalidateQueries({ queryKey: ['agent-credits'] });
   };
 
   const run = async (key: string, fn: () => Promise<void>, success?: string) => {
@@ -211,7 +217,7 @@ export function SubscriptionContent() {
           )}
 
           {tab === 'overview' && (
-            <OverviewTab data={data} busy={busy} run={run} restId={restId as string} goTab={setTab} />
+            <OverviewTab data={data} busy={busy} run={run} restId={restId as string} tableCount={activeRestaurant?.table_count ?? null} goTab={setTab} />
           )}
           {tab === 'plan' && (
             <PlanTab
@@ -305,12 +311,14 @@ function OverviewTab({
   busy,
   run,
   restId,
+  tableCount,
   goTab,
 }: {
   data: SubscriptionOverview;
   busy: string | null;
   run: RunFn;
   restId: string;
+  tableCount: number | null;
   goTab: (t: Tab) => void;
 }) {
   const sub = data.subscription;
@@ -341,41 +349,12 @@ function OverviewTab({
           </button>
         </section>
       ) : (
-        <section aria-labelledby="current-plan-heading" className={cardClass}>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-[0.14em] text-paprika">Current plan</p>
-              <h2 id="current-plan-heading" className="mt-1 font-display text-3xl font-medium text-espresso">
-                {planLabel(sub.plan_code)}
-              </h2>
-              <p className="mt-1 text-sm text-text-muted">
-                {sub.state === 'trial' && sub.trial_ends_at
-                  ? `Trial ends ${formatDate(sub.trial_ends_at)}`
-                  : sub.current_period_ends_at
-                    ? `Current period ends ${formatDate(sub.current_period_ends_at)}`
-                    : 'No billing period dates configured yet.'}
-                {sub.cancelled_at ? ` · Cancelled ${formatDate(sub.cancelled_at)}` : ''}
-              </p>
-            </div>
-            <Pill status={sub.state}>{stateLabel(sub.state)}</Pill>
-          </div>
-          {sub.state === 'past_due' && (
-            <p role="alert" className="mt-4 flex items-start gap-2 rounded-2xl border border-paprika/40 bg-paprika/5 px-4 py-3 text-sm text-espresso">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-paprika" aria-hidden />
-              This subscription is past due. Review subscription invoices and record any offline payment.
-            </p>
-          )}
-          <div className="mt-5 grid gap-5 sm:grid-cols-2">
-            <UsageMeter label="Tables" used={data.usage.tables_used} allowance={data.usage.tables_allowance} excess={data.usage.tables_excess} />
-            <UsageMeter label="Outlets" used={data.usage.outlets_used} allowance={data.usage.outlets_allowance} excess={data.usage.outlets_excess} />
-          </div>
-          {(data.usage.tables_excess > 0 || data.usage.outlets_excess > 0) && (
-            <p role="alert" className="mt-4 text-sm font-semibold text-paprika">
-              Usage is over the configured allowance. Nothing is deleted automatically — review
-              excess or request an add-on.
-            </p>
-          )}
-        </section>
+        /* A3-wired Slice B panel (PR #48): real A2 contract — trial/expiry
+           banners, agent credit meter, plan comparison, immediate
+           upgrade/downgrade via PATCH /subscription/plan, events. Slice D
+           lifecycle (preview/schedule/excess, add-ons, invoices, usage)
+           lives in the tabs below; no duplicate Subscription UI/config. */
+        <SubscriptionPanel restaurantId={restId} tableCount={tableCount} />
       )}
 
       <PendingPlanChangeCard data={data} busy={busy} run={run} restId={restId} />

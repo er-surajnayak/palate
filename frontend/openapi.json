@@ -3331,6 +3331,128 @@
         }
       }
     },
+    "/api/v1/chef/restaurants/{restaurant_id}/menu-items": {
+      "get": {
+        "tags": [
+          "chef-menu"
+        ],
+        "summary": "List Chef Menu Items",
+        "description": "Published dishes for the assigned restaurant, price-free (K17).",
+        "operationId": "list_chef_menu_items_api_v1_chef_restaurants__restaurant_id__menu_items_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChefMenuItemResponse"
+                  },
+                  "title": "Response List Chef Menu Items Api V1 Chef Restaurants  Restaurant Id  Menu Items Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/chef/restaurants/{restaurant_id}/menus/{menu_id}/availability/publish": {
+      "post": {
+        "tags": [
+          "chef-menu"
+        ],
+        "summary": "Publish Chef Availability Only",
+        "description": "Kitchen Manager marks dishes sold out / available again (K17).\n\nSame scoped publish as the manager endpoint; kitchen may only flip\nbetween available and unavailable (no seasonal/unknown from the pass).",
+        "operationId": "publish_chef_availability_only_api_v1_chef_restaurants__restaurant_id__menus__menu_id__availability_publish_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScopedAvailabilityPublishRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/ingestion-jobs": {
       "post": {
         "tags": [
@@ -6657,6 +6779,232 @@
         }
       }
     },
+    "/api/v1/plans": {
+      "get": {
+        "tags": [
+          "subscription-entitlements"
+        ],
+        "summary": "List Plans",
+        "description": "Public/authenticated catalog of paid tiers only (no free plan; pricing/credits strictly TBD).",
+        "operationId": "list_plans_api_v1_plans_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanCatalogResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/subscription": {
+      "get": {
+        "tags": [
+          "subscription-entitlements"
+        ],
+        "summary": "Get My Subscription",
+        "description": "Return the caller's own subscription, lazily initializing a 30-day Starter trial if absent.",
+        "operationId": "get_my_subscription_api_v1_subscription_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionSummaryResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/subscription/plan": {
+      "patch": {
+        "tags": [
+          "subscription-entitlements"
+        ],
+        "summary": "Update My Subscription Plan",
+        "description": "Change the caller's paid plan with idempotency, optimistic version check, and R144 downgrade guard.",
+        "operationId": "update_my_subscription_plan_api_v1_subscription_plan_patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionPlanChangeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/subscription/events": {
+      "get": {
+        "tags": [
+          "subscription-entitlements"
+        ],
+        "summary": "List My Subscription Events",
+        "description": "Return paginated append-only audit events scoped strictly to the caller's subscription.",
+        "operationId": "list_my_subscription_events_api_v1_subscription_events_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionEventListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/entitlements": {
+      "get": {
+        "tags": [
+          "subscription-entitlements"
+        ],
+        "summary": "Get Restaurant Entitlements",
+        "description": "Return tenant-safe resolved entitlements for a member restaurant (no owner PII or sibling counts).",
+        "operationId": "get_restaurant_entitlements_api_v1_restaurants__restaurant_id__entitlements_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestaurantEntitlementsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/restaurants/{restaurant_id}/subscription": {
       "get": {
         "tags": [
@@ -7694,7 +8042,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/RevenueAnalyticsResponse"
+                }
               }
             }
           },
@@ -7807,7 +8157,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/DishAnalyticsResponse"
+                }
               }
             }
           },
@@ -7897,7 +8249,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/TableAnalyticsResponse"
+                }
               }
             }
           },
@@ -7977,7 +8331,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioAnalyticsResponse"
+                }
               }
             }
           },
@@ -8067,7 +8423,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AskPalateAnalyticsResponse"
+                }
               }
             }
           },
@@ -8113,7 +8471,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/DishCostsListResponse"
+                }
               }
             }
           },
@@ -8178,7 +8538,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/DishCostItemResponse"
+                }
               }
             }
           },
@@ -8231,7 +8593,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/DishCostDeleteResponse"
+                }
               }
             }
           },
@@ -8321,7 +8685,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/MenuEngineeringResponse"
+                }
               }
             }
           },
@@ -8379,7 +8745,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ForecastAnalyticsResponse"
+                }
               }
             }
           },
@@ -8435,7 +8803,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AiInsightsResponse"
+                }
               }
             }
           },
@@ -8602,7 +8972,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledReportsListResponse"
+                }
               }
             }
           },
@@ -8656,7 +9028,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledReportConfigResponse"
+                }
               }
             }
           },
@@ -8722,7 +9096,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledReportConfigResponse"
+                }
               }
             }
           },
@@ -8776,7 +9152,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledReportDeleteResponse"
+                }
               }
             }
           },
@@ -8832,7 +9210,176 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledReportRunResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/agent/credits": {
+      "get": {
+        "tags": [
+          "palate-agent"
+        ],
+        "summary": "Get Agent Credits",
+        "description": "Current monthly agent credit state for the FAB/panel meter.",
+        "operationId": "get_agent_credits_api_v1_restaurants__restaurant_id__agent_credits_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentCreditsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/agent/chat": {
+      "post": {
+        "tags": [
+          "palate-agent"
+        ],
+        "summary": "Agent Chat",
+        "description": "One grounded agent turn; credits charged only on a successful AI answer.",
+        "operationId": "agent_chat_api_v1_restaurants__restaurant_id__agent_chat_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentChatRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentChatResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/agent/actions/execute": {
+      "post": {
+        "tags": [
+          "palate-agent"
+        ],
+        "summary": "Agent Execute Action",
+        "description": "Execute one owner-confirmed safe action via the existing availability service.",
+        "operationId": "agent_execute_action_api_v1_restaurants__restaurant_id__agent_actions_execute_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentActionExecuteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentActionExecuteResponse"
+                }
               }
             }
           },
@@ -9506,6 +10053,46 @@
         "title": "AIInferredProfile",
         "description": "AI-inferred culinary metadata kept strictly separate from verified menu facts."
       },
+      "ActiveOverrideResponse": {
+        "properties": {
+          "feature_key": {
+            "type": "string",
+            "title": "Feature Key"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "feature_key",
+          "value"
+        ],
+        "title": "ActiveOverrideResponse"
+      },
       "AddOnActivationResponse": {
         "properties": {
           "id": {
@@ -9878,6 +10465,422 @@
         ],
         "title": "AddOnsResponse"
       },
+      "AgentActionExecuteRequest": {
+        "properties": {
+          "action_type": {
+            "type": "string",
+            "enum": [
+              "mark_sold_out",
+              "mark_available"
+            ],
+            "title": "Action Type"
+          },
+          "menu_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Id"
+          },
+          "item_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Item Id"
+          },
+          "item_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Name"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "title": "Confirmed",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "action_type",
+          "menu_id",
+          "item_id"
+        ],
+        "title": "AgentActionExecuteRequest"
+      },
+      "AgentActionExecuteResponse": {
+        "properties": {
+          "executed": {
+            "type": "boolean",
+            "title": "Executed"
+          },
+          "action_type": {
+            "type": "string",
+            "title": "Action Type"
+          },
+          "item_id": {
+            "type": "string",
+            "title": "Item Id"
+          },
+          "item_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Name"
+          },
+          "availability": {
+            "type": "string",
+            "title": "Availability"
+          },
+          "credits_used": {
+            "type": "integer",
+            "title": "Credits Used"
+          },
+          "credits_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits Remaining"
+          },
+          "credits_allowance": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits Allowance"
+          },
+          "soft_warning": {
+            "type": "boolean",
+            "title": "Soft Warning"
+          }
+        },
+        "type": "object",
+        "required": [
+          "executed",
+          "action_type",
+          "item_id",
+          "item_name",
+          "availability",
+          "credits_used",
+          "credits_remaining",
+          "credits_allowance",
+          "soft_warning"
+        ],
+        "title": "AgentActionExecuteResponse"
+      },
+      "AgentChatRequest": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Message"
+          },
+          "input_mode": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "voice_chat",
+              "insight"
+            ],
+            "title": "Input Mode",
+            "default": "chat"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/AgentHistoryTurn"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "History"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "AgentChatRequest"
+      },
+      "AgentChatResponse": {
+        "properties": {
+          "answer": {
+            "type": "string",
+            "title": "Answer"
+          },
+          "suggested_actions": {
+            "items": {
+              "$ref": "#/components/schemas/AgentSuggestedAction"
+            },
+            "type": "array",
+            "title": "Suggested Actions"
+          },
+          "credits_used": {
+            "type": "integer",
+            "title": "Credits Used"
+          },
+          "credits_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits Remaining"
+          },
+          "credits_allowance": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits Allowance"
+          },
+          "soft_warning": {
+            "type": "boolean",
+            "title": "Soft Warning"
+          },
+          "plan_code": {
+            "type": "string",
+            "title": "Plan Code"
+          },
+          "model_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answer",
+          "suggested_actions",
+          "credits_used",
+          "credits_remaining",
+          "credits_allowance",
+          "soft_warning",
+          "plan_code"
+        ],
+        "title": "AgentChatResponse"
+      },
+      "AgentCreditWeightsResponse": {
+        "properties": {
+          "chat": {
+            "type": "integer",
+            "title": "Chat"
+          },
+          "voice_chat": {
+            "type": "integer",
+            "title": "Voice Chat"
+          },
+          "insight": {
+            "type": "integer",
+            "title": "Insight"
+          },
+          "action_execute": {
+            "type": "integer",
+            "title": "Action Execute"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chat",
+          "voice_chat",
+          "insight",
+          "action_execute"
+        ],
+        "title": "AgentCreditWeightsResponse"
+      },
+      "AgentCreditsResponse": {
+        "properties": {
+          "plan_code": {
+            "type": "string",
+            "title": "Plan Code"
+          },
+          "allowance": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowance"
+          },
+          "used": {
+            "type": "integer",
+            "title": "Used"
+          },
+          "remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining"
+          },
+          "soft_warning": {
+            "type": "boolean",
+            "title": "Soft Warning"
+          },
+          "exhausted": {
+            "type": "boolean",
+            "title": "Exhausted"
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Period Start"
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Period End"
+          },
+          "weights": {
+            "$ref": "#/components/schemas/AgentCreditWeightsResponse"
+          },
+          "credits_status": {
+            "type": "string",
+            "title": "Credits Status"
+          },
+          "metering": {
+            "type": "string",
+            "title": "Metering",
+            "default": "telemetry_stub_until_credits_ledger"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan_code",
+          "allowance",
+          "used",
+          "remaining",
+          "soft_warning",
+          "exhausted",
+          "period_start",
+          "period_end",
+          "weights",
+          "credits_status"
+        ],
+        "title": "AgentCreditsResponse"
+      },
+      "AgentHistoryTurn": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "text"
+        ],
+        "title": "AgentHistoryTurn"
+      },
+      "AgentSuggestedAction": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "mark_sold_out",
+              "mark_available",
+              "open_analytics",
+              "open_menu_studio",
+              "none"
+            ],
+            "title": "Type",
+            "default": "none"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Label",
+            "default": ""
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "menu_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Menu Id"
+          },
+          "item_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Name"
+          }
+        },
+        "type": "object",
+        "title": "AgentSuggestedAction",
+        "description": "Proposal only \u2014 execution requires explicit owner confirmation via the API."
+      },
       "AiInsightsRequest": {
         "properties": {
           "days": {
@@ -9912,6 +10915,12 @@
         },
         "type": "object",
         "title": "AiInsightsRequest"
+      },
+      "AiInsightsResponse": {
+        "properties": {},
+        "additionalProperties": true,
+        "type": "object",
+        "title": "AiInsightsResponse"
       },
       "AllergenInfo": {
         "properties": {
@@ -10061,6 +11070,12 @@
           "item_id"
         ],
         "title": "ArchiveItemOp"
+      },
+      "AskPalateAnalyticsResponse": {
+        "properties": {},
+        "additionalProperties": true,
+        "type": "object",
+        "title": "AskPalateAnalyticsResponse"
       },
       "AuditLogResponse": {
         "properties": {
@@ -10753,6 +11768,33 @@
             "title": "Paper Width Mm",
             "default": 80
           },
+          "upi_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upi Id"
+          },
+          "upi_payee_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upi Payee Name"
+          },
+          "accept_upi_payments": {
+            "type": "boolean",
+            "title": "Accept Upi Payments",
+            "default": false
+          },
           "updated_at": {
             "anyOf": [
               {
@@ -10998,6 +12040,41 @@
               }
             ],
             "title": "Paper Width Mm"
+          },
+          "upi_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upi Id"
+          },
+          "upi_payee_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upi Payee Name"
+          },
+          "accept_upi_payments": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accept Upi Payments"
           }
         },
         "type": "object",
@@ -11396,6 +12473,46 @@
           "conflict"
         ],
         "title": "ChangeType"
+      },
+      "ChefMenuItemResponse": {
+        "properties": {
+          "menu_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Id"
+          },
+          "item_id": {
+            "type": "string",
+            "title": "Item Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "category_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Name"
+          },
+          "availability": {
+            "$ref": "#/components/schemas/AvailabilityStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "menu_id",
+          "item_id",
+          "name",
+          "availability"
+        ],
+        "title": "ChefMenuItemResponse",
+        "description": "Price-free published-menu projection for Kitchen Manager sold-out (K17).\n\nDeliberately carries no price/cost fields, matching the chef order\nprojection rule: kitchen sees dish identity and availability only."
       },
       "ChefOrderItemResponse": {
         "properties": {
@@ -12421,6 +13538,12 @@
         "title": "DiningPreferences",
         "description": "Persistent structured dining constraints retained across conversation turns."
       },
+      "DishAnalyticsResponse": {
+        "properties": {},
+        "additionalProperties": true,
+        "type": "object",
+        "title": "DishAnalyticsResponse"
+      },
       "DishComparisonCard": {
         "properties": {
           "title": {
@@ -12440,6 +13563,30 @@
           "title"
         ],
         "title": "DishComparisonCard"
+      },
+      "DishCostDeleteResponse": {
+        "properties": {
+          "deleted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "DishCostDeleteResponse"
+      },
+      "DishCostItemResponse": {
+        "properties": {},
+        "additionalProperties": true,
+        "type": "object",
+        "title": "DishCostItemResponse"
       },
       "DishCostUpsertRequest": {
         "properties": {
@@ -12473,6 +13620,12 @@
           "ingredient_cost_minor"
         ],
         "title": "DishCostUpsertRequest"
+      },
+      "DishCostsListResponse": {
+        "properties": {},
+        "additionalProperties": true,
+        "type": "object",
+        "title": "DishCostsListResponse"
       },
       "DuplicateCandidate": {
         "properties": {
@@ -12737,6 +13890,12 @@
         "type": "object",
         "title": "FieldProvenance",
         "description": "Field-level provenance and verification state."
+      },
+      "ForecastAnalyticsResponse": {
+        "properties": {},
+        "additionalProperties": true,
+        "type": "object",
+        "title": "ForecastAnalyticsResponse"
       },
       "HTTPValidationError": {
         "properties": {
@@ -13948,6 +15107,12 @@
         ],
         "title": "MenuCreateRequest"
       },
+      "MenuEngineeringResponse": {
+        "properties": {},
+        "additionalProperties": true,
+        "type": "object",
+        "title": "MenuEngineeringResponse"
+      },
       "MenuItem-Input": {
         "properties": {
           "item_id": {
@@ -14926,6 +16091,140 @@
         ],
         "title": "PaymentRecordResponse"
       },
+      "PlanCatalogEntryResponse": {
+        "properties": {
+          "plan_code": {
+            "$ref": "#/components/schemas/PlanCode"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "pricing_status": {
+            "type": "string",
+            "title": "Pricing Status",
+            "default": "tbd"
+          },
+          "pricing_configured": {
+            "type": "boolean",
+            "title": "Pricing Configured",
+            "default": false
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "monthly_price_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Price Minor"
+          },
+          "annual_price_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annual Price Minor"
+          },
+          "credits_status": {
+            "type": "string",
+            "title": "Credits Status",
+            "default": "tbd"
+          },
+          "credits_configured": {
+            "type": "boolean",
+            "title": "Credits Configured",
+            "default": false
+          },
+          "included_credits_monthly": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Included Credits Monthly"
+          },
+          "entitlements": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Entitlements"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan_code",
+          "display_name",
+          "entitlements"
+        ],
+        "title": "PlanCatalogEntryResponse"
+      },
+      "PlanCatalogResponse": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "title": "Schema Version"
+          },
+          "pricing_status": {
+            "type": "string",
+            "title": "Pricing Status",
+            "default": "tbd"
+          },
+          "credits_status": {
+            "type": "string",
+            "title": "Credits Status",
+            "default": "tbd"
+          },
+          "trial_defaults": {
+            "$ref": "#/components/schemas/TrialDefaultsResponse"
+          },
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/PlanCatalogEntryResponse"
+            },
+            "type": "array",
+            "title": "Plans"
+          }
+        },
+        "type": "object",
+        "required": [
+          "schema_version",
+          "trial_defaults",
+          "plans"
+        ],
+        "title": "PlanCatalogResponse"
+      },
       "PlanChangeApplyRequest": {
         "properties": {
           "excess_resolution": {
@@ -15082,6 +16381,16 @@
         ],
         "title": "PlanChangeResponse"
       },
+      "PlanCode": {
+        "type": "string",
+        "enum": [
+          "starter",
+          "professional",
+          "enterprise"
+        ],
+        "title": "PlanCode",
+        "description": "Canonical paid-only Palate SaaS subscription tiers (NO free tier)."
+      },
       "PlanPreviewRequest": {
         "properties": {
           "target_plan": {
@@ -15189,6 +16498,12 @@
           "currency"
         ],
         "title": "PlanPreviewResponse"
+      },
+      "PortfolioAnalyticsResponse": {
+        "properties": {},
+        "additionalProperties": true,
+        "type": "object",
+        "title": "PortfolioAnalyticsResponse"
       },
       "PriceVariant-Input": {
         "properties": {
@@ -16253,6 +17568,16 @@
               }
             ],
             "title": "Receipt Qr Url"
+          },
+          "upi_payment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReceiptUpiPayment"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -16614,6 +17939,41 @@
           "amount_minor"
         ],
         "title": "ReceiptTaxLine"
+      },
+      "ReceiptUpiPayment": {
+        "properties": {
+          "upi_id": {
+            "type": "string",
+            "title": "Upi Id"
+          },
+          "payee_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee Name"
+          },
+          "amount_minor": {
+            "type": "integer",
+            "title": "Amount Minor"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "default": "INR"
+          }
+        },
+        "type": "object",
+        "required": [
+          "upi_id",
+          "amount_minor"
+        ],
+        "title": "ReceiptUpiPayment",
+        "description": "Direct-to-owner UPI details for a session-scoped bill/receipt.\n\nPresent only when the owner enabled ``accept_upi_payments`` and set a\nUPI ID. The guest pays the restaurant directly; Palate does not process\nor verify the payment. Never included in public menu payloads."
       },
       "RecommendationCard": {
         "properties": {
@@ -17181,6 +18541,75 @@
         ],
         "title": "RestaurantCreateRequest"
       },
+      "RestaurantEntitlementsResponse": {
+        "properties": {
+          "restaurant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Restaurant Id"
+          },
+          "plan_code": {
+            "$ref": "#/components/schemas/PlanCode"
+          },
+          "effective_status": {
+            "type": "string",
+            "title": "Effective Status"
+          },
+          "is_entitled_for_writes": {
+            "type": "boolean",
+            "title": "Is Entitled For Writes"
+          },
+          "read_only_access": {
+            "type": "boolean",
+            "title": "Read Only Access",
+            "default": true
+          },
+          "data_export_allowed": {
+            "type": "boolean",
+            "title": "Data Export Allowed",
+            "default": true
+          },
+          "trial_ends_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Ends At"
+          },
+          "entitlements": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Entitlements"
+          }
+        },
+        "type": "object",
+        "required": [
+          "restaurant_id",
+          "plan_code",
+          "effective_status",
+          "is_entitled_for_writes",
+          "entitlements"
+        ],
+        "title": "RestaurantEntitlementsResponse",
+        "description": "Tenant-safe projection \u2014 never includes owner PII, billing_reference, or sibling counts."
+      },
       "RestaurantMenu": {
         "properties": {
           "restaurant_id": {
@@ -17519,7 +18948,8 @@
                 "type": "string",
                 "enum": [
                   "active",
-                  "inactive"
+                  "inactive",
+                  "archived"
                 ]
               },
               {
@@ -17695,6 +19125,12 @@
         ],
         "title": "RestoreItemOp"
       },
+      "RevenueAnalyticsResponse": {
+        "properties": {},
+        "additionalProperties": true,
+        "type": "object",
+        "title": "RevenueAnalyticsResponse"
+      },
       "ReviewApproveRequest": {
         "properties": {
           "allow_unresolved_ambiguities": {
@@ -17857,6 +19293,193 @@
         ],
         "title": "RollbackRequest"
       },
+      "ScheduledReportConfigResponse": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "restaurant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restaurant Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "report_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Category"
+          },
+          "export_format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Export Format"
+          },
+          "cadence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cadence"
+          },
+          "window_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window Days"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          },
+          "delivery_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Mode"
+          },
+          "recipient_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Label"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
+          "next_run_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Run At"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "recent_runs": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recent Runs"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "ScheduledReportConfigResponse"
+      },
       "ScheduledReportCreateRequest": {
         "properties": {
           "name": {
@@ -17921,6 +19544,142 @@
           "cadence"
         ],
         "title": "ScheduledReportCreateRequest"
+      },
+      "ScheduledReportDeleteResponse": {
+        "properties": {
+          "deleted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "ScheduledReportDeleteResponse"
+      },
+      "ScheduledReportRunResponse": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "config_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Id"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "report_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Category"
+          },
+          "export_format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Export Format"
+          },
+          "row_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row Count"
+          },
+          "summary_payload": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Payload"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "ScheduledReportRunResponse"
       },
       "ScheduledReportUpdateRequest": {
         "properties": {
@@ -18025,6 +19784,12 @@
         },
         "type": "object",
         "title": "ScheduledReportUpdateRequest"
+      },
+      "ScheduledReportsListResponse": {
+        "properties": {},
+        "additionalProperties": true,
+        "type": "object",
+        "title": "ScheduledReportsListResponse"
       },
       "ScopedAvailabilityPublishRequest": {
         "properties": {
@@ -18468,6 +20233,101 @@
         ],
         "title": "StudioSessionResponse"
       },
+      "SubscriptionEventListResponse": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionEventResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "SubscriptionEventListResponse"
+      },
+      "SubscriptionEventResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "event_type": {
+            "type": "string",
+            "title": "Event Type"
+          },
+          "actor_email": {
+            "type": "string",
+            "title": "Actor Email"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          },
+          "previous_state": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Previous State"
+          },
+          "new_state": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "New State"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "event_type",
+          "actor_email",
+          "previous_state",
+          "new_state",
+          "created_at"
+        ],
+        "title": "SubscriptionEventResponse"
+      },
       "SubscriptionOverviewResponse": {
         "properties": {
           "restaurant_id": {
@@ -18538,6 +20398,258 @@
           "invoices_summary"
         ],
         "title": "SubscriptionOverviewResponse"
+      },
+      "SubscriptionPlanChangeRequest": {
+        "properties": {
+          "plan_code": {
+            "$ref": "#/components/schemas/PlanCode"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Version"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan_code",
+          "expected_version"
+        ],
+        "title": "SubscriptionPlanChangeRequest"
+      },
+      "SubscriptionSummaryResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "plan_code": {
+            "$ref": "#/components/schemas/PlanCode"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "effective_status": {
+            "type": "string",
+            "title": "Effective Status"
+          },
+          "is_entitled_for_writes": {
+            "type": "boolean",
+            "title": "Is Entitled For Writes"
+          },
+          "read_only_access": {
+            "type": "boolean",
+            "title": "Read Only Access",
+            "default": true
+          },
+          "data_export_allowed": {
+            "type": "boolean",
+            "title": "Data Export Allowed",
+            "default": true
+          },
+          "plan_selection_allowed": {
+            "type": "boolean",
+            "title": "Plan Selection Allowed",
+            "default": true
+          },
+          "trial_started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Started At"
+          },
+          "trial_ends_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Ends At"
+          },
+          "trial_days_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Days Remaining"
+          },
+          "current_period_starts_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Period Starts At"
+          },
+          "current_period_ends_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Period Ends At"
+          },
+          "grace_ends_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grace Ends At"
+          },
+          "canceled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canceled At"
+          },
+          "pricing_status": {
+            "type": "string",
+            "title": "Pricing Status",
+            "default": "tbd"
+          },
+          "pricing_configured": {
+            "type": "boolean",
+            "title": "Pricing Configured",
+            "default": false
+          },
+          "credits_status": {
+            "type": "string",
+            "title": "Credits Status",
+            "default": "tbd"
+          },
+          "credits_configured": {
+            "type": "boolean",
+            "title": "Credits Configured",
+            "default": false
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/SubscriptionUsageResponse"
+          },
+          "entitlements": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Entitlements"
+          },
+          "active_overrides": {
+            "items": {
+              "$ref": "#/components/schemas/ActiveOverrideResponse"
+            },
+            "type": "array",
+            "title": "Active Overrides"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "plan_code",
+          "status",
+          "effective_status",
+          "is_entitled_for_writes",
+          "version",
+          "usage",
+          "entitlements",
+          "active_overrides"
+        ],
+        "title": "SubscriptionSummaryResponse"
+      },
+      "SubscriptionUsageResponse": {
+        "properties": {
+          "active_restaurants": {
+            "type": "integer",
+            "title": "Active Restaurants"
+          },
+          "archived_restaurants": {
+            "type": "integer",
+            "title": "Archived Restaurants"
+          },
+          "max_restaurants": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Restaurants"
+          }
+        },
+        "type": "object",
+        "required": [
+          "active_restaurants",
+          "archived_restaurants",
+          "max_restaurants"
+        ],
+        "title": "SubscriptionUsageResponse"
+      },
+      "TableAnalyticsResponse": {
+        "properties": {},
+        "additionalProperties": true,
+        "type": "object",
+        "title": "TableAnalyticsResponse"
       },
       "TableAnalyticsSummary": {
         "properties": {
@@ -19001,6 +21113,28 @@
           "latency_ms"
         ],
         "title": "TranscriptionResponse"
+      },
+      "TrialDefaultsResponse": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "duration_days": {
+            "type": "integer",
+            "title": "Duration Days"
+          },
+          "default_plan_code": {
+            "$ref": "#/components/schemas/PlanCode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "duration_days",
+          "default_plan_code"
+        ],
+        "title": "TrialDefaultsResponse"
       },
       "UpdateItemDetailsOp": {
         "properties": {

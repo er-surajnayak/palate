@@ -35,6 +35,8 @@ import { BillDetailsModal } from '@/components/billing/BillDetailsModal';
 import { ReceiptModal } from '@/components/billing/ReceiptModal';
 import { RecordPaymentModal } from '@/components/billing/RecordPaymentModal';
 import { SplitBillModal } from '@/components/billing/SplitBillModal';
+import { UpiPaymentSettings } from '@/components/billing/UpiPaymentSettings';
+import { isValidUpiId } from '@/lib/upi';
 
 type DatePreset = 'today' | 'yesterday' | '7d' | '30d' | 'custom';
 type BillingTab = 'transactions' | 'settings' | 'templates';
@@ -117,6 +119,11 @@ function BillingContent() {
   const [kotHeaderOverride, setKotHeaderOverride] = useState<string | null>(null);
   const [showQrOverride, setShowQrOverride] = useState<boolean | null>(null);
   const [taxesOverride, setTaxesOverride] = useState<TaxComponent[] | null>(null);
+  const [upiOverride, setUpiOverride] = useState<{
+    acceptUpiPayments: boolean;
+    upiId: string;
+    upiPayeeName: string;
+  } | null>(null);
   const [savingConfig, setSavingConfig] = useState(false);
 
   const cfg = configQuery.data;
@@ -138,6 +145,9 @@ function BillingContent() {
   const kotHeader = kotHeaderOverride ?? cfg?.kot_header ?? '';
   const showReceiptQr = showQrOverride ?? cfg?.show_receipt_qr ?? false;
   const taxComponents = taxesOverride ?? cfg?.tax_components ?? [];
+  const acceptUpiPayments = upiOverride?.acceptUpiPayments ?? cfg?.accept_upi_payments ?? false;
+  const upiId = upiOverride?.upiId ?? cfg?.upi_id ?? '';
+  const upiPayeeName = upiOverride?.upiPayeeName ?? cfg?.upi_payee_name ?? '';
 
   const handleBillUpdated = (updated: BillDetailResponse) => {
     void queryClient.invalidateQueries({ queryKey: ['billing-dashboard', restId] });
@@ -151,6 +161,14 @@ function BillingContent() {
     const svcNum = Number(servicePct);
     if (Number.isNaN(svcNum) || svcNum < 0 || svcNum > 50) {
       notify('error', 'Service charge must be between 0% and 50%');
+      return;
+    }
+    if (upiId.trim() && !isValidUpiId(upiId)) {
+      notify('error', 'Enter a valid UPI ID, for example restaurant@okhdfcbank');
+      return;
+    }
+    if (acceptUpiPayments && !upiId.trim()) {
+      notify('error', 'Add a UPI ID before accepting direct UPI payments');
       return;
     }
     setSavingConfig(true);
@@ -178,6 +196,9 @@ function BillingContent() {
           receipt_return_message: receiptReturnMessage.trim() || null,
           kot_header: kotHeader.trim() || null,
           show_receipt_qr: showReceiptQr,
+          upi_id: upiId.trim() || null,
+          upi_payee_name: upiPayeeName.trim() || null,
+          accept_upi_payments: acceptUpiPayments,
         }),
       });
       await queryClient.invalidateQueries({ queryKey: ['billing-config', restId] });
@@ -199,7 +220,7 @@ function BillingContent() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <header className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-paprika">
             Restaurant workspace
@@ -220,14 +241,14 @@ function BillingContent() {
         <div
           role="tablist"
           aria-label="Billing sections"
-          className="inline-flex max-w-full overflow-x-auto rounded-full border border-border bg-surface p-1 self-start sm:self-auto"
+          className="flex max-w-full flex-wrap rounded-3xl border border-border bg-surface p-1 self-start sm:rounded-full xl:self-auto"
         >
           <button
             type="button"
             role="tab"
             aria-selected={tab === 'transactions'}
             onClick={() => setTab('transactions')}
-            className={`inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-xs font-semibold transition ${
+            className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-xs font-semibold transition ${
               tab === 'transactions'
                 ? 'bg-paprika text-white'
                 : 'text-espresso hover:bg-oat'
@@ -241,7 +262,7 @@ function BillingContent() {
             role="tab"
             aria-selected={tab === 'settings'}
             onClick={() => setTab('settings')}
-            className={`inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-xs font-semibold transition ${
+            className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-xs font-semibold transition ${
               tab === 'settings'
                 ? 'bg-paprika text-white'
                 : 'text-espresso hover:bg-oat'
@@ -255,7 +276,7 @@ function BillingContent() {
             role="tab"
             aria-selected={tab === 'templates'}
             onClick={() => setTab('templates')}
-            className={`inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-xs font-semibold transition ${
+            className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-xs font-semibold transition ${
               tab === 'templates'
                 ? 'bg-paprika text-white'
                 : 'text-espresso hover:bg-oat'
@@ -921,6 +942,14 @@ function BillingContent() {
               />
             </label>
           </div>
+
+          <UpiPaymentSettings
+            acceptUpiPayments={acceptUpiPayments}
+            upiId={upiId}
+            upiPayeeName={upiPayeeName}
+            disabled={!canManageSettings}
+            onChange={setUpiOverride}
+          />
 
           {canManageSettings && (
             <button

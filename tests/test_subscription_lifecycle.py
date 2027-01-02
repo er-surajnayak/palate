@@ -247,7 +247,7 @@ def test_subscription_api_trial_plan_addon_invoice_and_rbac():
     assert body["subscription"]["plan_code"] == "starter"
     assert body["subscription"]["state"] == "trial"
     assert body["usage"]["tables_used"] == 17
-    assert body["trial_duration_days"] == 14
+    assert body["trial_duration_days"] == 30
     assert body["usage"]["tables_excess"] == 2
     assert all(plan["price_minor"] is None for plan in body["plans"])
 

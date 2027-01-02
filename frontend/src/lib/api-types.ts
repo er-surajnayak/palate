@@ -880,6 +880,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chef/restaurants/{restaurant_id}/menu-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Chef Menu Items
+         * @description Published dishes for the assigned restaurant, price-free (K17).
+         */
+        get: operations["list_chef_menu_items_api_v1_chef_restaurants__restaurant_id__menu_items_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chef/restaurants/{restaurant_id}/menus/{menu_id}/availability/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish Chef Availability Only
+         * @description Kitchen Manager marks dishes sold out / available again (K17).
+         *
+         *     Same scoped publish as the manager endpoint; kitchen may only flip
+         *     between available and unavailable (no seasonal/unknown from the pass).
+         */
+        post: operations["publish_chef_availability_only_api_v1_chef_restaurants__restaurant_id__menus__menu_id__availability_publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/restaurants/{restaurant_id}/menus/{menu_id}/ingestion-jobs": {
         parameters: {
             query?: never;
@@ -1664,6 +1707,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Plans
+         * @description Public/authenticated catalog of paid tiers only (no free plan; pricing/credits strictly TBD).
+         */
+        get: operations["list_plans_api_v1_plans_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get My Subscription
+         * @description Return the caller's own subscription, lazily initializing a 30-day Starter trial if absent.
+         */
+        get: operations["get_my_subscription_api_v1_subscription_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscription/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update My Subscription Plan
+         * @description Change the caller's paid plan with idempotency, optimistic version check, and R144 downgrade guard.
+         */
+        patch: operations["update_my_subscription_plan_api_v1_subscription_plan_patch"];
+        trace?: never;
+    };
+    "/api/v1/subscription/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List My Subscription Events
+         * @description Return paginated append-only audit events scoped strictly to the caller's subscription.
+         */
+        get: operations["list_my_subscription_events_api_v1_subscription_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/entitlements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Restaurant Entitlements
+         * @description Return tenant-safe resolved entitlements for a member restaurant (no owner PII or sibling counts).
+         */
+        get: operations["get_restaurant_entitlements_api_v1_restaurants__restaurant_id__entitlements_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/restaurants/{restaurant_id}/subscription": {
         parameters: {
             query?: never;
@@ -2161,6 +2304,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/agent/credits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Agent Credits
+         * @description Current monthly agent credit state for the FAB/panel meter.
+         */
+        get: operations["get_agent_credits_api_v1_restaurants__restaurant_id__agent_credits_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/agent/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Agent Chat
+         * @description One grounded agent turn; credits charged only on a successful AI answer.
+         */
+        post: operations["agent_chat_api_v1_restaurants__restaurant_id__agent_chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/agent/actions/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Agent Execute Action
+         * @description Execute one owner-confirmed safe action via the existing availability service.
+         */
+        post: operations["agent_execute_action_api_v1_restaurants__restaurant_id__agent_actions_execute_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/restaurants/{slug}/conversations": {
         parameters: {
             query?: never;
@@ -2322,6 +2525,15 @@ export interface components {
              */
             disclaimer: string;
         };
+        /** ActiveOverrideResponse */
+        ActiveOverrideResponse: {
+            /** Feature Key */
+            feature_key: string;
+            /** Value */
+            value: boolean | number | null;
+            /** Expires At */
+            expires_at?: string | null;
+        };
         /** AddOnActivationResponse */
         AddOnActivationResponse: {
             /** Id */
@@ -2453,6 +2665,158 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        /** AgentActionExecuteRequest */
+        AgentActionExecuteRequest: {
+            /**
+             * Action Type
+             * @enum {string}
+             */
+            action_type: "mark_sold_out" | "mark_available";
+            /**
+             * Menu Id
+             * Format: uuid
+             */
+            menu_id: string;
+            /** Item Id */
+            item_id: string;
+            /** Item Name */
+            item_name?: string | null;
+            /**
+             * Confirmed
+             * @default false
+             */
+            confirmed: boolean;
+        };
+        /** AgentActionExecuteResponse */
+        AgentActionExecuteResponse: {
+            /** Executed */
+            executed: boolean;
+            /** Action Type */
+            action_type: string;
+            /** Item Id */
+            item_id: string;
+            /** Item Name */
+            item_name: string | null;
+            /** Availability */
+            availability: string;
+            /** Credits Used */
+            credits_used: number;
+            /** Credits Remaining */
+            credits_remaining: number | null;
+            /** Credits Allowance */
+            credits_allowance: number | null;
+            /** Soft Warning */
+            soft_warning: boolean;
+        };
+        /** AgentChatRequest */
+        AgentChatRequest: {
+            /** Message */
+            message: string;
+            /**
+             * Input Mode
+             * @default chat
+             * @enum {string}
+             */
+            input_mode: "chat" | "voice_chat" | "insight";
+            /** History */
+            history?: components["schemas"]["AgentHistoryTurn"][];
+        };
+        /** AgentChatResponse */
+        AgentChatResponse: {
+            /** Answer */
+            answer: string;
+            /** Suggested Actions */
+            suggested_actions: components["schemas"]["AgentSuggestedAction"][];
+            /** Credits Used */
+            credits_used: number;
+            /** Credits Remaining */
+            credits_remaining: number | null;
+            /** Credits Allowance */
+            credits_allowance: number | null;
+            /** Soft Warning */
+            soft_warning: boolean;
+            /** Plan Code */
+            plan_code: string;
+            /** Model Name */
+            model_name?: string | null;
+        };
+        /** AgentCreditWeightsResponse */
+        AgentCreditWeightsResponse: {
+            /** Chat */
+            chat: number;
+            /** Voice Chat */
+            voice_chat: number;
+            /** Insight */
+            insight: number;
+            /** Action Execute */
+            action_execute: number;
+        };
+        /** AgentCreditsResponse */
+        AgentCreditsResponse: {
+            /** Plan Code */
+            plan_code: string;
+            /** Allowance */
+            allowance: number | null;
+            /** Used */
+            used: number;
+            /** Remaining */
+            remaining: number | null;
+            /** Soft Warning */
+            soft_warning: boolean;
+            /** Exhausted */
+            exhausted: boolean;
+            /**
+             * Period Start
+             * Format: date-time
+             */
+            period_start: string;
+            /**
+             * Period End
+             * Format: date-time
+             */
+            period_end: string;
+            weights: components["schemas"]["AgentCreditWeightsResponse"];
+            /** Credits Status */
+            credits_status: string;
+            /**
+             * Metering
+             * @default telemetry_stub_until_credits_ledger
+             */
+            metering: string;
+        };
+        /** AgentHistoryTurn */
+        AgentHistoryTurn: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Text */
+            text: string;
+        };
+        /**
+         * AgentSuggestedAction
+         * @description Proposal only — execution requires explicit owner confirmation via the API.
+         */
+        AgentSuggestedAction: {
+            /**
+             * Type
+             * @default none
+             * @enum {string}
+             */
+            type: "mark_sold_out" | "mark_available" | "open_analytics" | "open_menu_studio" | "none";
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /** Item Id */
+            item_id?: string | null;
+            /** Menu Id */
+            menu_id?: string | null;
+            /** Item Name */
+            item_name?: string | null;
+        };
         /** AiInsightsRequest */
         AiInsightsRequest: {
             /**
@@ -2464,6 +2828,10 @@ export interface components {
             date_from?: string | null;
             /** Date To */
             date_to?: string | null;
+        };
+        /** AiInsightsResponse */
+        AiInsightsResponse: {
+            [key: string]: unknown;
         };
         /**
          * AllergenInfo
@@ -2525,6 +2893,10 @@ export interface components {
             item_id: string;
             /** Note */
             note?: string | null;
+        };
+        /** AskPalateAnalyticsResponse */
+        AskPalateAnalyticsResponse: {
+            [key: string]: unknown;
         };
         /** AuditLogResponse */
         AuditLogResponse: {
@@ -2772,6 +3144,15 @@ export interface components {
              * @default 80
              */
             paper_width_mm: number;
+            /** Upi Id */
+            upi_id?: string | null;
+            /** Upi Payee Name */
+            upi_payee_name?: string | null;
+            /**
+             * Accept Upi Payments
+             * @default false
+             */
+            accept_upi_payments: boolean;
             /** Updated At */
             updated_at?: string | null;
         };
@@ -2813,6 +3194,12 @@ export interface components {
             show_receipt_qr?: boolean | null;
             /** Paper Width Mm */
             paper_width_mm?: (58 | 80 | 210) | null;
+            /** Upi Id */
+            upi_id?: string | null;
+            /** Upi Payee Name */
+            upi_payee_name?: string | null;
+            /** Accept Upi Payments */
+            accept_upi_payments?: boolean | null;
         };
         /** BillingDashboardResponse */
         BillingDashboardResponse: {
@@ -2973,6 +3360,27 @@ export interface components {
          * @enum {string}
          */
         ChangeType: "new_item" | "modified_item" | "unchanged_item" | "removal_candidate" | "ambiguous_match" | "conflict";
+        /**
+         * ChefMenuItemResponse
+         * @description Price-free published-menu projection for Kitchen Manager sold-out (K17).
+         *
+         *     Deliberately carries no price/cost fields, matching the chef order
+         *     projection rule: kitchen sees dish identity and availability only.
+         */
+        ChefMenuItemResponse: {
+            /**
+             * Menu Id
+             * Format: uuid
+             */
+            menu_id: string;
+            /** Item Id */
+            item_id: string;
+            /** Name */
+            name: string;
+            /** Category Name */
+            category_name?: string | null;
+            availability: components["schemas"]["AvailabilityStatus"];
+        };
         /**
          * ChefOrderItemResponse
          * @description STRICT kitchen projection: zero price, total, discount, tax, or payment fields.
@@ -3353,12 +3761,27 @@ export interface components {
              */
             require_confirmed_available: boolean;
         };
+        /** DishAnalyticsResponse */
+        DishAnalyticsResponse: {
+            [key: string]: unknown;
+        };
         /** DishComparisonCard */
         DishComparisonCard: {
             /** Title */
             title: string;
             /** Items */
             items?: components["schemas"]["RecommendationCard"][];
+        };
+        /** DishCostDeleteResponse */
+        DishCostDeleteResponse: {
+            /** Deleted */
+            deleted?: boolean | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** DishCostItemResponse */
+        DishCostItemResponse: {
+            [key: string]: unknown;
         };
         /** DishCostUpsertRequest */
         DishCostUpsertRequest: {
@@ -3368,6 +3791,10 @@ export interface components {
             ingredient_cost_minor: number;
             /** Notes */
             notes?: string | null;
+        };
+        /** DishCostsListResponse */
+        DishCostsListResponse: {
+            [key: string]: unknown;
         };
         /**
          * DuplicateCandidate
@@ -3477,6 +3904,10 @@ export interface components {
             inferred_by_ai: boolean;
             /** Notes */
             notes?: string | null;
+        };
+        /** ForecastAnalyticsResponse */
+        ForecastAnalyticsResponse: {
+            [key: string]: unknown;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -3913,6 +4344,10 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** MenuEngineeringResponse */
+        MenuEngineeringResponse: {
+            [key: string]: unknown;
+        };
         /**
          * MenuItem
          * @description Universal menu item supporting variants, combos, add-ons, and provenance.
@@ -4229,6 +4664,62 @@ export interface components {
             /** Updated At */
             updated_at: string;
         };
+        /** PlanCatalogEntryResponse */
+        PlanCatalogEntryResponse: {
+            plan_code: components["schemas"]["PlanCode"];
+            /** Display Name */
+            display_name: string;
+            /**
+             * Pricing Status
+             * @default tbd
+             */
+            pricing_status: string;
+            /**
+             * Pricing Configured
+             * @default false
+             */
+            pricing_configured: boolean;
+            /** Currency */
+            currency?: string | null;
+            /** Monthly Price Minor */
+            monthly_price_minor?: number | null;
+            /** Annual Price Minor */
+            annual_price_minor?: number | null;
+            /**
+             * Credits Status
+             * @default tbd
+             */
+            credits_status: string;
+            /**
+             * Credits Configured
+             * @default false
+             */
+            credits_configured: boolean;
+            /** Included Credits Monthly */
+            included_credits_monthly?: number | null;
+            /** Entitlements */
+            entitlements: {
+                [key: string]: boolean | number | null;
+            };
+        };
+        /** PlanCatalogResponse */
+        PlanCatalogResponse: {
+            /** Schema Version */
+            schema_version: string;
+            /**
+             * Pricing Status
+             * @default tbd
+             */
+            pricing_status: string;
+            /**
+             * Credits Status
+             * @default tbd
+             */
+            credits_status: string;
+            trial_defaults: components["schemas"]["TrialDefaultsResponse"];
+            /** Plans */
+            plans: components["schemas"]["PlanCatalogEntryResponse"][];
+        };
         /** PlanChangeApplyRequest */
         PlanChangeApplyRequest: {
             excess_resolution?: components["schemas"]["ExcessResolution"] | null;
@@ -4273,6 +4764,12 @@ export interface components {
             /** Created At */
             created_at: string | null;
         };
+        /**
+         * PlanCode
+         * @description Canonical paid-only Palate SaaS subscription tiers (NO free tier).
+         * @enum {string}
+         */
+        PlanCode: "starter" | "professional" | "enterprise";
         /** PlanPreviewRequest */
         PlanPreviewRequest: {
             /**
@@ -4311,6 +4808,10 @@ export interface components {
             target_price_minor: number | null;
             /** Currency */
             currency: string | null;
+        };
+        /** PortfolioAnalyticsResponse */
+        PortfolioAnalyticsResponse: {
+            [key: string]: unknown;
         };
         /**
          * PriceVariant
@@ -4706,6 +5207,7 @@ export interface components {
             split_shares?: components["schemas"]["ReceiptSplitShare"][];
             /** Receipt Qr Url */
             receipt_qr_url?: string | null;
+            upi_payment?: components["schemas"]["ReceiptUpiPayment"] | null;
         };
         /** ReceiptLineItem */
         ReceiptLineItem: {
@@ -4806,6 +5308,27 @@ export interface components {
             bps: number;
             /** Amount Minor */
             amount_minor: number;
+        };
+        /**
+         * ReceiptUpiPayment
+         * @description Direct-to-owner UPI details for a session-scoped bill/receipt.
+         *
+         *     Present only when the owner enabled ``accept_upi_payments`` and set a
+         *     UPI ID. The guest pays the restaurant directly; Palate does not process
+         *     or verify the payment. Never included in public menu payloads.
+         */
+        ReceiptUpiPayment: {
+            /** Upi Id */
+            upi_id: string;
+            /** Payee Name */
+            payee_name?: string | null;
+            /** Amount Minor */
+            amount_minor: number;
+            /**
+             * Currency
+             * @default INR
+             */
+            currency: string;
         };
         /** RecommendationCard */
         RecommendationCard: {
@@ -4999,6 +5522,38 @@ export interface components {
             };
         };
         /**
+         * RestaurantEntitlementsResponse
+         * @description Tenant-safe projection — never includes owner PII, billing_reference, or sibling counts.
+         */
+        RestaurantEntitlementsResponse: {
+            /**
+             * Restaurant Id
+             * Format: uuid
+             */
+            restaurant_id: string;
+            plan_code: components["schemas"]["PlanCode"];
+            /** Effective Status */
+            effective_status: string;
+            /** Is Entitled For Writes */
+            is_entitled_for_writes: boolean;
+            /**
+             * Read Only Access
+             * @default true
+             */
+            read_only_access: boolean;
+            /**
+             * Data Export Allowed
+             * @default true
+             */
+            data_export_allowed: boolean;
+            /** Trial Ends At */
+            trial_ends_at?: string | null;
+            /** Entitlements */
+            entitlements: {
+                [key: string]: boolean | number | null;
+            };
+        };
+        /**
          * RestaurantMenu
          * @description Root universal menu document.
          */
@@ -5121,7 +5676,7 @@ export interface components {
             /** Timezone */
             timezone?: string | null;
             /** Status */
-            status?: ("active" | "inactive") | null;
+            status?: ("active" | "inactive" | "archived") | null;
             /** Description */
             description?: string | null;
             /** Address */
@@ -5159,6 +5714,10 @@ export interface components {
             availability?: components["schemas"]["AvailabilityStatus"] | null;
             /** Note */
             note?: string | null;
+        };
+        /** RevenueAnalyticsResponse */
+        RevenueAnalyticsResponse: {
+            [key: string]: unknown;
         };
         /** ReviewApproveRequest */
         ReviewApproveRequest: {
@@ -5238,6 +5797,45 @@ export interface components {
              */
             publish: boolean;
         };
+        /** ScheduledReportConfigResponse */
+        ScheduledReportConfigResponse: {
+            /** Id */
+            id?: string | null;
+            /** Restaurant Id */
+            restaurant_id?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Report Category */
+            report_category?: string | null;
+            /** Export Format */
+            export_format?: string | null;
+            /** Cadence */
+            cadence?: string | null;
+            /** Window Days */
+            window_days?: number | null;
+            /** Timezone */
+            timezone?: string | null;
+            /** Delivery Mode */
+            delivery_mode?: string | null;
+            /** Recipient Label */
+            recipient_label?: string | null;
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Last Run At */
+            last_run_at?: string | null;
+            /** Next Run At */
+            next_run_at?: string | null;
+            /** Created By */
+            created_by?: string | null;
+            /** Created At */
+            created_at?: string | null;
+            /** Recent Runs */
+            recent_runs?: {
+                [key: string]: unknown;
+            }[] | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** ScheduledReportCreateRequest */
         ScheduledReportCreateRequest: {
             /** Name */
@@ -5265,6 +5863,40 @@ export interface components {
             /** Recipient Label */
             recipient_label?: string | null;
         };
+        /** ScheduledReportDeleteResponse */
+        ScheduledReportDeleteResponse: {
+            /** Deleted */
+            deleted?: boolean | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** ScheduledReportRunResponse */
+        ScheduledReportRunResponse: {
+            /** Id */
+            id?: string | null;
+            /** Config Id */
+            config_id?: string | null;
+            /** Status */
+            status?: string | null;
+            /** Report Category */
+            report_category?: string | null;
+            /** Export Format */
+            export_format?: string | null;
+            /** Row Count */
+            row_count?: number | null;
+            /** Summary Payload */
+            summary_payload?: {
+                [key: string]: unknown;
+            } | null;
+            /** Error Message */
+            error_message?: string | null;
+            /** Started At */
+            started_at?: string | null;
+            /** Completed At */
+            completed_at?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** ScheduledReportUpdateRequest */
         ScheduledReportUpdateRequest: {
             /** Name */
@@ -5281,6 +5913,10 @@ export interface components {
             recipient_label?: string | null;
             /** Is Active */
             is_active?: boolean | null;
+        };
+        /** ScheduledReportsListResponse */
+        ScheduledReportsListResponse: {
+            [key: string]: unknown;
         };
         /** ScopedAvailabilityPublishRequest */
         ScopedAvailabilityPublishRequest: {
@@ -5460,6 +6096,46 @@ export interface components {
              */
             updated_at: string;
         };
+        /** SubscriptionEventListResponse */
+        SubscriptionEventListResponse: {
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Items */
+            items: components["schemas"]["SubscriptionEventResponse"][];
+        };
+        /** SubscriptionEventResponse */
+        SubscriptionEventResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Event Type */
+            event_type: string;
+            /** Actor Email */
+            actor_email: string;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
+            /** Previous State */
+            previous_state: {
+                [key: string]: unknown;
+            };
+            /** New State */
+            new_state: {
+                [key: string]: unknown;
+            };
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** SubscriptionOverviewResponse */
         SubscriptionOverviewResponse: {
             /** Restaurant Id */
@@ -5490,6 +6166,100 @@ export interface components {
             invoices_summary: {
                 [key: string]: unknown;
             };
+        };
+        /** SubscriptionPlanChangeRequest */
+        SubscriptionPlanChangeRequest: {
+            plan_code: components["schemas"]["PlanCode"];
+            /** Expected Version */
+            expected_version: number;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** SubscriptionSummaryResponse */
+        SubscriptionSummaryResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            plan_code: components["schemas"]["PlanCode"];
+            /** Status */
+            status: string;
+            /** Effective Status */
+            effective_status: string;
+            /** Is Entitled For Writes */
+            is_entitled_for_writes: boolean;
+            /**
+             * Read Only Access
+             * @default true
+             */
+            read_only_access: boolean;
+            /**
+             * Data Export Allowed
+             * @default true
+             */
+            data_export_allowed: boolean;
+            /**
+             * Plan Selection Allowed
+             * @default true
+             */
+            plan_selection_allowed: boolean;
+            /** Trial Started At */
+            trial_started_at?: string | null;
+            /** Trial Ends At */
+            trial_ends_at?: string | null;
+            /** Trial Days Remaining */
+            trial_days_remaining?: number | null;
+            /** Current Period Starts At */
+            current_period_starts_at?: string | null;
+            /** Current Period Ends At */
+            current_period_ends_at?: string | null;
+            /** Grace Ends At */
+            grace_ends_at?: string | null;
+            /** Canceled At */
+            canceled_at?: string | null;
+            /**
+             * Pricing Status
+             * @default tbd
+             */
+            pricing_status: string;
+            /**
+             * Pricing Configured
+             * @default false
+             */
+            pricing_configured: boolean;
+            /**
+             * Credits Status
+             * @default tbd
+             */
+            credits_status: string;
+            /**
+             * Credits Configured
+             * @default false
+             */
+            credits_configured: boolean;
+            /** Version */
+            version: number;
+            usage: components["schemas"]["SubscriptionUsageResponse"];
+            /** Entitlements */
+            entitlements: {
+                [key: string]: boolean | number | null;
+            };
+            /** Active Overrides */
+            active_overrides: components["schemas"]["ActiveOverrideResponse"][];
+        };
+        /** SubscriptionUsageResponse */
+        SubscriptionUsageResponse: {
+            /** Active Restaurants */
+            active_restaurants: number;
+            /** Archived Restaurants */
+            archived_restaurants: number;
+            /** Max Restaurants */
+            max_restaurants: number | null;
+        };
+        /** TableAnalyticsResponse */
+        TableAnalyticsResponse: {
+            [key: string]: unknown;
         };
         /** TableAnalyticsSummary */
         TableAnalyticsSummary: {
@@ -5654,6 +6424,14 @@ export interface components {
             model: string;
             /** Latency Ms */
             latency_ms: number;
+        };
+        /** TrialDefaultsResponse */
+        TrialDefaultsResponse: {
+            /** Enabled */
+            enabled: boolean;
+            /** Duration Days */
+            duration_days: number;
+            default_plan_code: components["schemas"]["PlanCode"];
         };
         /** UpdateItemDetailsOp */
         UpdateItemDetailsOp: {
@@ -7614,6 +8392,73 @@ export interface operations {
             };
         };
     };
+    list_chef_menu_items_api_v1_chef_restaurants__restaurant_id__menu_items_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChefMenuItemResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_chef_availability_only_api_v1_chef_restaurants__restaurant_id__menus__menu_id__availability_publish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                menu_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScopedAvailabilityPublishRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionSummaryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_ingestion_jobs_api_v1_restaurants__restaurant_id__menus__menu_id__ingestion_jobs_get: {
         parameters: {
             query?: never;
@@ -9248,6 +10093,144 @@ export interface operations {
             };
         };
     };
+    list_plans_api_v1_plans_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanCatalogResponse"];
+                };
+            };
+        };
+    };
+    get_my_subscription_api_v1_subscription_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionSummaryResponse"];
+                };
+            };
+        };
+    };
+    update_my_subscription_plan_api_v1_subscription_plan_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubscriptionPlanChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionSummaryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_my_subscription_events_api_v1_subscription_events_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionEventListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_restaurant_entitlements_api_v1_restaurants__restaurant_id__entitlements_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestaurantEntitlementsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_subscription_api_v1_restaurants__restaurant_id__subscription_get: {
         parameters: {
             query?: never;
@@ -9809,7 +10792,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["RevenueAnalyticsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -9846,7 +10829,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DishAnalyticsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -9881,7 +10864,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["TableAnalyticsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -9914,7 +10897,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PortfolioAnalyticsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -9949,7 +10932,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AskPalateAnalyticsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -9980,7 +10963,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DishCostsListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -10016,7 +10999,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DishCostItemResponse"];
                 };
             };
             /** @description Validation Error */
@@ -10048,7 +11031,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DishCostDeleteResponse"];
                 };
             };
             /** @description Validation Error */
@@ -10083,7 +11066,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["MenuEngineeringResponse"];
                 };
             };
             /** @description Validation Error */
@@ -10116,7 +11099,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ForecastAnalyticsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -10151,7 +11134,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AiInsightsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -10219,7 +11202,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ScheduledReportsListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -10254,7 +11237,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ScheduledReportConfigResponse"];
                 };
             };
             /** @description Validation Error */
@@ -10286,7 +11269,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ScheduledReportDeleteResponse"];
                 };
             };
             /** @description Validation Error */
@@ -10322,7 +11305,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ScheduledReportConfigResponse"];
                 };
             };
             /** @description Validation Error */
@@ -10354,7 +11337,108 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ScheduledReportRunResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_agent_credits_api_v1_restaurants__restaurant_id__agent_credits_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentCreditsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_chat_api_v1_restaurants__restaurant_id__agent_chat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentChatRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentChatResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_execute_action_api_v1_restaurants__restaurant_id__agent_actions_execute_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentActionExecuteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentActionExecuteResponse"];
                 };
             };
             /** @description Validation Error */

@@ -103,7 +103,7 @@ No subscription tables exist yet. Existing reusable tables include
 `restaurant_billing_configs`, `bills`, `payment_records`, and
 `refund_records`. Guest `bills` must not be reused as subscription invoices.
 
-Implemented migration `0014_slice_d_lifecycle` on A1 `0013_subscriptions_entitlements`:
+Implemented migration `0017_slice_d_lifecycle` (sequenced after PR #49 `0015` ledger and PR #53 `0016` service requests; `down_revision` placeholder on `0014_direct_upi_payments` until Tara confirms the 0016 revision id at the gate — do not host-run as-is) (UPI) / A1 `0013_subscriptions_entitlements`:
 
 1. **A1 `account_subscriptions` + entitlement config/resolver/overrides/events (reused, not duplicated)**
    Versioned, config-driven plan matrix: `plan_code`

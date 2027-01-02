@@ -96,12 +96,22 @@ def test_default_config_frozen_contract_and_no_free_plan() -> None:
     }
     assert "free" not in {p.value for p in cfg.plans.keys()}
     assert cfg.trial_defaults.enabled is True
-    assert cfg.trial_defaults.duration_days == 14
+    assert cfg.trial_defaults.duration_days == 30
     assert cfg.trial_defaults.default_plan_code == PlanCode.STARTER
 
     assert cfg.plans[PlanCode.STARTER].entitlements.max_restaurants == 1
     assert cfg.plans[PlanCode.PROFESSIONAL].entitlements.max_restaurants == 5
     assert cfg.plans[PlanCode.ENTERPRISE].entitlements.max_restaurants is None
+
+    # Suraj Option A decision (PR #35): Starter includes basic AI with limited quotas; BI stays Pro+.
+    starter_ent = cfg.plans[PlanCode.STARTER].entitlements
+    assert starter_ent.ask_palate_ai_concierge is True
+    assert starter_ent.ai_menu_studio_voice is True
+    assert starter_ent.analytics_ask_palate_telemetry is True
+    assert starter_ent.max_ai_insights_per_hour == 2
+    assert starter_ent.bi_menu_engineering_forecasting is False
+    assert cfg.plans[PlanCode.PROFESSIONAL].entitlements.max_ai_insights_per_hour == 6
+    assert cfg.plans[PlanCode.ENTERPRISE].entitlements.max_ai_insights_per_hour == 30
 
     for plan in cfg.plans.values():
         assert plan.pricing_status == "tbd"
@@ -113,8 +123,8 @@ def test_default_config_frozen_contract_and_no_free_plan() -> None:
         assert plan.credits_configured is False
         assert plan.included_credits_monthly is None
         assert set(plan.entitlements.model_dump().keys()) == ALL_FEATURE_KEYS
-        assert len(QUOTA_FEATURE_KEYS) == 5
-        assert len(BOOLEAN_FEATURE_KEYS) == 12
+        assert len(QUOTA_FEATURE_KEYS) == 6  # + agent_credits_monthly (AI Agent v1)
+        assert len(BOOLEAN_FEATURE_KEYS) == 13  # + palate_ai_agent (AI Agent v1)
 
 
 @pytest.mark.parametrize("bad_plan", ["free", "FREE", "Free", " free ", "basic", "plus"])
@@ -372,13 +382,13 @@ def test_resolver_override_precedence_and_tenant_safe_projection() -> None:
         starter,
         [
             _OverrideStub("max_restaurants", 3, expires_at=now + timedelta(days=5)),
-            _OverrideStub("ai_menu_studio_voice", True, expires_at=now),  # expired!
+            _OverrideStub("bi_menu_engineering_forecasting", True, expires_at=now),  # expired!
         ],
         cfg,
         now,
     )
     assert r_raised.entitlements["max_restaurants"] == 3
-    assert r_raised.entitlements["ai_menu_studio_voice"] is False
+    assert r_raised.entitlements["bi_menu_engineering_forecasting"] is False
     assert len(r_raised.active_overrides) == 1
 
     r_unlim = resolve_entitlements(

@@ -18,6 +18,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from backend.app.api.rate_limit import SlidingWindowRateLimiter
 from backend.app.api.routers import (
+    agent,
     analytics,
     audio,
     auth,
@@ -31,6 +32,7 @@ from backend.app.api.routers import (
     qr,
     restaurants,
     studio,
+    subscription_entitlements,
     subscriptions,
     tables,
 )
@@ -43,7 +45,13 @@ from backend.app.core.config import Settings, get_settings
 from backend.app.db.session import create_db_engine, create_session_factory
 from backend.app.services.orders import OrderEventBroker
 from backend.app.services.persistence import ConcurrencyConflictError
-from backend.app.services.subscriptions import load_entitlement_config
+from backend.app.services.subscriptions import (
+    EntitlementDeniedError,
+    SubscriptionConflictError,
+    SubscriptionForbiddenError,
+    SubscriptionMissingError,
+    load_entitlement_config,
+)
 from backend.app.storage import LocalObjectStorage, ObjectStorage, StorageSecurityError, SupabaseObjectStorage
 
 logger = logging.getLogger(__name__)
@@ -222,6 +230,55 @@ def create_app(
             ).model_dump(),
         )
 
+    @app.exception_handler(EntitlementDeniedError)
+    async def entitlement_denied_handler(request: Request, exc: EntitlementDeniedError):
+        return JSONResponse(
+            status_code=exc.http_status,
+            content=exc.to_error_payload(
+                request_id=getattr(request.state, "request_id", None),
+            ),
+        )
+
+    @app.exception_handler(SubscriptionConflictError)
+    async def subscription_conflict_handler(request: Request, exc: SubscriptionConflictError):
+        return JSONResponse(
+            status_code=exc.http_status,
+            content={
+                "error": "subscription_conflict",
+                "code": exc.code.value,
+                "detail": exc.detail,
+                "current_usage": exc.current_usage,
+                "limit": exc.limit,
+                "request_id": getattr(request.state, "request_id", None),
+            },
+        )
+
+    @app.exception_handler(SubscriptionForbiddenError)
+    async def subscription_forbidden_handler(request: Request, exc: SubscriptionForbiddenError):
+        return JSONResponse(
+            status_code=exc.http_status,
+            content={
+                "error": "entitlement_denied",
+                "code": exc.code.value,
+                "detail": exc.detail,
+                "upgrade_required": False,
+                "request_id": getattr(request.state, "request_id", None),
+            },
+        )
+
+    @app.exception_handler(SubscriptionMissingError)
+    async def subscription_missing_handler(request: Request, exc: SubscriptionMissingError):
+        return JSONResponse(
+            status_code=exc.http_status,
+            content={
+                "error": "entitlement_denied",
+                "code": exc.code.value,
+                "detail": exc.detail,
+                "upgrade_required": True,
+                "request_id": getattr(request.state, "request_id", None),
+            },
+        )
+
     @app.exception_handler(ConcurrencyConflictError)
     async def concurrency_exception_handler(request: Request, exc: ConcurrencyConflictError):
         return JSONResponse(
@@ -326,13 +383,16 @@ def create_app(
     app.include_router(tables.router, prefix=api_v1_prefix)
     app.include_router(qr.router, prefix=api_v1_prefix)
     app.include_router(menus.router, prefix=api_v1_prefix)
+    app.include_router(menus.chef_menu_router, prefix=api_v1_prefix)
     app.include_router(ingestion.router, prefix=api_v1_prefix)
     app.include_router(changesets.router, prefix=api_v1_prefix)
     app.include_router(public.router, prefix=api_v1_prefix)
     app.include_router(orders.router, prefix=api_v1_prefix)
     app.include_router(billing.router, prefix=api_v1_prefix)
+    app.include_router(subscription_entitlements.router, prefix=api_v1_prefix)
     app.include_router(subscriptions.router, prefix=api_v1_prefix)
     app.include_router(analytics.router, prefix=api_v1_prefix)
+    app.include_router(agent.router, prefix=api_v1_prefix)
     app.include_router(conversations.router, prefix=api_v1_prefix)
 
     return app

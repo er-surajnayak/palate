@@ -21,7 +21,7 @@ limits/credits, R154 usage dashboard, R155 support/help center.
 ## Confirmed rules
 
 - Plans are Starter, Professional, and Enterprise only. There is no Free
-  plan. A Starter-level trial is a trial state, not a plan. Slice A1 config currently sets 14 days; Slice D brief said 30 days, so duration remains a Suraj/Tara decision and UI/API read A1 config.
+  plan. A Starter-level trial is a trial state, not a plan. Suraj confirmed a 30-day Starter-level trial; A1 config/settings/env default to 30 and UI/API read configured duration.
 - Pricing is TBD by Suraj. Never invent prices; proposal-sheet prices are not
   final.
 - Entitlements are config-driven. Do not hard-code plan limits through the
@@ -53,7 +53,7 @@ limits/credits, R154 usage dashboard, R155 support/help center.
   - Config-supplied plan entitlements and manually activated add-on quantities.
   - Pure plan-change preview for tables/outlets and gained/lost features.
   - Excess resource IDs are reported in caller order for owner resolution.
-- DB models + Alembic migration `0014_slice_d_lifecycle` on A1 `0013_subscriptions_entitlements`, reusing A1 account subscriptions/config/resolver/overrides/events for
+- DB models + Alembic migration `0017_slice_d_lifecycle` (sequenced after PR #49 `0015` ledger and PR #53 `0016` service requests; `down_revision` placeholder on `0014_direct_upi_payments` until Tara confirms the 0016 revision id at the gate — do not host-run as-is) (UPI) / A1 `0013_subscriptions_entitlements`, reusing A1 account subscriptions/config/resolver/overrides/events for
   restaurant subscriptions, plan changes, add-on catalog/activations,
   subscription invoices/line items/manual payments, RLS enablement, tenant
   FKs/constraints/indexes, and reversible `restaurant_tables.plan_hold_*`.
